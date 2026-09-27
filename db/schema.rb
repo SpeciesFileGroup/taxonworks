@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_09_17_190742) do
+ActiveRecord::Schema[8.1].define(version: 2026_09_27_230826) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "btree_gin"
   enable_extension "fuzzystrmatch"
@@ -40,6 +40,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_09_17_190742) do
     t.string "key", null: false
     t.text "metadata"
     t.string "service_name", null: false
+    t.index ["checksum"], name: "index_active_storage_blobs_on_checksum"
     t.index ["key"], name: "index_active_storage_blobs_on_key", unique: true
   end
 

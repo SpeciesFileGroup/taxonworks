@@ -82,28 +82,48 @@ describe Image, type: :model, group: [:images] do
 
   specify 'duplicate images are not allowed 1' do
     a = FactoryBot.create(:valid_image)
-    expect(Image.new(image_file: a.image_file).valid?).to be_falsey
+    expect(Image.new(image_file: a.image_file.blob).valid?).to be_falsey
   end
 
-  specify 'duplicate images add fingerprint error' do
+  specify 'duplicate images add image_file error' do
     a = FactoryBot.create(:valid_image)
-    i = Image.new(image_file: a.image_file)
+    i = Image.new(image_file: a.image_file.blob)
     i.valid?
-    expect(i.errors.include?(:image_file_fingerprint)).to be_truthy
+    expect(i.errors.include?(:image_file)).to be_truthy
+  end
+
+  specify 'duplicate images in a different project are allowed' do
+    a = FactoryBot.create(:valid_image)
+    i = Image.new(image_file: a.image_file.blob, project_id: FactoryBot.create(:valid_project).id)
+    expect(i.valid?).to be_truthy
+  end
+
+  specify 'resaving an image is not a duplicate of itself' do
+    a = FactoryBot.create(:valid_image)
+    expect(a.valid?).to be_truthy
   end
 
   specify '#deduplicate_create' do
     a = FactoryBot.create(:valid_image)
-    expect(Image.deduplicate_create(image_file: a.image_file)).to eq(a)
+    expect(Image.deduplicate_create(image_file: a.image_file.blob)).to eq(a)
   end
 
-  # Taken verbatim from the doc.
-  context 'default paperclip tests' do
-    it { is_expected.to have_attached_file(:image_file) }
-    it { is_expected.to validate_attachment_presence(:image_file) }
-    it { is_expected.to validate_attachment_content_type(:image_file).
-         allowing('image/png', 'image/gif').
-         rejecting('text/plain', 'text/xml') }
+  specify '#deduplicate_create, new image' do
+    expect(Image.deduplicate_create(image_file: i.image_file.blob).new_record?).to be_truthy
+  end
+
+  context 'attachment validation' do
+    specify 'image_file is required' do
+      image = Image.new
+      image.valid?
+      expect(image.errors.include?(:image_file)).to be_truthy
+    end
+
+    specify 'image_file must be an image' do
+      image = Image.new(image_file: Rack::Test::UploadedFile.new(Spec::Support::Utilities::Files.generate_pdf, 'application/pdf'))
+      image.valid?
+      expect(image.errors[:image_file]).to include('must be an image')
+    end
   end
 
   context 'dimensions validation' do
@@ -118,10 +138,46 @@ describe Image, type: :model, group: [:images] do
     end
   end
 
-  # paperclip MD5 add-on tests
-  specify 'should have a computed MD5 checksum' do
-    expect(i.image_file_fingerprint.blank?).to be_falsey
-    expect(i.image_file_fingerprint).to eq('00ec7e524efd83ab3533c47bcb659bf6')
+  context 'sha' do
+    let(:sha) { '00ec7e524efd83ab3533c47bcb659bf6' } # md5sum spec/files/images/tiny.png
+
+    specify '#sha is the hex MD5 of the original' do
+      expect(i.sha).to eq(sha)
+    end
+
+    specify '#sha matches the Active Storage checksum' do
+      expect(Image.sha_to_checksum(i.sha)).to eq(i.image_file.checksum)
+    end
+
+    specify '.checksum_to_sha is the inverse of .sha_to_checksum' do
+      expect(Image.checksum_to_sha(Image.sha_to_checksum(sha))).to eq(sha)
+    end
+
+    specify 'image_file_fingerprint is populated from the checksum' do
+      i.save!
+      expect(i.image_file_fingerprint).to eq(sha)
+    end
+
+    specify '.with_sha finds the image' do
+      i.save!
+      expect(Image.with_sha(sha)).to contain_exactly(i)
+    end
+
+    specify '.with_sha is case insensitive' do
+      i.save!
+      expect(Image.with_sha(sha.upcase)).to contain_exactly(i)
+    end
+
+    specify '.with_sha does not match other images' do
+      i.save!
+      FactoryBot.create(:tiny_random_image)
+      expect(Image.with_sha(sha).count).to eq(1)
+    end
+
+    specify '.with_sha returns none for a malformed sha' do
+      i.save!
+      expect(Image.with_sha('not/a+sha==')).to eq([])
+    end
   end
 
   specify 'it has no soft validation warning on duplicate image when image is unique' do
@@ -168,11 +224,6 @@ describe Image, type: :model, group: [:images] do
     expect(weird.height).to eq(68)
     expect(weird.width).to eq(400)
 
-    # 'the image_file_file_name should not contain any special characters'
-    expect(i.image_file_file_name).to eq('tiny.png')
-    expect(weird.image_file_file_name).to eq('w3_rd_fi_le__name_.png')
-
-    # Manual paperclip callbacks
     weird.destroy!
   end
 
@@ -198,16 +249,43 @@ describe Image, type: :model, group: [:images] do
     end
   end
 
-  context 'should manipulate the file system' do
-    specify 'creating an image should add it to the filesystem' do
-      expect(i.save).to be_truthy
-      expect(File.exist?(i.image_file.path)).to be_truthy
+  context 'storage' do
+    specify 'creating an image stores the original' do
+      i.save!
+      expect(i.image_file.blob.service.exist?(i.image_file.key)).to be_truthy
     end
 
-    specify 'destroying an image should remove it from the filesystem' do
-      path = i.tap(&:save!).image_file.path
-      i.destroy!
-      expect(File.exist?(path)).to be_falsey
+    specify 'destroying an image purges the original' do
+      i.save!
+      expect { i.destroy! }.to have_enqueued_job(ActiveStorage::PurgeJob)
+    end
+
+    specify '#with_original_file_path yields a readable path to the original' do
+      i.save!
+      expect(i.with_original_file_path { |path| File.binread(path) }).to eq(File.binread(Rails.root + 'spec/files/images/tiny.png'))
+    end
+  end
+
+  context 'variants' do
+    before { i.save! }
+
+    specify 'thumb fits in DEFAULT_SIZES[:thumb] and is a png' do
+      v = i.image_file.variant(:thumb).processed
+      img = Vips::Image.new_from_buffer(v.download, '')
+      expect(img.width).to be <= Image::DEFAULT_SIZES[:thumb][:width]
+      expect(img.height).to be <= Image::DEFAULT_SIZES[:thumb][:height]
+      expect(Marcel::MimeType.for(StringIO.new(v.download))).to eq('image/png')
+    end
+
+    specify 'medium is a jpeg' do
+      v = i.image_file.variant(:medium).processed
+      expect(Marcel::MimeType.for(StringIO.new(v.download))).to eq('image/jpeg')
+    end
+
+    specify 'variants are not upscaled' do
+      v = i.image_file.variant(:medium).processed
+      img = Vips::Image.new_from_buffer(v.download, '')
+      expect([img.width, img.height]).to eq([18, 18])
     end
   end
 

@@ -73,6 +73,7 @@ gem 'acts_as_list', '~> 1.0'
 gem 'modularity', '~> 3.2' # Shared::RandomTokenFields `as_traits`
 
 gem 'kt-paperclip', '~> 7.2'
+gem 'image_processing', '~> 1.14' # Active Storage variants (libvips)
 
 # gem 'paperclip', github: 'LocoDelAssembly/paperclip', branch: 'migration-fix' # gem 'paperclip', '~> 6.1.0'
 gem 'paperclip-meta', github: 'LocoDelAssembly/paperclip-meta', branch: 'kt-paperclip'

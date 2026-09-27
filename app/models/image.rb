@@ -3,7 +3,8 @@
 # conceptually include things like 3D volumetric models, ASCII drawings, or other data that were generated from (originated based on)
 # light (radiation) interacting with life.
 #
-# This class relies on the paperclip gem and the ImageMagik app to link, store and manipulate images.
+# The file is stored with Active Storage (`image_file`); variants are generated lazily with libvips.
+# ImageMagick (rmagick) is still used for cropping/scaling.
 #
 # @!attribute user_file_name
 #   @return [String]
@@ -19,27 +20,27 @@
 #
 # @!attribute image_file_fingerprint
 #   @return [String]
-#   Added by paperclip; MD5 for the image file
+#   Hex MD5 of the image file (see #sha). Transitional, the Active Storage blob checksum is the source of truth.
 #
 # @!attribute image_file_file_name
 #   @return [String]
-#   Added by paperclip; the filename after processing to remove special characters.
+#   Legacy Paperclip, no longer written.
 #
 # @!attribute image_file_content_type
 #   @return [String]
-#   Added by paperclip; the MIME (must be image) and file type (e.g. image/png).
+#   Legacy Paperclip, no longer written.
 #
 # @!attribute image_file_file_size
 #   @return [Integer]
-#   Added by paperclip
+#   Legacy Paperclip, no longer written.
 #
 # @!attribute image_file_updated_at
 #   @return [Integer]
-#   Added by paperclip
+#   Legacy Paperclip, no longer written.
 #
 # @!attribute image_file_meta
 #   @return (String)
-#   Added by paperclip_meta gem, stores the sizes of derived images
+#   Legacy paperclip_meta, no longer written.
 #
 # @!attribute pixels_to_centimeter
 #   @return [Float, nil]
@@ -58,8 +59,6 @@ class Image < ApplicationRecord
   include SoftValidation
 
   include Image::Sled
-
-  attr_accessor :rotate
 
   # ANY non-blank? value here will attempt to also create a depiction
   # for the Image, linking it to a CollectionObject
@@ -81,24 +80,33 @@ class Image < ApplicationRecord
   has_many :collection_objects, through: :depictions, source: :depiction_object, source_type: 'CollectionObject'
   has_many :otus, through: :depictions, source: :depiction_object, source_type: 'Otu'
 
+  before_validation :extract_tw_attributes, if: :image_file_changed?
   after_validation :stub_depiction, if: Proc.new {|n| !n.filename_depicts_object.blank?}
-  before_save :extract_tw_attributes
 
-  # also using https://github.com/teeparham/paperclip-meta
-  has_attached_file :image_file,
-    styles: {
-      thumb: [ "#{DEFAULT_SIZES[:thumb][:width]}x#{DEFAULT_SIZES[:thumb][:height]}>", :png ] ,
-      medium: [ "#{DEFAULT_SIZES[:medium][:width]}x#{DEFAULT_SIZES[:medium][:height]}>", :jpg ] },
-  default_url: MISSING_IMAGE_PATH,
-  filename_cleaner: Utilities::CleanseFilename,
-  processors: [:rotator]
+  # Variants are generated lazily, on first request. libvips auto-orients from EXIF.
+  has_one_attached :image_file do |attachable|
+    attachable.variant :thumb,
+      resize_to_limit: [DEFAULT_SIZES[:thumb][:width], DEFAULT_SIZES[:thumb][:height]],
+      format: :png,
+      saver: { strip: true }
+    attachable.variant :medium,
+      resize_to_limit: [DEFAULT_SIZES[:medium][:width], DEFAULT_SIZES[:medium][:height]],
+      format: :jpg,
+      saver: { strip: true }
+  end
 
-  #:restricted_characters => /[^A-Za-z0-9\.]/,
-  validates_attachment_content_type :image_file, content_type: /\Aimage\/.*\Z/
-  validates_attachment_presence :image_file
-  validate :image_dimensions_too_short
+  validate :image_file_attached_image
+  validate :image_dimensions_too_short, if: :image_file_changed?
+  validate :image_file_unique_in_project
 
-  validates_uniqueness_of :image_file_fingerprint, scope: :project_id
+  # @param sha [String] hex MD5 of an image file
+  scope :with_sha, -> (sha) {
+    if sha.to_s.match?(/\A\h{32}\z/)
+      joins(image_file_attachment: :blob).where(active_storage_blobs: { checksum: sha_to_checksum(sha) })
+    else
+      none
+    end
+  }
 
   accepts_nested_attributes_for :sled_image, allow_destroy: true
 
@@ -112,10 +120,7 @@ class Image < ApplicationRecord
 
   # This is bad and you should feel bad if your digitization workflow uses it.
   def stub_depiction
-    identifier = File.basename(
-      image_file.queued_for_write[:original].original_filename,
-      '.*'
-    )
+    identifier = File.basename(user_file_name.to_s, '.*')
 
     co = CollectionObject.joins(:identifiers).where(
       identifiers: {cached: identifier},
@@ -139,10 +144,40 @@ class Image < ApplicationRecord
   def self.deduplicate_create(image_params)
     image = Image.new(image_params)
 
-    if i = Image.where(project_id: Current.project_id, image_file_fingerprint: image.image_file_fingerprint).first
+    if image.image_file.attached? && i = Image.where(project_id: Current.project_id).with_sha(image.sha).first
       return i
     else
       return image
+    end
+  end
+
+  # @param sha [String] hex MD5
+  # @return [String] the equivalent Active Storage checksum (base64 MD5)
+  def self.sha_to_checksum(sha)
+    Base64.strict_encode64([sha].pack('H*'))
+  end
+
+  # @param checksum [String] Active Storage checksum (base64 MD5)
+  # @return [String] the equivalent hex MD5
+  def self.checksum_to_sha(checksum)
+    Base64.decode64(checksum).unpack1('H*')
+  end
+
+  # @return [String, nil] hex MD5 of the original image file
+  def sha
+    return nil if !image_file.attached?
+    self.class.checksum_to_sha(image_file.checksum)
+  end
+
+  # Yields a local filesystem path to the original image file.
+  # On Disk storage this is the stored file itself, otherwise a downloaded tempfile.
+  # @return the value of the block
+  def with_original_file_path
+    blob = image_file.blob
+    if blob.service.respond_to?(:path_for)
+      yield blob.service.path_for(blob.key)
+    else
+      blob.open { |file| yield file.path }
     end
   end
 
@@ -155,7 +190,7 @@ class Image < ApplicationRecord
   #   this will be removed
   # @return [Boolean]
   def has_duplicate?
-    Image.where(image_file_fingerprint: self.image_file_fingerprint).count > 1
+    Image.with_sha(sha).count > 1
   end
 
   # TODO:
@@ -163,7 +198,7 @@ class Image < ApplicationRecord
   #   this will be removed. No duplicate images can now be created
   # @return [Array]
   def duplicate_images
-    Image.where(image_file_fingerprint: self.image_file_fingerprint).not_self(self).to_a
+    Image.with_sha(sha).where.not(id:).to_a
   end
 
   # @return [Hash]
@@ -173,7 +208,7 @@ class Image < ApplicationRecord
     ret_val = {} # return value
 
     unless self.new_record? # only process if record exists
-      tmp     = `identify -format "%[EXIF:*]\n" #{self.image_file.path}` # returns a string (exif:tag=value\n)
+      tmp, _status = with_original_file_path { |path| Open3.capture2('identify', '-format', "%[EXIF:*]\n", path) } # returns a string (exif:tag=value\n)
       # following removes the exif, spits and recombines string as a hash
       ret_val = tmp.split("\n").collect { |b| b.gsub('exif:', '').split('=') }
         .inject({}) { |hsh, c| hsh.merge(c[0] => c[1]) }
@@ -295,7 +330,7 @@ class Image < ApplicationRecord
   # @return [Magick::Image]
   def self.cropped(params)
     image = Image.find(params[:id])
-    img = Magick::Image.read(image.image_file.path(:original)).first
+    img = image.with_original_file_path { |path| Magick::Image.read(path).first }
     x = params[:x].to_i
     y = params[:y].to_i
     w = params[:width].to_i
@@ -382,7 +417,7 @@ class Image < ApplicationRecord
   end
 
   def original_as_png
-    img = Magick::Image.read(self.image_file.path(:original)).first
+    img = with_original_file_path { |path| Magick::Image.read(path).first }
     self.class.to_blob!(img, 'png')
   end
 
@@ -441,16 +476,17 @@ class Image < ApplicationRecord
 
   protected
 
-  # @return [Integer, Nil]
+  # Runs before validation (the file is not uploaded to storage until after commit),
+  # so dimensions are read from the pending attachable.
   def extract_tw_attributes
-    # NOTE: assumes content type is an image.
-    tempfile = image_file.queued_for_write[:original]
-    if tempfile
-      self.user_file_name = tempfile.original_filename
-      geometry = Paperclip::Geometry.from_file(tempfile)
-      self.width = geometry.width.to_i
-      self.height = geometry.height.to_i
-    end
+    self.user_file_name = pending_image_file_original_filename
+    self.width, self.height = pending_image_file_dimensions
+    self.image_file_fingerprint = sha
+  end
+
+  # @return [Boolean] true if a new file is being attached
+  def image_file_changed?
+    attachment_changes['image_file'].is_a?(ActiveStorage::Attached::Changes::CreateOne)
   end
 
   private
@@ -468,15 +504,64 @@ class Image < ApplicationRecord
     blob
   end
 
+  def image_file_attached_image
+    if !image_file.attached?
+      errors.add(:image_file, :blank)
+    elsif !image_file.content_type.to_s.start_with?('image/')
+      errors.add(:image_file, 'must be an image')
+    end
+  end
+
   def image_dimensions_too_short
-    return unless original = image_file.queued_for_write[:original]
+    return if !image_file.attached?
 
-    dimensions = Paperclip::Geometry.from_file(original)
+    if width.nil? || height.nil?
+      errors.add(:image_file, 'unable to extract image dimensions')
+      return
+    end
 
-    errors.add(:image_file, 'width must be at least 16 pixels') if dimensions.width < 16
-    errors.add(:image_file, 'height must be at least 16 pixels') if dimensions.height < 16
-  rescue
-    errors.add(:image_file, 'unable to extract image dimensions')
+    errors.add(:image_file, 'width must be at least 16 pixels') if width < 16
+    errors.add(:image_file, 'height must be at least 16 pixels') if height < 16
+  end
+
+  def image_file_unique_in_project
+    return if !image_file.attached?
+
+    duplicates = Image.where(project_id:).with_sha(sha)
+    duplicates = duplicates.where.not(id:) if persisted?
+    errors.add(:image_file, 'is a duplicate of an existing image in this project') if duplicates.exists?
+  end
+
+  def pending_image_file_original_filename
+    attachable = attachment_changes['image_file'].attachable
+    if attachable.respond_to?(:original_filename)
+      attachable.original_filename
+    else
+      image_file.filename.to_s
+    end
+  end
+
+  # Reads only the image header.
+  # @return [Array] [width, height], or [nil, nil] if the file can't be read as an image
+  def pending_image_file_dimensions
+    require 'vips'
+    attachable = attachment_changes['image_file'].attachable
+
+    img =
+      if attachable.respond_to?(:path) && attachable.path
+        Vips::Image.new_from_file(attachable.path.to_s)
+      elsif attachable.is_a?(Hash)
+        io = attachable[:io]
+        buffer = io.read
+        io.rewind
+        Vips::Image.new_from_buffer(buffer, '')
+      else # an existing, already uploaded, blob
+        Vips::Image.new_from_buffer(image_file.blob.download, '')
+      end
+
+    [img.width, img.height]
+  rescue Vips::Error
+    [nil, nil]
   end
 
 end

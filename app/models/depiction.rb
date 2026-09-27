@@ -85,7 +85,7 @@ class Depiction < ApplicationRecord
   after_update :destroy_image_stub_collection_object, if: Proc.new {|d| d.depiction_object_type_previously_was == 'CollectionObject' && d.depiction_object_type == 'CollectionObject' }
 
   def normalize_image
-    if o = Image.where(project_id: Current.project_id, image_file_fingerprint: image.image_file_fingerprint).first
+    if o = Image.where(project_id: Current.project_id).with_sha(image.sha).first
       self.image = o
     end
   end

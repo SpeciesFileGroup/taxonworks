@@ -29,7 +29,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
                          zip \
                          nodejs \
                          redis-server libhiredis-dev \
-                         imagemagick libmagickwand-dev && \
+                         imagemagick libmagickwand-dev \
+                         libvips-tools && \
       apt-get autoremove -y && apt clean && \
       rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/* /usr/src/*
 
