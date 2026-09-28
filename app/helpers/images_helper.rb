@@ -59,13 +59,14 @@ module ImagesHelper
 
   # Return a ShortenedUrl to the original file image
   # @params image [Image, Integer]
+  # @param api [Boolean] true - authorized by the project token (in the url), false - by the session
   def image_short_url(image, api: true)
     if !image.kind_of?(::Image) && (Integer(image) rescue false)
       image = ::Image.find(image)
     end
 
     if api
-      short_url( api_v1_images_file_sha_url( sha: image.sha ) )
+      Shared::Api.image_link(image, raise_on_no_token: false)
     else
       short_url( image_file_url(image) )
     end

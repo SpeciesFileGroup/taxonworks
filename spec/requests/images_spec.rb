@@ -86,6 +86,82 @@ describe 'Image file serving', type: :request, group: [:images] do
     end
   end
 
+  # Image files are only reachable by session, project token, or a storage url that expires;
+  # never by a permanent, unchecked (signed id) Active Storage url.
+  context 'no permanent unchecked links' do
+    include ActiveSupport::Testing::TimeHelpers
+
+    let(:signed_id_route) { %r{/rails/active_storage/(blobs|representations)/} }
+
+    def after_expiry(&block)
+      travel(ActiveStorage.service_urls_expire_in + 1.minute, &block)
+    end
+
+    def short_url_target(short_url)
+      Shortener::ShortenedUrl.find_by(unique_key: short_url.split('/s/').last).url
+    end
+
+    specify 'api original storage url expires' do
+      get "/api/v1/images/file/sha/#{sha}?project_token=#{project.api_access_token}"
+      location = response.location
+      expect(follow(location).status).to eq(200)
+      after_expiry { expect(follow(location).status).to eq(404) }
+    end
+
+    specify 'api variant storage url expires' do
+      get "/api/v1/images/file/sha/#{sha}/thumb?project_token=#{project.api_access_token}"
+      location = response.location
+      expect(location).to include('/rails/active_storage/disk/')
+      after_expiry { expect(follow(location).status).to eq(404) }
+    end
+
+    specify 'api responses have no signed id links, and short links carry the project token' do
+      otu = FactoryBot.create(:valid_otu, project:, by: user)
+      Depiction.create!(depiction_object: otu, image:, project:, by: user)
+
+      short_urls = []
+      [
+        '/api/v1/images', "/api/v1/images/#{image.id}", "/api/v1/images/sha/#{sha}",
+        "/api/v1/otus/#{otu.id}/inventory/images", "/api/v1/images/#{otu.id}/inventory"
+      ].each do |path|
+        get "#{path}?project_token=#{project.api_access_token}"
+        expect(response.status).to eq(200), path
+        expect(response.body).not_to match(signed_id_route), path
+        short_urls += response.body.scan(%r{https?://[^"]+/s/\w+})
+      end
+
+      expect(short_urls).not_to be_empty
+      short_urls.uniq.each do |s|
+        expect(short_url_target(s)).to include("project_token=#{project.api_access_token}")
+      end
+      expect(Shortener::ShortenedUrl.pluck(:url).grep(signed_id_route)).to eq([])
+    end
+
+    context 'session' do
+      # A real sign in, pages render the full layout
+      before do
+        post '/sessions', params: { session: { email: user.email, password: Rails.configuration.x.test_user_password } }
+        get "/projects/#{project.id}/select"
+      end
+
+      specify 'file storage url expires' do
+        get "/images/#{image.id}/file/medium"
+        location = response.location
+        expect(follow(location).status).to eq(200)
+        after_expiry { expect(follow(location).status).to eq(404) }
+      end
+
+      specify 'responses have no signed id links' do
+        ["/images/#{image.id}.json", "/images/#{image.id}"].each do |path|
+          get path
+          expect(response.status).to eq(200), path
+          expect(response.body).not_to match(signed_id_route), path
+        end
+        expect(Shortener::ShortenedUrl.pluck(:url).grep(signed_id_route)).to eq([])
+      end
+    end
+  end
+
   specify 'api sha show still works' do
     get "/api/v1/images/sha/#{sha}?project_token=#{project.api_access_token}"
     expect(response.status).to eq(200)
