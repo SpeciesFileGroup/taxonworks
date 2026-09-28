@@ -49,6 +49,43 @@ describe 'Image file serving', type: :request, group: [:images] do
     expect(response.status).to eq(404)
   end
 
+  context 'when a variant can not be generated' do
+    let(:missing_image_bytes) { File.binread(Rails.root.to_s + Image::MISSING_IMAGE_PATH) }
+
+    # e.g. legacy data migrated as-is
+    def replace_original_with(bytes)
+      File.binwrite(ActiveStorage::Blob.service.path_for(image.image_file.key), bytes)
+      image.image_file.blob.update_column(:checksum, Digest::MD5.base64digest(bytes))
+    end
+
+    specify 'an undecodable original gets the missing image' do
+      replace_original_with('not an image')
+      get "/api/v1/images/file/sha/#{Image.checksum_to_sha(Digest::MD5.base64digest('not an image'))}/thumb?project_token=#{project.api_access_token}"
+      expect(response.status).to eq(422)
+      expect(response.body.b).to eq(missing_image_bytes)
+    end
+
+    specify 'an original altered in storage gets the missing image' do
+      File.binwrite(ActiveStorage::Blob.service.path_for(image.image_file.key), 'not an image')
+      get "/api/v1/images/file/sha/#{sha}/thumb?project_token=#{project.api_access_token}"
+      expect(response.status).to eq(422)
+      expect(response.body.b).to eq(missing_image_bytes)
+    end
+
+    specify 'a content type without variant support gets the missing image' do
+      image.image_file.blob.update_column(:content_type, 'image/x-xcf')
+      get "/api/v1/images/file/sha/#{sha}/medium?project_token=#{project.api_access_token}"
+      expect(response.status).to eq(422)
+      expect(response.body.b).to eq(missing_image_bytes)
+    end
+
+    specify 'the original is still served' do
+      File.binwrite(ActiveStorage::Blob.service.path_for(image.image_file.key), 'not an image')
+      get "/api/v1/images/file/sha/#{sha}?project_token=#{project.api_access_token}"
+      expect(response.status).to eq(302)
+    end
+  end
+
   specify 'api sha show still works' do
     get "/api/v1/images/sha/#{sha}?project_token=#{project.api_access_token}"
     expect(response.status).to eq(200)

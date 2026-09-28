@@ -97,6 +97,9 @@ module ActiveStorageMigration
       row.merge!('status' => status, 'sha' => sha)
       return row if dry_run
 
+      # Skip the analyze job per image (it would download each file), read the header instead
+      width, height = displayed_dimensions(path) || [image.width, image.height]
+
       blob = nil
       ApplicationRecord.transaction do
         File.open(path, 'rb') do |io|
@@ -104,8 +107,7 @@ module ActiveStorageMigration
             io:,
             filename: image.user_file_name.presence || image.image_file_file_name,
             content_type: image.image_file_content_type,
-            # Skip the analyze job per image, dimensions are already known
-            metadata: { identified: true, analyzed: true, width: image.width, height: image.height }
+            metadata: { identified: true, analyzed: true, width:, height: }
           )
         end
 
@@ -114,6 +116,15 @@ module ActiveStorageMigration
       end
 
       row.merge('blob_id' => blob.id, 'blob_key' => blob.key)
+    end
+
+    # Reads only the file header.
+    # @return [Array, nil] [width, height] after EXIF orientation, nil if not readable as an image
+    def displayed_dimensions(path)
+      require 'vips'
+      Image.dimensions_as_displayed(Vips::Image.new_from_file(path.to_s))
+    rescue Vips::Error
+      nil
     end
 
     def with_manifest

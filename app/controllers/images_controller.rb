@@ -1,6 +1,14 @@
+require 'vips'
+
 class ImagesController < ApplicationController
   include DataControllerConfiguration::ProjectDataControllerConfiguration
   include ActiveStorage::SetCurrent # Service URLs (e.g. Disk) are built from the request host
+
+  # Raised when an original can't be made into a variant, e.g. an undecodable, missing, or altered file, or an unsupported type
+  VARIANT_ERRORS = [
+    ActiveStorage::InvariableError, ActiveStorage::FileNotFoundError, ActiveStorage::IntegrityError,
+    ImageProcessing::Error, Vips::Error
+  ].freeze
   after_action -> { set_pagination_headers(:images) }, only: [:index, :api_index, :api_image_inventory], if: :json_request?
 
   before_action :set_image, only: [:show, :edit, :update, :destroy, :file, :as_png, :api_as_png]
@@ -264,7 +272,15 @@ class ImagesController < ApplicationController
       return
     end
 
-    file = size.present? ? image.image_file.variant(size.to_sym).processed : image.image_file
+    file =
+      begin
+        size.present? ? image.image_file.variant(size.to_sym).processed : image.image_file
+      rescue *VARIANT_ERRORS => e
+        # Not cached, so a fixed original is picked up on the next request.
+        logger.warn("Image #{image.id}: #{size} variant failed, #{e.class}: #{e.message}")
+        send_file(Rails.root.to_s + Image::MISSING_IMAGE_PATH, type: 'image/jpeg', disposition: 'inline', status: :unprocessable_content)
+        return
+      end
 
     # Let browsers reuse the redirect, but not beyond the lifetime of the URL it points to.
     expires_in(ActiveStorage.service_urls_expire_in / 2, public: false)

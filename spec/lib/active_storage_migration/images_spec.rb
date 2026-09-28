@@ -52,12 +52,28 @@ describe ActiveStorageMigration::Images, type: :model, group: [:images] do
       expect(File.exist?(migrator.paperclip_path(image))).to be_truthy
     end
 
-    specify 'blob is pre-analyzed from the image columns' do
+    specify 'blob is pre-analyzed from the file header' do
       image = legacy_image
       migrator.migrate_images
       metadata = image.reload.image_file.blob.metadata
       expect(metadata['analyzed']).to be_truthy
-      expect([metadata['width'], metadata['height']]).to eq([image.width, image.height])
+      expect([metadata['width'], metadata['height']]).to eq([18, 18]) # tiny.png, the columns are from another file
+    end
+
+    specify 'blob metadata has the displayed dimensions of an EXIF rotated original' do
+      rotated = Spec::Support::Utilities::Files.generate_vips_image(file_name: 'rotated.jpg', x: 40, y: 20, orientation: 6)
+      image = legacy_image(source: rotated, fingerprint: Digest::MD5.file(rotated).hexdigest)
+      image.update_columns(width: 40, height: 20)
+      migrator.migrate_images
+      expect(image.reload.image_file.blob.metadata.values_at('width', 'height')).to eq([20, 40])
+    end
+
+    specify 'blob metadata falls back to the image columns when the file is not readable as an image' do
+      image = legacy_image
+      File.binwrite(migrator.paperclip_path(image), 'not an image')
+      image.update_columns(image_file_fingerprint: Digest::MD5.hexdigest('not an image'), width: 30, height: 20)
+      migrator.migrate_images
+      expect(image.reload.image_file.blob.metadata.values_at('width', 'height')).to eq([30, 20])
     end
 
     specify 'blob filename is the user file name' do

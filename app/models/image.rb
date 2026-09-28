@@ -12,11 +12,11 @@
 #
 # @!attribute height
 #   @return [Integer]
-#     the height of the source image in px
+#     the height of the source image in px, as stored (EXIF orientation not applied), see #displayed_dimensions
 #
 # @!attribute width
 #   @return [Integer]
-#     the width of the source image in px
+#     the width of the source image in px, as stored (EXIF orientation not applied), see #displayed_dimensions
 #
 # @!attribute image_file_fingerprint
 #   @return [String]
@@ -163,21 +163,41 @@ class Image < ApplicationRecord
     Base64.decode64(checksum).unpack1('H*')
   end
 
+  # EXIF Orientation 5-8 turns the image a quarter turn for display.
+  # @param vips_image [Vips::Image]
+  # @return [Array] [width, height] as displayed (and as variants are generated)
+  def self.dimensions_as_displayed(vips_image)
+    orientation = vips_image.get_typeof('orientation') == 0 ? 1 : vips_image.get('orientation')
+    if [5, 6, 7, 8].include?(orientation)
+      [vips_image.height, vips_image.width]
+    else
+      [vips_image.width, vips_image.height]
+    end
+  end
+
   # @return [String, nil] hex MD5 of the original image file
   def sha
     return nil if !image_file.attached?
     self.class.checksum_to_sha(image_file.checksum)
   end
 
+  # @return [Array] [width, height] after EXIF orientation, from the blob metadata;
+  #   falls back to (stored) width and height
+  def displayed_dimensions
+    w, h = image_file.attached? ? image_file.metadata.values_at(:width, :height) : nil
+    w && h ? [w, h] : [width, height]
+  end
+
   # Variants are generated lazily, so their dimensions are computed rather than read.
-  # Mirrors resize_to_limit: keep aspect ratio, fit within the box, never upscale.
+  # Mirrors resize_to_limit on the auto-oriented image: keep aspect ratio, fit within the box, never upscale.
   # @param size [Symbol] a key of DEFAULT_SIZES
   # @return [Array, nil] [width, height]
   def variant_dimensions(size)
-    return nil if width.nil? || height.nil?
+    w, h = displayed_dimensions
+    return nil if w.nil? || h.nil?
     box = DEFAULT_SIZES[size.to_sym]
-    scale = [1.0, box[:width].to_f / width, box[:height].to_f / height].min
-    [(width * scale).round, (height * scale).round]
+    scale = [1.0, box[:width].to_f / w, box[:height].to_f / h].min
+    [(w * scale).round, (h * scale).round]
   end
 
   # @return [Boolean] true if the original file is attached and present in storage
@@ -496,7 +516,9 @@ class Image < ApplicationRecord
   # so dimensions are read from the pending attachable.
   def extract_tw_attributes
     self.user_file_name = pending_image_file_original_filename
-    self.width, self.height = pending_image_file_dimensions
+    header = pending_image_file_header
+    self.width, self.height = header ? [header.width, header.height] : [nil, nil]
+    record_displayed_dimensions(header) if header
     self.image_file_fingerprint = sha
   end
 
@@ -557,27 +579,34 @@ class Image < ApplicationRecord
     end
   end
 
+  # What the Active Storage analyzer would record later, in a job; the header is already open here.
+  # Only for a new blob, an existing one has already been analyzed.
+  def record_displayed_dimensions(header)
+    blob = image_file.blob
+    return if blob.persisted?
+
+    displayed_width, displayed_height = self.class.dimensions_as_displayed(header)
+    blob.metadata = blob.metadata.merge(width: displayed_width, height: displayed_height, analyzed: true)
+  end
+
   # Reads only the image header.
-  # @return [Array] [width, height], or [nil, nil] if the file can't be read as an image
-  def pending_image_file_dimensions
+  # @return [Vips::Image, nil] nil if the file can't be read as an image
+  def pending_image_file_header
     require 'vips'
     attachable = attachment_changes['image_file'].attachable
 
-    img =
-      if attachable.respond_to?(:path) && attachable.path
-        Vips::Image.new_from_file(attachable.path.to_s)
-      elsif attachable.is_a?(Hash)
-        io = attachable[:io]
-        buffer = io.read
-        io.rewind
-        Vips::Image.new_from_buffer(buffer, '')
-      else # an existing, already uploaded, blob
-        Vips::Image.new_from_buffer(image_file.blob.download, '')
-      end
-
-    [img.width, img.height]
+    if attachable.respond_to?(:path) && attachable.path
+      Vips::Image.new_from_file(attachable.path.to_s)
+    elsif attachable.is_a?(Hash)
+      io = attachable[:io]
+      buffer = io.read
+      io.rewind
+      Vips::Image.new_from_buffer(buffer, '')
+    else # an existing, already uploaded, blob
+      Vips::Image.new_from_buffer(image_file.blob.download, '')
+    end
   rescue Vips::Error
-    [nil, nil]
+    nil
   end
 
 end

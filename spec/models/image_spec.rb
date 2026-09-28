@@ -307,6 +307,50 @@ describe Image, type: :model, group: [:images] do
       img = Vips::Image.new_from_buffer(v.download, '')
       expect([img.width, img.height]).to eq([18, 18])
     end
+
+    context 'EXIF rotated original' do
+      # Stored 40x20, displayed (and variants generated) 20x40
+      let(:rotated) {
+        Image.create!(image_file: Rack::Test::UploadedFile.new(
+          Spec::Support::Utilities::Files.generate_vips_image(file_name: 'rotated.jpg', x: 40, y: 20, orientation: 6), 'image/jpeg'
+        ))
+      }
+
+      after { rotated.destroy! }
+
+      specify 'width and height are the stored pixel dimensions' do
+        expect([rotated.width, rotated.height]).to eq([40, 20])
+      end
+
+      specify 'blob metadata has the displayed dimensions' do
+        expect(rotated.image_file.metadata.values_at('width', 'height')).to eq([20, 40])
+      end
+
+      specify '#variant_dimensions matches the generated (auto-oriented) variants' do
+        [:thumb, :medium].each do |size|
+          img = Vips::Image.new_from_buffer(rotated.image_file.variant(size).processed.download, '')
+          expect(rotated.variant_dimensions(size)).to eq([img.width, img.height])
+        end
+      end
+    end
+
+    # Loaders Active Storage blocks by default, see config/initializers/vendor/vips.rb
+    {
+      'image/jp2' => -> { Spec::Support::Utilities::Files.generate_vips_image(file_name: 'i.jp2') },
+      'image/bmp' => -> { # libvips can't save BMP
+        path = File.join(Rails.configuration.x.test_tmp_file_dir, 'i.bmp')
+        Magick::Image.new(40, 20).write(path)
+        path
+      }
+    }.each do |content_type, generate|
+      specify "#{content_type} images can be created and have variants" do
+        image = Image.create!(image_file: Rack::Test::UploadedFile.new(generate.call, content_type))
+        expect([image.width, image.height]).to eq([40, 20])
+        v = image.image_file.variant(:thumb).processed
+        expect(Marcel::MimeType.for(StringIO.new(v.download))).to eq('image/png')
+        image.destroy!
+      end
+    end
   end
 
   specify 'is the missing image jpg path set & present' do
