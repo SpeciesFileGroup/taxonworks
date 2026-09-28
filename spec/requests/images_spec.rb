@@ -12,8 +12,9 @@ describe 'Image file serving', type: :request, group: [:images] do
     response
   end
 
-  # The sha url is content addressed (the bytes for a url never change), so it's served
-  # directly and cached publicly, forever. E.g. TaxonPages reloads come from cache.
+  # Served directly. Caches may store it (the bytes for a sha never change), but must revalidate
+  # on every use, so a changed token, or a removed image, stops being served. Revalidations
+  # of still valid requests are a (bodiless) 304.
   context 'api sha file' do
     let(:original_url) { "/api/v1/images/file/sha/#{sha}?project_token=#{project.api_access_token}" }
 
@@ -41,10 +42,12 @@ describe 'Image file serving', type: :request, group: [:images] do
       expect(response.headers['Content-Disposition']).to start_with('inline')
     end
 
-    specify 'is cached publicly and forever' do
+    specify 'may be stored, including by shared caches, but must always be revalidated' do
       get original_url
-      expect(response.headers['Cache-Control']).to include('public', 'immutable')
-      expect(response.headers['Cache-Control'][/max-age=(\d+)/, 1].to_i).to be >= 1.year.to_i
+      expect(response.headers['Cache-Control']).to include('public', 'no-cache')
+      expect(response.headers['Cache-Control']).not_to include('immutable')
+      expect(response.headers['Cache-Control']).not_to match(/max-age=[1-9]/)
+      expect(response.headers['ETag']).to be_present
     end
 
     specify 'a revalidation is not modified' do
@@ -52,6 +55,29 @@ describe 'Image file serving', type: :request, group: [:images] do
       get original_url, headers: { 'If-None-Match' => response.headers['ETag'] }
       expect(response.status).to eq(304)
       expect(response.body).to be_empty
+    end
+
+    specify 'a variant revalidation is not modified' do
+      url = "/api/v1/images/file/sha/#{sha}/thumb?project_token=#{project.api_access_token}"
+      get url
+      get url, headers: { 'If-None-Match' => response.headers['ETag'] }
+      expect(response.status).to eq(304)
+    end
+
+    specify 'a revalidation after the project token changes is refused' do
+      get original_url
+      etag = response.headers['ETag']
+      project.update_column(:api_access_token, 'a_new_token')
+      get original_url, headers: { 'If-None-Match' => etag }
+      expect([200, 304]).not_to include(response.status)
+    end
+
+    specify 'a revalidation after the image is destroyed is not found' do
+      get original_url
+      etag = response.headers['ETag']
+      image.destroy!
+      get original_url, headers: { 'If-None-Match' => etag }
+      expect(response.status).to eq(404)
     end
 
     specify 'does not redirect to a storage url' do

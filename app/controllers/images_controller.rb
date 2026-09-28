@@ -276,14 +276,16 @@ class ImagesController < ApplicationController
 
   # Callers must have authorized access to image.
   # Sends the original, or a (lazily generated) variant, itself rather than redirecting to storage.
-  # Only for content addressed (by sha) urls: the bytes for the url never change, so they're
-  # cached publicly, forever (revalidations get a 304).
+  # Caches (shared too) may store it, but must revalidate on every use, so that access is checked
+  # each time, e.g. a changed project token or a removed image is no longer served.
+  # A still valid revalidation is a (bodiless) 304.
   # @param size [String, nil] a variant name (thumb, medium), nil for the original
   def send_image_file(image, size)
     return if (file = image_file_or_variant(image, size)).nil?
 
     blob = size.present? ? file.image.blob : file.blob
-    http_cache_forever(public: true) do
+    expires_now
+    if stale?(etag: blob.checksum, public: true)
       if blob.service.respond_to?(:path_for) # Disk, no copy
         send_file(blob.service.path_for(blob.key), type: blob.content_type, disposition: 'inline', filename: blob.filename.to_s)
       else
