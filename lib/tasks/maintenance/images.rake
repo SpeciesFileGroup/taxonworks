@@ -31,13 +31,16 @@ namespace :tw do
         puts Rainbow(counts.inspect).green
       end
 
-      # Run after migrate_to_active_storage.
-      # rake tw:maintenance:images:rewrite_paperclip_short_urls dry_run=true
+      # Run after migrate_to_active_storage. Re-runnable, e.g. after more images are migrated.
+      # rake tw:maintenance:images:rewrite_paperclip_short_urls dry_run=true report=/path/to/report.csv
       desc 'Point shortened urls for Paperclip image files at the token sha url'
       task rewrite_paperclip_short_urls: [:environment] do
         dry_run = ENV['dry_run'] == 'true'
+        report = ENV['report'].presence || Rails.root.join('tmp', "paperclip_short_url_rewrite_#{Time.current.strftime('%Y%m%d_%H%M%S')}.csv")
 
-        counts = ActiveStorageMigration::Images.new(manifest_path: File::NULL, dry_run:).rewrite_shortened_urls
+        puts Rainbow("#{dry_run ? 'DRY RUN, ' : ''}rewriting Paperclip short urls, report: #{report}").blue
+
+        counts = ActiveStorageMigration::Images.new(manifest_path: File::NULL, dry_run:).rewrite_shortened_urls(report_path: report)
         puts Rainbow("#{dry_run ? 'DRY RUN ' : ''}#{counts.inspect}").green
       end
 

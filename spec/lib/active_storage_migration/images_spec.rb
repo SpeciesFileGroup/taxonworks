@@ -239,6 +239,89 @@ describe ActiveStorageMigration::Images, type: :model, group: [:images] do
       described_class.new(paperclip_root:, manifest_path:, dry_run: true).rewrite_shortened_urls
       expect(short.reload.url).to eq(url)
     end
+
+    specify 'relative (host-less) urls are rewritten' do
+      image = legacy_image
+      migrator.migrate_images
+      partition = format('%09d', image.id).scan(/\d{3}/).join('/')
+      short = Shortener::ShortenedUrl.generate("/system/images/image_files/#{partition}/original/legacy.png?1600000000")
+      migrator.rewrite_shortened_urls
+      expect(short.reload.url).to eq(Shared::Api.image_file_long_url(tiny_sha, 'tok123'))
+    end
+
+    specify 'urls for a destroyed image are left alone' do
+      short = Shortener::ShortenedUrl.generate('/system/images/image_files/999/999/999/original/gone.png?1600000000')
+      migrator.rewrite_shortened_urls
+      expect(short.reload.url).to eq('/system/images/image_files/999/999/999/original/gone.png?1600000000')
+    end
+
+    specify 'counts by status' do
+      a = legacy_image
+      b = legacy_image
+      migrator.migrate_images
+      legacy_short_url(a, 'original')
+      legacy_short_url(b, 'thumb')
+      legacy_short_url(legacy_image, 'medium') # not migrated
+      Shortener::ShortenedUrl.generate('/system/images/image_files/999/999/999/original/gone.png')
+      expect(migrator.rewrite_shortened_urls).to include(
+        'rewritten' => 2, 'image_not_migrated' => 1, 'image_missing' => 1
+      )
+    end
+
+    specify 'results do not depend on the batch size' do
+      images = 3.times.map { legacy_image }
+      migrator.migrate_images
+      shorts = images.map { |i| legacy_short_url(i, 'original') }
+      migrator.rewrite_shortened_urls(batch_size: 2)
+      expect(shorts.map { |s| s.reload.url }).to all(include('/api/v1/images/file/sha/'))
+    end
+
+    specify 'is re-runnable, e.g. after more images are migrated' do
+      image = legacy_image
+      short = legacy_short_url(image, 'original')
+      expect(migrator.rewrite_shortened_urls).to include('image_not_migrated' => 1)
+      migrator.migrate_images
+      expect(migrator.rewrite_shortened_urls).to include('rewritten' => 1)
+      expect(migrator.rewrite_shortened_urls).not_to include('rewritten')
+      expect(short.reload.url).to eq(Shared::Api.image_file_long_url(tiny_sha, 'tok123'))
+    end
+
+    context 'report' do
+      let(:report_path) { paperclip_root.join('short_urls.csv') }
+
+      def report_rows
+        CSV.read(report_path, headers: true)
+      end
+
+      specify 'a row per short url, with what was done' do
+        image = legacy_image
+        migrator.migrate_images
+        short = legacy_short_url(image, 'thumb')
+        old_url = short.url
+        migrator.rewrite_shortened_urls(report_path:)
+        expect(report_rows.map(&:to_h)).to contain_exactly(
+          'short_key' => short.unique_key, 'status' => 'rewritten', 'image_id' => image.id.to_s,
+          'project_id' => image.project_id.to_s, 'old_url' => old_url,
+          'new_url' => Shared::Api.image_file_long_url(tiny_sha, 'tok123', size: :thumb)
+        )
+      end
+
+      specify 'skipped urls are reported without a new url' do
+        image = legacy_image # not migrated
+        legacy_short_url(image, 'original')
+        migrator.rewrite_shortened_urls(report_path:)
+        row = report_rows.first
+        expect([row['status'], row['new_url']]).to eq(['image_not_migrated', nil])
+      end
+
+      specify 'a dry run reports the new url it would write' do
+        image = legacy_image
+        migrator.migrate_images
+        legacy_short_url(image, 'original')
+        described_class.new(paperclip_root:, manifest_path:, dry_run: true).rewrite_shortened_urls(report_path:)
+        expect(report_rows.first['new_url']).to eq(Shared::Api.image_file_long_url(tiny_sha, 'tok123'))
+      end
+    end
   end
 
   def manifest_rows

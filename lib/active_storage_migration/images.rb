@@ -13,6 +13,8 @@ module ActiveStorageMigration
     # detected_content_type: only when it differs from the (kept) legacy image_file_content_type
     MANIFEST_HEADERS = %w{image_id project_id status paperclip_path previous_fingerprint sha blob_id blob_key detected_content_type}.freeze
 
+    REPORT_HEADERS = %w{short_key status image_id project_id old_url new_url}.freeze
+
     # /system/images/image_files/000/001/234/original/name.png
     PAPERCLIP_URL = %r{/system/images/image_files/(\d{3})/(\d{3})/(\d{3})/(original|medium|thumb)/}
 
@@ -37,7 +39,7 @@ module ActiveStorageMigration
     def migrate_images(scope: Image.all)
       counts = Hash.new(0)
 
-      with_manifest do |manifest|
+      with_csv(manifest_path, MANIFEST_HEADERS) do |manifest|
         scope.where.missing(:image_file_attachment).find_each do |image|
           row = migrate_image(image)
           counts[row['status']] += 1
@@ -50,28 +52,26 @@ module ActiveStorageMigration
     end
 
     # Points shortened urls for Paperclip files at the (token authorized) sha url of the same size.
-    # Images that aren't migrated yet, or whose project has no API token, are left alone.
-    # @return [Hash] counts
-    def rewrite_shortened_urls
+    # The short key is unchanged, so published short links (e.g. in documentation) keep working.
+    # Images that aren't migrated yet, or whose project has no API token (isn't public), are left alone.
+    # Re-runnable: rewritten urls no longer match.
+    # @param report_path [Pathname, String, nil] CSV, one row per short url considered; appended to
+    # @param batch_size [Integer] short urls per batch (images and tokens are loaded per batch)
+    # @return [Hash] counts by status
+    def rewrite_shortened_urls(report_path: nil, batch_size: 1000)
       counts = Hash.new(0)
 
-      Shortener::ShortenedUrl.where('url LIKE ?', '%/system/images/image_files/%').find_each do |short|
-        if (m = short.url.match(PAPERCLIP_URL)).nil?
-          counts[:unrecognized] += 1
-          next
-        end
+      with_csv(report_path, REPORT_HEADERS) do |report|
+        Shortener::ShortenedUrl.where('url LIKE ?', '%/system/images/image_files/%').in_batches(of: batch_size) do |batch|
+          shorts = batch.to_a
+          images = Image.where(id: shorts.filter_map { |s| paperclip_image_id(s.url) }).with_attached_image_file.index_by(&:id)
+          tokens = Project.where(id: images.values.map(&:project_id).uniq).pluck(:id, :api_access_token).to_h
 
-        image = Image.find_by(id: m[1..3].join.to_i)
-        token = image && Project.where(id: image.project_id).pick(:api_access_token)
-
-        if image.nil? || !image.image_file.attached?
-          counts[:image_not_migrated] += 1
-        elsif token.nil?
-          counts[:no_project_token] += 1
-        else
-          size = m[4] == 'original' ? nil : m[4]
-          short.update_column(:url, Shared::Api.image_file_long_url(image.sha, token, size:)) if !dry_run
-          counts[:rewritten] += 1
+          shorts.each do |short|
+            row = rewrite_short_url(short, images, tokens)
+            counts[row['status']] += 1
+            report << row.values_at(*REPORT_HEADERS) if report
+          end
         end
       end
 
@@ -139,12 +139,39 @@ module ActiveStorageMigration
       nil
     end
 
-    def with_manifest
-      write_headers = !File.exist?(manifest_path)
-      CSV.open(manifest_path, 'a') do |csv|
-        csv << MANIFEST_HEADERS if write_headers
+    # Appends to the CSV at path (headers only when new); yields nil when there's no path.
+    def with_csv(path, headers)
+      return yield(nil) if path.nil?
+
+      write_headers = !File.exist?(path)
+      CSV.open(path, 'a') do |csv|
+        csv << headers if write_headers
         yield csv
       end
+    end
+
+    # @return [Hash] a report row
+    def rewrite_short_url(short, images, tokens)
+      row = { 'short_key' => short.unique_key, 'old_url' => short.url }
+
+      return row.merge('status' => 'unrecognized') if (m = short.url.match(PAPERCLIP_URL)).nil?
+
+      image_id = m[1..3].join.to_i
+      row['image_id'] = image_id
+      return row.merge('status' => 'image_missing') if (image = images[image_id]).nil?
+
+      row['project_id'] = image.project_id
+      return row.merge('status' => 'image_not_migrated') if !image.image_file.attached?
+      return row.merge('status' => 'no_project_token') if (token = tokens[image.project_id]).blank?
+
+      new_url = Shared::Api.image_file_long_url(image.sha, token, size: m[4] == 'original' ? nil : m[4])
+      short.update_column(:url, new_url) if !dry_run
+      row.merge('status' => 'rewritten', 'new_url' => new_url)
+    end
+
+    # @return [Integer, nil] the Image id in a Paperclip url's id partition
+    def paperclip_image_id(url)
+      (m = url.match(PAPERCLIP_URL)) && m[1..3].join.to_i
     end
 
     # Paperclip's :id_partition, e.g. 1234 -> 000/001/234
