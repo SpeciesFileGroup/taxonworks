@@ -16,8 +16,8 @@ module TaxonWorks
     # Reverted from 7.2
     config.load_defaults 7.1
 
-    # libvips reads JPEG 2000, allow Image variants of it
-    config.active_storage.variable_content_types += %w{image/jp2}
+    # libvips reads JPEG 2000 and SVG (librsvg), allow Image variants of them, see config/initializers/vendor/vips.rb
+    config.active_storage.variable_content_types += %w{image/jp2 image/svg+xml}
 
     # TODO: confirm 7.1 settings are meaningful
     config.active_record.belongs_to_required_by_default = false

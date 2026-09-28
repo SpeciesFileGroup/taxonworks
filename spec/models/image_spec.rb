@@ -380,6 +380,31 @@ describe Image, type: :model, group: [:images] do
       end
     end
 
+    context 'SVG' do
+      let(:svg_path) {
+        path = File.join(Rails.configuration.x.test_tmp_file_dir, 'i.svg')
+        File.write(path, '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200"><rect width="400" height="200" fill="teal"/></svg>')
+        path
+      }
+
+      # librsvg, rather than ImageMagick (which may hand off to e.g. Inkscape)
+      specify 'is read by the libvips svg loader' do
+        expect(Vips::Image.new_from_file(svg_path).get('vips-loader')).to eq('svgload')
+      end
+
+      specify 'images can be created and have (raster) variants' do
+        image = Image.create!(image_file: Rack::Test::UploadedFile.new(svg_path, 'image/svg+xml'))
+        expect([image.width, image.height]).to eq([400, 200])
+        { thumb: 'image/png', medium: 'image/jpeg' }.each do |size, content_type|
+          bytes = image.image_file.variant(size).processed.download
+          img = Vips::Image.new_from_buffer(bytes, '')
+          expect(Marcel::MimeType.for(StringIO.new(bytes))).to eq(content_type)
+          expect([img.width, img.height]).to eq(image.variant_dimensions(size))
+        end
+        image.destroy!
+      end
+    end
+
     # Loaders Active Storage blocks by default, see config/initializers/vendor/vips.rb
     {
       'image/jp2' => -> { Spec::Support::Utilities::Files.generate_vips_image(file_name: 'i.jp2') },

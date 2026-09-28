@@ -84,6 +84,29 @@ describe 'Image file serving', type: :request, group: [:images] do
       get original_url
       expect(response.location).to be_nil
     end
+
+    # SVG can carry script, which would run on this site's origin if the file were opened directly
+    context 'SVG' do
+      let!(:svg) {
+        path = File.join(Rails.configuration.x.test_tmp_file_dir, 'script.svg')
+        File.write(path, '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200"><rect width="400" height="200"/><script>alert(1)</script></svg>')
+        FactoryBot.create(:valid_image, project:, by: user, image_file: Rack::Test::UploadedFile.new(path, 'image/svg+xml'))
+      }
+
+      specify 'original is not served as an inline svg' do
+        get "/api/v1/images/file/sha/#{svg.sha}?project_token=#{project.api_access_token}"
+        expect(response.status).to eq(200)
+        expect(response.media_type).not_to eq('image/svg+xml')
+        expect(response.headers['Content-Disposition']).to start_with('attachment')
+        expect(response.headers['X-Content-Type-Options']).to eq('nosniff')
+      end
+
+      specify 'variants are rasters, inline' do
+        get "/api/v1/images/file/sha/#{svg.sha}/thumb?project_token=#{project.api_access_token}"
+        expect(response.media_type).to eq('image/png')
+        expect(response.headers['Content-Disposition']).to start_with('inline')
+      end
+    end
   end
 
   specify 'api sha without token is refused' do
@@ -203,6 +226,16 @@ describe 'Image file serving', type: :request, group: [:images] do
         location = response.location
         expect(follow(location).status).to eq(200)
         after_expiry { expect(follow(location).status).to eq(404) }
+      end
+
+      specify 'an svg original is not served inline' do
+        path = File.join(Rails.configuration.x.test_tmp_file_dir, 'session.svg')
+        File.write(path, '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200"><script>alert(1)</script></svg>')
+        svg = FactoryBot.create(:valid_image, project:, by: user, image_file: Rack::Test::UploadedFile.new(path, 'image/svg+xml'))
+        get "/images/#{svg.id}/file"
+        storage = follow(response.location)
+        expect(storage.media_type).not_to eq('image/svg+xml')
+        expect(storage.headers['Content-Disposition']).to start_with('attachment')
       end
 
       specify 'responses have no signed id links' do

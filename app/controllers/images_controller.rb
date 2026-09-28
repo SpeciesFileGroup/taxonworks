@@ -286,10 +286,13 @@ class ImagesController < ApplicationController
     blob = size.present? ? file.image.blob : file.blob
     expires_now
     if stale?(etag: blob.checksum, public: true)
+      # As Active Storage serves: types that could run script on this origin (e.g. SVG) are sent as a download
+      options = { type: blob.content_type_for_serving, disposition: blob.forced_disposition_for_serving || 'inline', filename: blob.filename.to_s }
+
       if blob.service.respond_to?(:path_for) # Disk, no copy
-        send_file(blob.service.path_for(blob.key), type: blob.content_type, disposition: 'inline', filename: blob.filename.to_s)
+        send_file(blob.service.path_for(blob.key), **options)
       else
-        send_data(blob.download, type: blob.content_type, disposition: 'inline', filename: blob.filename.to_s)
+        send_data(blob.download, **options)
       end
     end
   end
