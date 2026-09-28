@@ -7,15 +7,27 @@ namespace :tw do
 
       # See ActiveStorageMigration::Images, #5003. Re-runnable, copies (does not move) files.
       # rake tw:maintenance:images:migrate_to_active_storage dry_run=true manifest=/path/to/manifest.csv
+      # Optionally limit to some images: ids=1,2,3 and/or project_id=13 (combined with AND)
       desc 'Copy Paperclip Image originals into Active Storage'
       task migrate_to_active_storage: [:environment] do
         manifest = ENV['manifest'].presence || Rails.root.join('tmp', "active_storage_image_migration_#{Time.current.strftime('%Y%m%d_%H%M%S')}.csv")
         dry_run = ENV['dry_run'] == 'true'
         paperclip_root = ENV['paperclip_root'].presence || Rails.root.join('public/system')
 
-        puts Rainbow("#{dry_run ? 'DRY RUN, ' : ''}migrating #{Image.where.missing(:image_file_attachment).count} images from #{paperclip_root}, manifest: #{manifest}").blue
+        scope = Image.all
+        if ENV['ids'].present?
+          ids = ENV['ids'].split(',').map(&:strip)
+          raise 'ids must be a comma separated list of integers' if !ids.all? { |id| id.match?(/\A\d+\z/) }
+          scope = scope.where(id: ids.map(&:to_i))
+        end
+        if ENV['project_id'].present?
+          raise 'project_id must be an integer' if !ENV['project_id'].match?(/\A\d+\z/)
+          scope = scope.where(project_id: ENV['project_id'].to_i)
+        end
 
-        counts = ActiveStorageMigration::Images.new(paperclip_root:, manifest_path: manifest, dry_run:).migrate_images
+        puts Rainbow("#{dry_run ? 'DRY RUN, ' : ''}migrating #{scope.where.missing(:image_file_attachment).count} images from #{paperclip_root}, manifest: #{manifest}").blue
+
+        counts = ActiveStorageMigration::Images.new(paperclip_root:, manifest_path: manifest, dry_run:).migrate_images(scope:)
         puts Rainbow(counts.inspect).green
       end
 
