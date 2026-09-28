@@ -84,7 +84,10 @@ class Depiction < ApplicationRecord
   # TODO: almost certainly deprecate
   after_update :destroy_image_stub_collection_object, if: Proc.new {|d| d.depiction_object_type_previously_was == 'CollectionObject' && d.depiction_object_type == 'CollectionObject' }
 
+  # Use an existing Image in place of a new (nested) one with the same file
   def normalize_image
+    return if !image&.new_record?
+
     if o = Image.where(project_id: Current.project_id).with_sha(image.sha).first
       self.image = o
     end

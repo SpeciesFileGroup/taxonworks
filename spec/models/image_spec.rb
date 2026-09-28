@@ -103,6 +103,13 @@ describe Image, type: :model, group: [:images] do
     expect(a.valid?).to be_truthy
   end
 
+  specify 'an existing duplicate does not block saving other changes' do
+    a = FactoryBot.create(:valid_image)
+    b = FactoryBot.create(:valid_image, project_id: FactoryBot.create(:valid_project).id)
+    b.update_columns(project_id: a.project_id) # e.g. project unification before the images are merged
+    expect(b.reload.update(pixels_to_centimeter: 10)).to be_truthy
+  end
+
   specify '#deduplicate_create' do
     a = FactoryBot.create(:valid_image)
     expect(Image.deduplicate_create(image_file: a.image_file.blob)).to eq(a)
@@ -280,6 +287,19 @@ describe Image, type: :model, group: [:images] do
     specify 'medium is a jpeg' do
       v = i.image_file.variant(:medium).processed
       expect(Marcel::MimeType.for(StringIO.new(v.download))).to eq('image/jpeg')
+    end
+
+    specify '#variant_dimensions matches the generated variants' do
+      weird = FactoryBot.create(:weird_image) # 400x68
+      [:thumb, :medium].each do |size|
+        img = Vips::Image.new_from_buffer(weird.image_file.variant(size).processed.download, '')
+        expect(weird.variant_dimensions(size)).to eq([img.width, img.height])
+      end
+      weird.destroy!
+    end
+
+    specify '#variant_dimensions does not upscale' do
+      expect(i.variant_dimensions(:medium)).to eq([18, 18])
     end
 
     specify 'variants are not upscaled' do

@@ -462,7 +462,7 @@ class Tools::ImageMatrix
     #    else
     #      img_ids = observation_matrix.observation_depictions.pluck(:image_id).uniq
     #    end
-    images = Image.where(id: list_of_image_ids).index_by(&:id)
+    images = Image.where(id: list_of_image_ids).with_attached_image_file.index_by(&:id)
 
     citations = Citation
       .select('citations.*, sources.cached, sources.cached_author_string, sources.year')

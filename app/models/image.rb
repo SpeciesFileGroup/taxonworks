@@ -97,7 +97,7 @@ class Image < ApplicationRecord
 
   validate :image_file_attached_image
   validate :image_dimensions_too_short, if: :image_file_changed?
-  validate :image_file_unique_in_project
+  validate :image_file_unique_in_project, if: :image_file_changed?
 
   # @param sha [String] hex MD5 of an image file
   scope :with_sha, -> (sha) {
@@ -167,6 +167,22 @@ class Image < ApplicationRecord
   def sha
     return nil if !image_file.attached?
     self.class.checksum_to_sha(image_file.checksum)
+  end
+
+  # Variants are generated lazily, so their dimensions are computed rather than read.
+  # Mirrors resize_to_limit: keep aspect ratio, fit within the box, never upscale.
+  # @param size [Symbol] a key of DEFAULT_SIZES
+  # @return [Array, nil] [width, height]
+  def variant_dimensions(size)
+    return nil if width.nil? || height.nil?
+    box = DEFAULT_SIZES[size.to_sym]
+    scale = [1.0, box[:width].to_f / width, box[:height].to_f / height].min
+    [(width * scale).round, (height * scale).round]
+  end
+
+  # @return [Boolean] true if the original file is attached and present in storage
+  def image_file_available?
+    image_file.attached? && image_file.blob.service.exist?(image_file.key)
   end
 
   # Yields a local filesystem path to the original image file.

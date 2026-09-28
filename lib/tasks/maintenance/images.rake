@@ -5,6 +5,30 @@ namespace :tw do
 
     namespace :images do
 
+      # See ActiveStorageMigration::Images, #5003. Re-runnable, copies (does not move) files.
+      # rake tw:maintenance:images:migrate_to_active_storage dry_run=true manifest=/path/to/manifest.csv
+      desc 'Copy Paperclip Image originals into Active Storage'
+      task migrate_to_active_storage: [:environment] do
+        manifest = ENV['manifest'].presence || Rails.root.join('tmp', "active_storage_image_migration_#{Time.current.strftime('%Y%m%d_%H%M%S')}.csv")
+        dry_run = ENV['dry_run'] == 'true'
+        paperclip_root = ENV['paperclip_root'].presence || Rails.root.join('public/system')
+
+        puts Rainbow("#{dry_run ? 'DRY RUN, ' : ''}migrating #{Image.where.missing(:image_file_attachment).count} images from #{paperclip_root}, manifest: #{manifest}").blue
+
+        counts = ActiveStorageMigration::Images.new(paperclip_root:, manifest_path: manifest, dry_run:).migrate_images
+        puts Rainbow(counts.inspect).green
+      end
+
+      # Run after migrate_to_active_storage.
+      # rake tw:maintenance:images:rewrite_paperclip_short_urls dry_run=true
+      desc 'Point shortened urls for Paperclip image files at the token sha url'
+      task rewrite_paperclip_short_urls: [:environment] do
+        dry_run = ENV['dry_run'] == 'true'
+
+        counts = ActiveStorageMigration::Images.new(manifest_path: File::NULL, dry_run:).rewrite_shortened_urls
+        puts Rainbow("#{dry_run ? 'DRY RUN ' : ''}#{counts.inspect}").green
+      end
+
       # TODO: Capture raises on frequency stats vi Sqed::Error hopefully.
       # rake tw:maintenance:images:recalculate_sqed_boundaries project_id=20 id_start=1 id_end=999999
       desc 'Re-calculate the boundaries for Sqed depictions'

@@ -23,8 +23,8 @@ json.open_projects do
 
           json.image do
             json.id depiction.image.id
-            json.content_type depiction.image.image_file_content_type
-            json.image_file_url root_url + depiction.image.image_file.url[1..-1]
+            json.content_type depiction.image.image_file.content_type
+            json.image_file_url Shared::Api.image_link(depiction.image, raise_on_no_token: false)
           end
         end
       end

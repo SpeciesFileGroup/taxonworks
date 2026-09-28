@@ -35,7 +35,7 @@ module Image::DwcMediaExtensions
   end
 
   def dwc_media_dc_format
-    image_file_content_type
+    image_file.content_type
   end
 
   def dwc_media_access_uri

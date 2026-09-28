@@ -1,30 +1,25 @@
 json.id image.id
 json.width image.width
 json.height image.height
-json.content_type image.image_file_content_type
-json.size image.image_file_file_size
+json.content_type image.image_file.content_type
+json.size image.image_file.byte_size
 json.pixels_to_centimeter image.pixels_to_centimeter
 
 json.partial! '/shared/data/all/metadata', object: image
 
-json.image_file_url root_url + image.image_file.url[1..-1]
+json.image_file_url image_file_url(image)
 json.image_display_url image_display_url(image)
-json.image_original_filename image.image_file.original_filename
+json.image_original_filename image.image_file.filename.to_s
 json.original_png original_as_scaled_png_via_api(image, api: false)
 json.as_png original_as_png_via_api(image, api: false)
 
 json.alternatives do
-  json.medium do
-    json.width image.image_file.width(:medium)
-    json.height image.image_file.height(:medium)
-    json.size image.image_file.size(:medium)
-    json.image_file_url root_url + (image.image_file.url(:medium))[1..-1]
-  end
-  json.thumb do
-    json.width image.image_file.width(:thumb)
-    json.height image.image_file.height(:thumb)
-    json.size image.image_file.size(:thumb)
-    json.image_file_url root_url + (image.image_file.url(:thumb))[1..-1]
+  [:medium, :thumb].each do |size|
+    json.set! size do
+      json.width image.variant_dimensions(size)&.first
+      json.height image.variant_dimensions(size)&.last
+      json.image_file_url image_file_url(image, size)
+    end
   end
 end
 

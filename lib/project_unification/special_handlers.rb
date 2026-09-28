@@ -353,7 +353,7 @@ module ProjectUnification
         }
 
         duplicate_pairs.each do |source_image, target_id|
-          original_fingerprint = source_image.image_file_fingerprint
+          original_fingerprint = source_image.sha
           source_image.update_columns(
             image_file_fingerprint: "#{SENTINEL_PREFIX} #{target_project_id} #{source_image.id}"
           )
@@ -383,15 +383,18 @@ module ProjectUnification
 
       private
 
+      # Duplicates are identified by the file checksum (Active Storage blob).
       def duplicate_pairs
-        target_by_fingerprint = Image.where(project_id: target_project_id)
-                                     .where.not(image_file_fingerprint: nil)
-                                     .pluck(:image_file_fingerprint, :id)
-                                     .to_h
+        target_by_checksum = Image.where(project_id: target_project_id)
+                                  .joins(image_file_attachment: :blob)
+                                  .pluck('active_storage_blobs.checksum', 'images.id')
+                                  .to_h
 
         Image.where(project_id: source_project_id)
-             .where(image_file_fingerprint: target_by_fingerprint.keys)
-             .map { |img| [img, target_by_fingerprint[img.image_file_fingerprint]] }
+             .joins(image_file_attachment: :blob)
+             .where(active_storage_blobs: { checksum: target_by_checksum.keys })
+             .select('images.*, active_storage_blobs.checksum AS blob_checksum')
+             .map { |img| [img, target_by_checksum[img.blob_checksum]] }
       end
     end
 

@@ -1,8 +1,9 @@
 class ImagesController < ApplicationController
   include DataControllerConfiguration::ProjectDataControllerConfiguration
+  include ActiveStorage::SetCurrent # Service URLs (e.g. Disk) are built from the request host
   after_action -> { set_pagination_headers(:images) }, only: [:index, :api_index, :api_image_inventory], if: :json_request?
 
-  before_action :set_image, only: [:show, :edit, :update, :destroy, :rotate, :regenerate_derivative, :as_png, :api_as_png]
+  before_action :set_image, only: [:show, :edit, :update, :destroy, :file, :as_png, :api_as_png]
 
   # GET /images
   # GET /images.json
@@ -53,7 +54,7 @@ class ImagesController < ApplicationController
     if id =~ (/\A\d+\z/)
       @image = Image.where(project_id: sessions_current_project_id).find_by(id:)
     else
-      @image = Image.where(project_id: sessions_current_project_id).find_by(image_file_fingerprint: id)
+      @image = Image.where(project_id: sessions_current_project_id).with_sha(id).first
     end
 
     render plain: 'Not found. You may need to add a &project_token= param to the URL currently in your address bar to access these data. See https://api.taxonworks.org/ for more.', status: :not_found and return if @image.nil?
@@ -61,19 +62,15 @@ class ImagesController < ApplicationController
     render '/images/api/v1/show'
   end
 
+  # GET /api/v1/images/file/sha/:sha(/:size)
   def api_image_file_sha
     @image = Image
       .where(project_id: sessions_current_project_id)
-      .find_by(image_file_fingerprint: params[:sha])
+      .with_sha(params[:sha])
+      .first
 
     if @image.present?
-      file_path = @image.image_file.path
-      send_file(
-        file_path,
-        type: @image.image_file_content_type,
-        disposition: 'inline',
-        filename: @image.image_file_file_name
-      )
+      redirect_to_image_file(@image, params[:size])
     else
       render plain: 'Image not found.', status: :not_found
     end
@@ -82,7 +79,8 @@ class ImagesController < ApplicationController
   def api_image_show_sha
     @image = Image
       .where(project_id: sessions_current_project_id)
-      .find_by(image_file_fingerprint: params[:sha])
+      .with_sha(params[:sha])
+      .first
 
     if @image.present?
       render '/images/api/v1/show'
@@ -151,7 +149,7 @@ class ImagesController < ApplicationController
   end
 
   def list
-    @images = Image.with_project_id(sessions_current_project_id).order(:id).page(params[:page]) #.per(10) #.per(3)
+    @images = Image.with_project_id(sessions_current_project_id).with_attached_image_file.order(:id).page(params[:page]) #.per(10) #.per(3)
   end
 
   # TODO: remove for /images.json
@@ -199,7 +197,8 @@ class ImagesController < ApplicationController
   def api_scale_to_box_sha
     @image = Image
       .where(project_id: sessions_current_project_id)
-      .find_by(image_file_fingerprint: params[:sha])
+      .with_sha(params[:sha])
+      .first
 
     if @image.present?
       # Replace :sha with :id in params so scaled_to_box_blob works
@@ -229,27 +228,9 @@ class ImagesController < ApplicationController
     render json: {text: RTesseract.new(tempfile.path).to_s&.strip}
   end
 
-  # !! This is a kludge until we get active storage working
-  # PATCH /images/123/rotate
-  def rotate
-    begin
-      @image.rotate = params.require(:image).require(:rotate)
-      @image.image_file.reprocess!
-      flash[:notice] = 'Image rotated.'
-    rescue ActionController::ParameterMissing
-      flash[:notice] ='Select a rotation option.'
-    end
-    render :show
-  end
-
-  # !! This is a kludge until we get active storage working
-  # PATCH /images/123/regenerate_derivative
-  def regenerate_derivative
-    begin
-      @image.image_file.reprocess!
-      flash[:notice] = 'Image derivatives regenerated.'
-    end
-    render :show
+  # GET /images/:id/file(/:size)
+  def file
+    redirect_to_image_file(@image, params[:size])
   end
 
   # GET /images/select_options?target=TaxonDetermination
@@ -266,12 +247,28 @@ class ImagesController < ApplicationController
 
   def image_params
     params.require(:image).permit(
-      :image_file, :rotate,
+      :image_file,
       :pixels_to_centimeter,
       :filename_depicts_object,
       citations_attributes: [:id, :is_original, :_destroy, :source_id, :pages, :citation_object_id, :citation_object_type],
       sled_image_attributes: [:id, :_destroy, :metadata, :object_layout]
     )
+  end
+
+  # Callers must have authorized access to image.
+  # Redirects to a short-lived storage service URL for the original, or a (lazily generated) variant.
+  # @param size [String, nil] a variant name (thumb, medium), nil for the original
+  def redirect_to_image_file(image, size)
+    if !image.image_file.attached?
+      head :not_found
+      return
+    end
+
+    file = size.present? ? image.image_file.variant(size.to_sym).processed : image.image_file
+
+    # Let browsers reuse the redirect, but not beyond the lifetime of the URL it points to.
+    expires_in(ActiveStorage.service_urls_expire_in / 2, public: false)
+    redirect_to file.url(disposition: :inline), allow_other_host: true
   end
 
   def tmp_image_directory()

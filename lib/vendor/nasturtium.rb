@@ -447,7 +447,8 @@ module Vendor
       image_url = large_photo_url(photo['url'])
       tempfile = download_to_tempfile(image_url)
       begin
-        image = Image.new(image_file: tempfile)
+        # A separate handle, the upload happens on commit, after the tempfile is closed (see build_sound!)
+        image = Image.new(image_file: { io: File.open(tempfile.path), filename: tempfile.original_filename })
         image.attribution = attribution
         if obs_photo['uuid'].present?
           image.identifiers << Identifier::Global::Uuid::InaturalistObservationPhoto.new(
@@ -457,7 +458,7 @@ module Vendor
         begin
           image.save!
         rescue ActiveRecord::RecordInvalid
-          existing = Image.find_by(image_file_fingerprint: image.image_file_fingerprint)
+          existing = Image.where(project_id: image.project_id).with_sha(image.sha).first
           raise unless existing
           image = existing
         end

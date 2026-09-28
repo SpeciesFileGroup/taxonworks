@@ -12,7 +12,7 @@ module Workbench::DisplayHelper
 
     # meh, exceptions  
     return send('taxon_works_content_tag', object).html_safe if method == 'content_tag' 
-    return image_tag(object.image_file.url(:thumb)) if method == 'image_tag' 
+    return image_tag(image_file_path(object, :thumb)) if method == 'image_tag' 
 
     if self.respond_to?(method)
       html = send(method, object)

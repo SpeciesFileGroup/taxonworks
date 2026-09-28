@@ -1,0 +1,132 @@
+# One-time migration of Image files from Paperclip to Active Storage, see #5003.
+#
+# Copies (does not move) each Paperclip original into Active Storage, re-hashing it on the way.
+# Re-runnable: images that already have an attachment are skipped.
+#
+# Validations are intentionally bypassed: legacy data includes duplicate files within a project,
+# these must migrate as they are.
+#
+# Authored with assistance from Claude (Anthropic)
+module ActiveStorageMigration
+  class Images
+
+    MANIFEST_HEADERS = %w{image_id project_id status paperclip_path previous_fingerprint sha blob_id blob_key}.freeze
+
+    # /system/images/image_files/000/001/234/original/name.png
+    PAPERCLIP_URL = %r{/system/images/image_files/(\d{3})/(\d{3})/(\d{3})/(original|medium|thumb)/}
+
+    attr_reader :paperclip_root, :manifest_path, :dry_run
+
+    # @param paperclip_root [Pathname, String] the Paperclip storage root, by default public/system
+    # @param manifest_path [Pathname, String] CSV, one row per image processed; appended to
+    # @param dry_run [Boolean] report only, change nothing
+    def initialize(paperclip_root: Rails.root.join('public/system'), manifest_path:, dry_run: false)
+      @paperclip_root = Pathname.new(paperclip_root)
+      @manifest_path = Pathname.new(manifest_path)
+      @dry_run = dry_run
+    end
+
+    # @return [Pathname] where Paperclip stored the original
+    def paperclip_path(image)
+      paperclip_root.join('images/image_files', id_partition(image.id), 'original', image.image_file_file_name.to_s)
+    end
+
+    # @param scope [ActiveRecord::Relation] images to consider
+    # @return [Hash] counts by status
+    def migrate_images(scope: Image.all)
+      counts = Hash.new(0)
+
+      with_manifest do |manifest|
+        scope.where.missing(:image_file_attachment).find_each do |image|
+          row = migrate_image(image)
+          counts[row['status']] += 1
+          manifest << row.values_at(*MANIFEST_HEADERS)
+        end
+      end
+
+      counts
+    end
+
+    # Points shortened urls for Paperclip files at the (token authorized) sha url of the same size.
+    # Images that aren't migrated yet, or whose project has no API token, are left alone.
+    # @return [Hash] counts
+    def rewrite_shortened_urls
+      counts = Hash.new(0)
+
+      Shortener::ShortenedUrl.where('url LIKE ?', '%/system/images/image_files/%').find_each do |short|
+        if (m = short.url.match(PAPERCLIP_URL)).nil?
+          counts[:unrecognized] += 1
+          next
+        end
+
+        image = Image.find_by(id: m[1..3].join.to_i)
+        token = image && Project.where(id: image.project_id).pick(:api_access_token)
+
+        if image.nil? || !image.image_file.attached?
+          counts[:image_not_migrated] += 1
+        elsif token.nil?
+          counts[:no_project_token] += 1
+        else
+          size = m[4] == 'original' ? nil : m[4]
+          short.update_column(:url, Shared::Api.image_file_long_url(image.sha, token, size:)) if !dry_run
+          counts[:rewritten] += 1
+        end
+      end
+
+      counts
+    end
+
+    private
+
+    # @return [Hash] a manifest row
+    def migrate_image(image)
+      path = paperclip_path(image)
+      row = {
+        'image_id' => image.id,
+        'project_id' => image.project_id,
+        'paperclip_path' => path.to_s,
+        'previous_fingerprint' => image.image_file_fingerprint
+      }
+
+      if !File.exist?(path)
+        return row.merge('status' => 'missing_file')
+      end
+
+      sha = Digest::MD5.file(path).hexdigest
+      status = sha == image.image_file_fingerprint ? 'ok' : 'fingerprint_mismatch'
+      row.merge!('status' => status, 'sha' => sha)
+      return row if dry_run
+
+      blob = nil
+      ApplicationRecord.transaction do
+        File.open(path, 'rb') do |io|
+          blob = ActiveStorage::Blob.create_and_upload!(
+            io:,
+            filename: image.user_file_name.presence || image.image_file_file_name,
+            content_type: image.image_file_content_type,
+            # Skip the analyze job per image, dimensions are already known
+            metadata: { identified: true, analyzed: true, width: image.width, height: image.height }
+          )
+        end
+
+        ActiveStorage::Attachment.create!(name: 'image_file', record: image, blob:)
+        image.update_column(:image_file_fingerprint, sha) if status == 'fingerprint_mismatch'
+      end
+
+      row.merge('blob_id' => blob.id, 'blob_key' => blob.key)
+    end
+
+    def with_manifest
+      write_headers = !File.exist?(manifest_path)
+      CSV.open(manifest_path, 'a') do |csv|
+        csv << MANIFEST_HEADERS if write_headers
+        yield csv
+      end
+    end
+
+    # Paperclip's :id_partition, e.g. 1234 -> 000/001/234
+    def id_partition(id)
+      format('%09d', id).scan(/\d{3}/).join('/')
+    end
+  end
+end

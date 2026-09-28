@@ -8,7 +8,7 @@
 
     <li>
       <% if @result.depiction.image -%>
-        <%= link_to('Original image', @result.depiction.image.image_file.url(:original), target: '_blank') -%>
+        <%= link_to('Original image', image_file_path(@result.depiction.image), target: '_blank') -%>
       <% else %>
         INVALID DEPICTION- MISSING IMAGE.
       <% end %>

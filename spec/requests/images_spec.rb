@@ -1,0 +1,93 @@
+require 'rails_helper'
+
+describe 'Image file serving', type: :request, group: [:images] do
+  include_context 'api context'
+
+  let!(:image) { FactoryBot.create(:valid_image, project:, by: user) }
+  let(:sha) { image.sha }
+  let(:original_bytes) { File.binread(Rails.root + 'spec/files/images/tiny.png') }
+
+  def follow(location)
+    get URI(location).request_uri
+    response
+  end
+
+  specify 'api sha original redirects to the file' do
+    get "/api/v1/images/file/sha/#{sha}?project_token=#{project.api_access_token}"
+    expect(response.status).to eq(302)
+    expect(response.headers['Cache-Control']).to include('private')
+    expect(response.location).to include('/rails/active_storage/disk/')
+    expect(follow(response.location).body.b).to eq(original_bytes)
+  end
+
+  specify 'api sha thumb redirects to a png variant' do
+    get "/api/v1/images/file/sha/#{sha}/thumb?project_token=#{project.api_access_token}"
+    expect(response.status).to eq(302)
+    r = follow(response.location)
+    expect(r.status).to eq(200)
+    expect(Marcel::MimeType.for(StringIO.new(r.body))).to eq('image/png')
+  end
+
+  specify 'api sha medium is a jpeg' do
+    get "/api/v1/images/file/sha/#{sha}/medium?project_token=#{project.api_access_token}"
+    expect(Marcel::MimeType.for(StringIO.new(follow(response.location).body))).to eq('image/jpeg')
+  end
+
+  specify 'api sha without token is refused' do
+    get "/api/v1/images/file/sha/#{sha}"
+    expect(response.status).not_to eq(302)
+  end
+
+  specify 'api sha with another project token is not found' do
+    other = FactoryBot.create(:valid_project, :project_valid_token, by: user)
+    get "/api/v1/images/file/sha/#{sha}?project_token=#{other.api_access_token}"
+    expect(response.status).to eq(404)
+  end
+
+  specify 'api sha unknown size is not routed' do
+    get "/api/v1/images/file/sha/#{sha}/huge?project_token=#{project.api_access_token}"
+    expect(response.status).to eq(404)
+  end
+
+  specify 'api sha show still works' do
+    get "/api/v1/images/sha/#{sha}?project_token=#{project.api_access_token}"
+    expect(response.status).to eq(200)
+  end
+
+  specify 'api show by sha still works' do
+    get "/api/v1/images/#{sha}?project_token=#{project.api_access_token}"
+    expect(response.status).to eq(200)
+  end
+
+  specify 'api scale_to_box by sha still works' do
+    get "/api/v1/images/file/sha/#{sha}/scale_to_box/0/0/10/10/5/5?project_token=#{project.api_access_token}"
+    expect(response.status).to eq(200)
+    expect(response.body.bytesize).to be > 0
+  end
+
+  context 'session' do
+    before do
+      allow_any_instance_of(ApplicationController).to receive(:sessions_current_user).and_return(user)
+      allow_any_instance_of(ApplicationController).to receive(:sessions_current_user_id).and_return(user.id)
+      allow_any_instance_of(ApplicationController).to receive(:sessions_current_project_id).and_return(project.id)
+      allow_any_instance_of(ApplicationController).to receive(:sessions_signed_in?).and_return(true)
+    end
+
+    specify 'file redirects to the original' do
+      get "/images/#{image.id}/file"
+      expect(response.status).to eq(302)
+      expect(follow(response.location).body.b).to eq(original_bytes)
+    end
+
+    specify 'file/thumb redirects to a variant' do
+      get "/images/#{image.id}/file/thumb"
+      expect(response.status).to eq(302)
+      expect(follow(response.location).status).to eq(200)
+    end
+  end
+
+  specify 'file without a session is not served' do
+    get "/images/#{image.id}/file"
+    expect(response.location.to_s).not_to include('active_storage')
+  end
+end

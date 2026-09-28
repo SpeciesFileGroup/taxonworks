@@ -118,7 +118,7 @@ module Vendor::SqedToTaxonworks
 
     def original_image
       begin
-        @original_image ||= Magick::Image.read(depiction.image.image_file.path(:original)).first
+        @original_image ||= depiction.image.with_original_file_path { |path| Magick::Image.read(path).first }
       rescue Magick::ImageMagickError => e
         if e.message.include?('unable to open image')
           @original_image = nil
@@ -253,7 +253,7 @@ module Vendor::SqedToTaxonworks
     end
 
     def image_unavailable?
-      return true if !File.exist?(depiction.image.image_file.path(:original))
+      return true if !depiction.image.image_file_available?
       false
     end
 
