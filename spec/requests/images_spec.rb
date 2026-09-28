@@ -12,25 +12,52 @@ describe 'Image file serving', type: :request, group: [:images] do
     response
   end
 
-  specify 'api sha original redirects to the file' do
-    get "/api/v1/images/file/sha/#{sha}?project_token=#{project.api_access_token}"
-    expect(response.status).to eq(302)
-    expect(response.headers['Cache-Control']).to include('private')
-    expect(response.location).to include('/rails/active_storage/disk/')
-    expect(follow(response.location).body.b).to eq(original_bytes)
-  end
+  # The sha url is content addressed (the bytes for a url never change), so it's served
+  # directly and cached publicly, forever. E.g. TaxonPages reloads come from cache.
+  context 'api sha file' do
+    let(:original_url) { "/api/v1/images/file/sha/#{sha}?project_token=#{project.api_access_token}" }
 
-  specify 'api sha thumb redirects to a png variant' do
-    get "/api/v1/images/file/sha/#{sha}/thumb?project_token=#{project.api_access_token}"
-    expect(response.status).to eq(302)
-    r = follow(response.location)
-    expect(r.status).to eq(200)
-    expect(Marcel::MimeType.for(StringIO.new(r.body))).to eq('image/png')
-  end
+    specify 'original is served directly' do
+      get original_url
+      expect(response.status).to eq(200)
+      expect(response.body.b).to eq(original_bytes)
+      expect(response.media_type).to eq('image/png')
+    end
 
-  specify 'api sha medium is a jpeg' do
-    get "/api/v1/images/file/sha/#{sha}/medium?project_token=#{project.api_access_token}"
-    expect(Marcel::MimeType.for(StringIO.new(follow(response.location).body))).to eq('image/jpeg')
+    specify 'thumb is a png variant' do
+      get "/api/v1/images/file/sha/#{sha}/thumb?project_token=#{project.api_access_token}"
+      expect(response.status).to eq(200)
+      expect(Marcel::MimeType.for(StringIO.new(response.body))).to eq('image/png')
+    end
+
+    specify 'medium is a jpeg variant' do
+      get "/api/v1/images/file/sha/#{sha}/medium?project_token=#{project.api_access_token}"
+      expect(response.status).to eq(200)
+      expect(Marcel::MimeType.for(StringIO.new(response.body))).to eq('image/jpeg')
+    end
+
+    specify 'is displayed inline' do
+      get original_url
+      expect(response.headers['Content-Disposition']).to start_with('inline')
+    end
+
+    specify 'is cached publicly and forever' do
+      get original_url
+      expect(response.headers['Cache-Control']).to include('public', 'immutable')
+      expect(response.headers['Cache-Control'][/max-age=(\d+)/, 1].to_i).to be >= 1.year.to_i
+    end
+
+    specify 'a revalidation is not modified' do
+      get original_url
+      get original_url, headers: { 'If-None-Match' => response.headers['ETag'] }
+      expect(response.status).to eq(304)
+      expect(response.body).to be_empty
+    end
+
+    specify 'does not redirect to a storage url' do
+      get original_url
+      expect(response.location).to be_nil
+    end
   end
 
   specify 'api sha without token is refused' do
@@ -80,14 +107,21 @@ describe 'Image file serving', type: :request, group: [:images] do
     end
 
     specify 'the original is still served' do
-      File.binwrite(ActiveStorage::Blob.service.path_for(image.image_file.key), 'not an image')
-      get "/api/v1/images/file/sha/#{sha}?project_token=#{project.api_access_token}"
-      expect(response.status).to eq(302)
+      replace_original_with('not an image')
+      get "/api/v1/images/file/sha/#{Image.checksum_to_sha(Digest::MD5.base64digest('not an image'))}?project_token=#{project.api_access_token}"
+      expect(response.status).to eq(200)
+    end
+
+    specify 'the missing image is not cached' do
+      replace_original_with('not an image')
+      get "/api/v1/images/file/sha/#{Image.checksum_to_sha(Digest::MD5.base64digest('not an image'))}/thumb?project_token=#{project.api_access_token}"
+      expect(response.headers['Cache-Control'].to_s).not_to include('public')
+      expect(response.headers['Cache-Control'].to_s).not_to include('immutable')
     end
   end
 
-  # Image files are only reachable by session, project token, or a storage url that expires;
-  # never by a permanent, unchecked (signed id) Active Storage url.
+  # Image files are only reachable by session, project token (served directly), or a storage url
+  # that expires (session); never by a permanent, unchecked (signed id) Active Storage url.
   context 'no permanent unchecked links' do
     include ActiveSupport::Testing::TimeHelpers
 
@@ -101,18 +135,12 @@ describe 'Image file serving', type: :request, group: [:images] do
       Shortener::ShortenedUrl.find_by(unique_key: short_url.split('/s/').last).url
     end
 
-    specify 'api original storage url expires' do
-      get "/api/v1/images/file/sha/#{sha}?project_token=#{project.api_access_token}"
-      location = response.location
-      expect(follow(location).status).to eq(200)
-      after_expiry { expect(follow(location).status).to eq(404) }
-    end
-
-    specify 'api variant storage url expires' do
-      get "/api/v1/images/file/sha/#{sha}/thumb?project_token=#{project.api_access_token}"
-      location = response.location
-      expect(location).to include('/rails/active_storage/disk/')
-      after_expiry { expect(follow(location).status).to eq(404) }
+    specify 'api sha files never hand out a storage url' do
+      ['', '/thumb', '/medium'].each do |size|
+        get "/api/v1/images/file/sha/#{sha}#{size}?project_token=#{project.api_access_token}"
+        expect(response.location).to be_nil, size
+        expect(response.body.b).not_to include('/rails/active_storage/'), size
+      end
     end
 
     specify 'api responses have no signed id links, and short links carry the project token' do

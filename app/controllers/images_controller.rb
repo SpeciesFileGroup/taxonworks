@@ -78,7 +78,7 @@ class ImagesController < ApplicationController
       .first
 
     if @image.present?
-      redirect_to_image_file(@image, params[:size])
+      send_image_file(@image, params[:size])
     else
       render plain: 'Image not found.', status: :not_found
     end
@@ -267,24 +267,45 @@ class ImagesController < ApplicationController
   # Redirects to a short-lived storage service URL for the original, or a (lazily generated) variant.
   # @param size [String, nil] a variant name (thumb, medium), nil for the original
   def redirect_to_image_file(image, size)
+    return if (file = image_file_or_variant(image, size)).nil?
+
+    # Let browsers reuse the redirect, but not beyond the lifetime of the URL it points to.
+    expires_in(ActiveStorage.service_urls_expire_in / 2, public: false)
+    redirect_to file.url(disposition: :inline), allow_other_host: true
+  end
+
+  # Callers must have authorized access to image.
+  # Sends the original, or a (lazily generated) variant, itself rather than redirecting to storage.
+  # Only for content addressed (by sha) urls: the bytes for the url never change, so they're
+  # cached publicly, forever (revalidations get a 304).
+  # @param size [String, nil] a variant name (thumb, medium), nil for the original
+  def send_image_file(image, size)
+    return if (file = image_file_or_variant(image, size)).nil?
+
+    blob = size.present? ? file.image.blob : file.blob
+    http_cache_forever(public: true) do
+      if blob.service.respond_to?(:path_for) # Disk, no copy
+        send_file(blob.service.path_for(blob.key), type: blob.content_type, disposition: 'inline', filename: blob.filename.to_s)
+      else
+        send_data(blob.download, type: blob.content_type, disposition: 'inline', filename: blob.filename.to_s)
+      end
+    end
+  end
+
+  # Renders a 404 (no file), or the missing image (variant can't be generated), when there's nothing to serve.
+  # @return [ActiveStorage::Attached::One, ActiveStorage::VariantWithRecord, nil]
+  def image_file_or_variant(image, size)
     if !image.image_file.attached?
       head :not_found
       return
     end
 
-    file =
-      begin
-        size.present? ? image.image_file.variant(size.to_sym).processed : image.image_file
-      rescue *VARIANT_ERRORS => e
-        # Not cached, so a fixed original is picked up on the next request.
-        logger.warn("Image #{image.id}: #{size} variant failed, #{e.class}: #{e.message}")
-        send_file(Rails.root.to_s + Image::MISSING_IMAGE_PATH, type: 'image/jpeg', disposition: 'inline', status: :unprocessable_content)
-        return
-      end
-
-    # Let browsers reuse the redirect, but not beyond the lifetime of the URL it points to.
-    expires_in(ActiveStorage.service_urls_expire_in / 2, public: false)
-    redirect_to file.url(disposition: :inline), allow_other_host: true
+    size.present? ? image.image_file.variant(size.to_sym).processed : image.image_file
+  rescue *VARIANT_ERRORS => e
+    # Not cached, so a fixed original is picked up on the next request.
+    logger.warn("Image #{image.id}: #{size} variant failed, #{e.class}: #{e.message}")
+    send_file(Rails.root.to_s + Image::MISSING_IMAGE_PATH, type: 'image/jpeg', disposition: 'inline', status: :unprocessable_content)
+    nil
   end
 
   def tmp_image_directory()
