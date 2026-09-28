@@ -334,6 +334,52 @@ describe Image, type: :model, group: [:images] do
       end
     end
 
+    # HEVC codecs are often not packaged (patents), e.g. Fedora needs RPM Fusion's libheif-freeworld
+    context 'HEIC' do
+      before do
+        Vips::Image.black(16, 16).heifsave_buffer(compression: :hevc)
+      rescue Vips::Error
+        skip 'libheif has no HEVC encoder'
+      end
+
+      before do
+        @heic = Image.create!(image_file: Rack::Test::UploadedFile.new(
+          Spec::Support::Utilities::Files.generate_vips_image(file_name: 'rotated.heic', x: 40, y: 20, orientation: 6), 'image/heic'
+        ))
+      end
+
+      after { @heic&.destroy! }
+
+      # libheif applies HEIF's (container) rotation on read, unlike JPEG's EXIF Orientation
+      specify 'width and height are as displayed' do
+        expect([@heic.width, @heic.height]).to eq([20, 40])
+      end
+
+      specify 'variants can be generated and match #variant_dimensions' do
+        [:thumb, :medium].each do |size|
+          img = Vips::Image.new_from_buffer(@heic.image_file.variant(size).processed.download, '')
+          expect(@heic.variant_dimensions(size)).to eq([img.width, img.height])
+        end
+      end
+
+      # 10 bit HEIC has the heix brand, see config/initializers/vendor/marcel.rb
+      specify 'a 10 bit HEIC is an image' do
+        path = File.join(Rails.configuration.x.test_tmp_file_dir, 'ten_bit.heic')
+        (Vips::Image.black(20, 20, bands: 3) + 30000).cast(:ushort).copy(interpretation: :rgb16).heifsave(path, bitdepth: 10)
+        image = Image.create!(image_file: Rack::Test::UploadedFile.new(path, 'image/heic'))
+        expect(image.image_file.content_type).to eq('image/heic')
+        image.destroy!
+      end
+    end
+
+    # Brands after QuickTime's generic ftyp in Marcel's table, see config/initializers/vendor/marcel.rb
+    { 'heix' => 'image/heic', 'mif1' => 'image/heif', 'heic' => 'image/heic' }.each do |brand, content_type|
+      specify "an ftyp #{brand} file is identified as #{content_type}" do
+        header = "\x00\x00\x00\x18ftyp#{brand}\x00\x00\x00\x00mif1#{brand}".b
+        expect(Marcel::MimeType.for(StringIO.new(header))).to eq(content_type)
+      end
+    end
+
     # Loaders Active Storage blocks by default, see config/initializers/vendor/vips.rb
     {
       'image/jp2' => -> { Spec::Support::Utilities::Files.generate_vips_image(file_name: 'i.jp2') },

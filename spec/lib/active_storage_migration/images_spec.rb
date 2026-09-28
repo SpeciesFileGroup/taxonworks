@@ -119,6 +119,41 @@ describe ActiveStorageMigration::Images, type: :model, group: [:images] do
       expect(image.reload.image_file_fingerprint).to eq(tiny_sha)
     end
 
+    context 'content type' do
+      specify 'the legacy content type is kept' do
+        image = legacy_image
+        image.update_column(:image_file_content_type, 'image/jpeg') # the file is a png
+        migrator.migrate_images
+        expect(image.reload.image_file.content_type).to eq('image/jpeg')
+      end
+
+      specify 'a detected content type that differs is reported' do
+        image = legacy_image
+        image.update_column(:image_file_content_type, 'image/jpeg')
+        migrator.migrate_images
+        expect(manifest_rows.find { |r| r['image_id'] == image.id.to_s }['detected_content_type']).to eq('image/png')
+      end
+
+      specify 'a detected content type that agrees is not reported' do
+        image = legacy_image
+        migrator.migrate_images
+        expect(manifest_rows.find { |r| r['image_id'] == image.id.to_s }['detected_content_type']).to be_nil
+      end
+
+      specify 'differences are counted' do
+        legacy_image.update_column(:image_file_content_type, 'image/jpeg')
+        legacy_image(source: Spec::Support::Utilities::Files.generate_tiny_random_png, fingerprint: nil)
+        expect(migrator.migrate_images).to include('detected_content_type_differs' => 1)
+      end
+
+      specify 'differences are reported on a dry run' do
+        image = legacy_image
+        image.update_column(:image_file_content_type, 'image/jpeg')
+        described_class.new(paperclip_root:, manifest_path:, dry_run: true).migrate_images
+        expect(manifest_rows.find { |r| r['image_id'] == image.id.to_s }['detected_content_type']).to eq('image/png')
+      end
+    end
+
     specify 'manifest row for a migrated image' do
       image = legacy_image
       migrator.migrate_images

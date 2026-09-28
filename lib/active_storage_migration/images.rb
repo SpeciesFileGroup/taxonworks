@@ -4,13 +4,14 @@
 # Re-runnable: images that already have an attachment are skipped.
 #
 # Validations are intentionally bypassed: legacy data includes duplicate files within a project,
-# these must migrate as they are.
+# these must migrate as they are. Likewise the legacy content type is kept, not re-identified.
 #
 # Authored with assistance from Claude (Anthropic)
 module ActiveStorageMigration
   class Images
 
-    MANIFEST_HEADERS = %w{image_id project_id status paperclip_path previous_fingerprint sha blob_id blob_key}.freeze
+    # detected_content_type: only when it differs from the (kept) legacy image_file_content_type
+    MANIFEST_HEADERS = %w{image_id project_id status paperclip_path previous_fingerprint sha blob_id blob_key detected_content_type}.freeze
 
     # /system/images/image_files/000/001/234/original/name.png
     PAPERCLIP_URL = %r{/system/images/image_files/(\d{3})/(\d{3})/(\d{3})/(original|medium|thumb)/}
@@ -40,6 +41,7 @@ module ActiveStorageMigration
         scope.where.missing(:image_file_attachment).find_each do |image|
           row = migrate_image(image)
           counts[row['status']] += 1
+          counts['detected_content_type_differs'] += 1 if row['detected_content_type']
           manifest << row.values_at(*MANIFEST_HEADERS)
         end
       end
@@ -94,7 +96,7 @@ module ActiveStorageMigration
 
       sha = Digest::MD5.file(path).hexdigest
       status = sha == image.image_file_fingerprint ? 'ok' : 'fingerprint_mismatch'
-      row.merge!('status' => status, 'sha' => sha)
+      row.merge!('status' => status, 'sha' => sha, 'detected_content_type' => differing_detected_content_type(image, path))
       return row if dry_run
 
       # Skip the analyze job per image (it would download each file), read the header instead
@@ -107,6 +109,7 @@ module ActiveStorageMigration
             io:,
             filename: image.user_file_name.presence || image.image_file_file_name,
             content_type: image.image_file_content_type,
+            identify: false, # keep the legacy content type, differences are reported in the manifest
             metadata: { identified: true, analyzed: true, width:, height: }
           )
         end
@@ -116,6 +119,15 @@ module ActiveStorageMigration
       end
 
       row.merge('blob_id' => blob.id, 'blob_key' => blob.key)
+    end
+
+    # What Active Storage would identify the file as on upload (Marcel, from the file's magic bytes).
+    # @return [String, nil] the detected content type, nil if it's the same as the legacy one
+    def differing_detected_content_type(image, path)
+      detected = File.open(path, 'rb') do |io|
+        Marcel::MimeType.for(io, name: image.image_file_file_name, declared_type: image.image_file_content_type)
+      end
+      detected == image.image_file_content_type ? nil : detected
     end
 
     # Reads only the file header.
