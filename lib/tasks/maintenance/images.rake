@@ -83,55 +83,6 @@ namespace :tw do
           end
         end
       end
-
-      desc 'Rotate images'
-      task rotate_images: [:environment, :project_id, :user_id, :id_start, :id_end] do |t|
-        raise TaxonWorks::Error, Rainbow('Specify rotate, like rotate=180').yellow if ENV['rotate'].blank?
-        rotate = ENV['rotate'].to_i
-
-        a = Image.where(project_id: @args[:project_id]).order(:id)
-
-        records = a.where('id > ?', @args[:id_start] - 1).where('id < ?', @args[:id_end] + 1)
-
-        puts Rainbow("Processing #{records.count} images.").blue
-
-        i = 0
-
-        begin
-          print Rainbow("Rotating\n").bold
-          records.order(:id).find_each do |i|
-            ApplicationRecord.transaction do
-              original_file = i.image_file.path(:original)
-              puts Rainbow(i.id.to_s + ': ' + original_file).purple
-
-              temp_original = original_file + '.tmp'
-
-              FileUtils.cp(original_file, temp_original)
-
-              begin
-                j = Magick::Image::read(original_file).first
-
-                jr = j.rotate(rotate)
-
-                j.destroy! # free memory/cache
-
-                File.delete(original_file)
-                jr.write(original_file)
-                jr.destroy! # free memory/cache
-              rescue
-                FileUtils.cp(temp_original, original_file)
-                raise
-              ensure
-                File.delete(temp_original) if File.exist?(temp_original)
-              end
-
-              i.image_file.reprocess!
-            rescue
-              raise
-            end
-          end
-        end
-      end
     end
   end
 end

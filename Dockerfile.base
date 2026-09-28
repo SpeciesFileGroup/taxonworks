@@ -30,7 +30,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
                          nodejs \
                          redis-server libhiredis-dev \
                          imagemagick libmagickwand-dev \
-                         libvips-tools && \
+                         libvips-tools libheif-plugin-libde265 && \
       apt-get autoremove -y && apt clean && \
       rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/* /usr/src/*
 
