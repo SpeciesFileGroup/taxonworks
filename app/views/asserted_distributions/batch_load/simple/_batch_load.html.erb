@@ -40,6 +40,18 @@
             source repeat an earlier line, or if its source is already cited
             on the existing asserted distribution for that OTU and area.
           </li>
+          <li>
+            Optional: pages - the pages of the citation.
+          </li>
+          <li>
+            Optional: is_original - whether the citation is the original one.
+            T, true, or 1 for yes; F, false, or 0 for no (case insensitive).
+            A blank value on the line that creates a new asserted distribution
+            uses the 'Make the citation of each new asserted distribution
+            original' checkbox; a blank value on any other line is not
+            original. A line is reported as an error and skipped if it makes
+            a second original citation for an OTU and area.
+          </li>
         </ul>
       </p>
       <p>
@@ -69,6 +81,7 @@
           <td colspan="3">or one or more of these</td>
           <td colspan="1">or this</td>
           <td colspan="3">one of these</td>
+          <td colspan="2">optional</td>
         </tr>
 
         <tr>
@@ -85,6 +98,8 @@
           <th>source_id</th>
           <th>doi</th>
           <th>citation</th>
+          <th>pages</th>
+          <th>is_original</th>
         </tr>
 
         <tr>
@@ -101,6 +116,8 @@
           <td>19</td>
           <td></td>
           <td></td>
+          <td>23</td>
+          <td>T</td>
         </tr>
 
         <tr>
@@ -117,6 +134,8 @@
           <td></td>
           <td></td>
           <td>Smith, 1920. Bears on the coast. Jr. Chilly Waters. 0:0 pp0-40.</td>
+          <td>31-32</td>
+          <td></td>
         </tr>
 
         <tr>
@@ -133,6 +152,8 @@
           <td></td>
           <td>10.1234/example.doi</td>
           <td></td>
+          <td></td>
+          <td></td>
         </tr>
 
         <tr>
@@ -147,6 +168,8 @@
           <td></td>
           <td></td>
           <td>19</td>
+          <td></td>
+          <td></td>
           <td></td>
           <td></td>
         </tr>

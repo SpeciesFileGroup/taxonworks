@@ -348,4 +348,158 @@ describe BatchLoad::Import::AssertedDistributions, type: :model do
     end
   end
 
+  context 'is_original and pages columns' do
+    # line 1: new AD (ga 110), pages 12, blank is_original -> checkbox value
+    # line 2: line 1's AD, pages 13-14, is_original T
+    # line 3: new AD (ga 111), is_original false
+    # line 4: new AD (ga 112), unrecognized is_original -> parse error
+    # line 5: existing AD (ga 113, has an original citation), new source,
+    #   TRUE -> parse error
+    # line 6: as line 5 (not a duplicate, line 5 failed), pages 5, blank
+    #   is_original -> not original
+    let(:file_name) { 'spec/files/batch/asserted_distribution/is_original_and_pages.tsv' }
+    let(:upload_file) { Rack::Test::UploadedFile.new(file_name) }
+    let(:is_original_default) { nil }
+    let(:import) { BatchLoad::Import::AssertedDistributions.new(
+      project_id: project.id,
+      user_id: user.id,
+      file: upload_file,
+      is_original_default:)
+    }
+
+    let!(:otu) { FactoryBot.create(:valid_otu, id: 100) }
+    let!(:ga1) { FactoryBot.create(:valid_geographic_area, id: 110) }
+    let!(:ga2) { FactoryBot.create(:valid_geographic_area, id: 111) }
+    let!(:ga3) { FactoryBot.create(:valid_geographic_area, id: 112) }
+    let!(:ga4) { FactoryBot.create(:valid_geographic_area, id: 113) }
+    let!(:source1) { FactoryBot.create(:valid_source, id: 120) }
+    let!(:source2) { FactoryBot.create(:valid_source, id: 121) }
+
+    let!(:existing_ad) {
+      AssertedDistribution.create!(
+        asserted_distribution_object: otu,
+        asserted_distribution_shape: ga4,
+        source: source2 # original
+      )
+    }
+
+    let(:existing_original_error) {
+      'The existing asserted distribution for this OTU and area ' \
+        'already has an original citation.'
+    }
+
+    def new_ad_citation(line)
+      import.processed_rows[line].objects[:asserted_distributions]
+        .first.citations.first
+    end
+
+    def citation(line)
+      import.processed_rows[line].objects[:citations].first
+    end
+
+    context 'checkbox unchecked' do
+      before { import }
+
+      specify 'blank is_original on a new asserted distribution is not original' do
+        expect(new_ad_citation(1).is_original).to be_nil
+      end
+
+      specify 'pages on a new asserted distribution' do
+        expect(new_ad_citation(1).pages).to eq('12')
+      end
+
+      specify 'T makes a later citation original' do
+        expect(citation(2).is_original).to eq(true)
+        expect(citation(2).pages).to eq('13-14')
+      end
+
+      specify 'false is not original' do
+        expect(new_ad_citation(3).is_original).to be_nil
+      end
+
+      specify 'unrecognized is_original is a parse error' do
+        expect(import.processed_rows[4].parse_errors).to contain_exactly(
+          "Unrecognized is_original value 'yes'."
+        )
+        expect(import.processed_rows[4].all_objects).to be_empty
+      end
+
+      specify 'second original citation on an existing asserted distribution is a parse error' do
+        expect(import.processed_rows[5].parse_errors).to contain_exactly(
+          existing_original_error
+        )
+        expect(import.processed_rows[5].all_objects).to be_empty
+      end
+
+      specify 'pages and no is_original on an existing asserted distribution' do
+        expect(citation(6).is_original).to be_nil
+        expect(citation(6).pages).to eq('5')
+      end
+    end
+
+    context 'checkbox checked' do
+      let(:is_original_default) { '1' }
+
+      before { import }
+
+      specify 'blank is_original on a new asserted distribution is original' do
+        expect(new_ad_citation(1).is_original).to eq(true)
+      end
+
+      specify 'explicit false overrides the checkbox' do
+        expect(new_ad_citation(3).is_original).to be_nil
+      end
+
+      specify 'second original citation in the file is a parse error' do
+        expect(import.processed_rows[2].parse_errors).to contain_exactly(
+          'Line 1 already gives the original citation for this OTU and area.'
+        )
+        expect(import.processed_rows[2].all_objects).to be_empty
+      end
+
+      specify 'checkbox does not apply to an existing asserted distribution' do
+        expect(citation(6).is_original).to be_nil
+      end
+    end
+
+    context 'create, checkbox unchecked' do
+      before { import.create }
+
+      let(:new_ad) {
+        AssertedDistribution.find_by(
+          asserted_distribution_object: otu, asserted_distribution_shape: ga1
+        )
+      }
+
+      specify 'original citation from a later line' do
+        expect(new_ad.origin_citation.source).to eq(source2)
+        expect(new_ad.citations.find_by(source: source1).is_original).to be_nil
+      end
+
+      specify 'pages' do
+        expect(new_ad.citations.pluck(:pages)).to contain_exactly('12', '13-14')
+        expect(existing_ad.citations.find_by(source: source1).pages).to eq('5')
+      end
+
+      specify 'counts' do
+        expect(import.asserted_distributions_created).to eq(2)
+        expect(import.citations_created).to eq(4)
+      end
+    end
+
+    context 'create, checkbox checked' do
+      let(:is_original_default) { '1' }
+
+      before { import.create }
+
+      specify 'new asserted distribution has the line\'s citation as original' do
+        ad = AssertedDistribution.find_by(
+          asserted_distribution_object: otu, asserted_distribution_shape: ga1
+        )
+        expect(ad.origin_citation.source).to eq(source1)
+        expect(ad.origin_citation.pages).to eq('12')
+      end
+    end
+  end
+
 end
