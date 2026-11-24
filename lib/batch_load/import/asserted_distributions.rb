@@ -2,8 +2,6 @@ module BatchLoad
 
   class Import::AssertedDistributions < BatchLoad::Import
 
-    attr_accessor :asserted_distributions
-
     attr_accessor :data_origin
 
     # @return [Boolean]
@@ -11,12 +9,8 @@ module BatchLoad
     #   its line's is_original is blank
     attr_accessor :is_original_default
 
-    IS_ORIGINAL_TRUE_VALUES = %w{t true 1}.freeze
-    IS_ORIGINAL_FALSE_VALUES = %w{f false 0}.freeze
-
     # @param [Hash] args
     def initialize(data_origin: nil, is_original_default: nil, **args)
-      @asserted_distributions = {}
       @data_origin            = data_origin
       @is_original_default    =
         ActiveModel::Type::Boolean.new.cast(is_original_default) ? true : false
@@ -44,66 +38,30 @@ module BatchLoad
         o = BatchLoad::ColumnResolver.otu(row)
         s = BatchLoad::ColumnResolver.source(row)
         g = BatchLoad::ColumnResolver.shape(row, @data_origin)
-
-        is_original = is_original_column(row)
+        original = BatchLoad::ColumnResolver.boolean(row, 'is_original')
         pages = row['pages']&.strip.presence
 
-        if !o.resolvable? || !s.resolvable? || !g.resolvable? || is_original == :unrecognized
-          rp.parse_errors += o.error_messages if !o.resolvable?
-          rp.parse_errors += g.error_messages if !g.resolvable?
-          rp.parse_errors += s.error_messages if !s.resolvable?
-          if is_original == :unrecognized
-            rp.parse_errors << "Unrecognized is_original value '#{row['is_original'].strip}'."
-          end
-          next
-        end
+        rp.parse_errors += o.error_messages if !o.resolvable?
+        rp.parse_errors += g.error_messages if !g.resolvable?
+        rp.parse_errors += s.error_messages if !s.resolvable?
+        rp.parse_errors += original.error_messages
+        next if rp.has_parse_errors?
 
-        pair_key = [o.item.class.base_class.name, o.item.id, g.item.class.base_class.name, g.item.id]
-        citation_key = pair_key + [s.item.id]
-        asserted_distribution = existing_asserted_distribution(pair_key, o.item, g.item)
+        cited = cited_object(o.item, g.item)
+        source = s.item
 
         # The checkbox only applies to the citation a new asserted
         # distribution is created with.
-        is_original = @is_original_default if is_original.nil? && asserted_distribution.nil?
+        is_original = original.item
+        is_original = @is_original_default if is_original.nil? && cited.object.nil?
 
-        if line = line_citing[citation_key]
-          rp.parse_errors << "Duplicates the OTU, area and source of line #{line}."
-        elsif already_cited_in_database?(asserted_distribution, s.item)
-          rp.parse_errors << 'Source is already cited on the existing ' \
-            'asserted distribution for this OTU and area.'
-        elsif is_original && (line = line_originally_citing[pair_key])
-          rp.parse_errors << "Line #{line} already gives the original " \
-            'citation for this OTU and area.'
-        elsif is_original && originally_cited_in_database?(asserted_distribution)
-          rp.parse_errors << 'The existing asserted distribution for this ' \
-            'OTU and area already has an original citation.'
-        elsif asserted_distribution
-          # A new source for an asserted distribution already in the database
-          # or built by an earlier line.
-          rp.objects[:citations] = [
-            detached_citation(asserted_distribution, s.item, pages:, is_original:)
-          ]
+        if (by = cited.cited_by(source))
+          rp.parse_errors << already_cited_message(by)
+        elsif is_original && (by = cited.original_by)
+          rp.parse_errors << original_already_given_message(by)
         else
-          asserted_distribution = AssertedDistribution.new(
-            asserted_distribution_object: o.item,
-            asserted_distribution_shape: g.item,
-            project_id: @project_id,
-            by: @user
-          )
-          asserted_distribution.citations.build(
-            source: s.item,
-            pages:,
-            is_original: is_original || nil,
-            project_id: @project_id,
-            by: @user
-          )
-          rp.objects[:asserted_distributions] = [asserted_distribution]
-          @asserted_distributions[pair_key] = asserted_distribution
-        end
-
-        if rp.parse_errors.empty?
-          line_citing[citation_key] = i
-          line_originally_citing[pair_key] = i if is_original
+          add_citation(rp, cited, o.item, g.item, source, pages:, is_original:)
+          cited.cite(i, source, is_original:)
         end
       end
       @total_lines = i
@@ -138,52 +96,69 @@ module BatchLoad
     end
 
     # @return [Hash]
-    #   [object type, object id, shape type, shape id, source id] => first line using it
-    def line_citing
-      @line_citing ||= {}
+    #   [object type, object id, shape type, shape id] => BatchLoad::CitedObject
+    def cited_objects
+      @cited_objects ||= {}
     end
 
-    # @return [Hash]
-    #   [object type, object id, shape type, shape id] => line giving the
-    #   original citation
-    def line_originally_citing
-      @line_originally_citing ||= {}
+    # @return [BatchLoad::CitedObject]
+    #   for the object/shape pair; its object is the present asserted
+    #   distribution in the database, or the one built by an earlier line
+    def cited_object(object, shape)
+      key = [object.class.base_class.name, object.id, shape.class.base_class.name, shape.id]
+      cited_objects[key] ||= BatchLoad::CitedObject.new(
+        AssertedDistribution.where(
+          project_id: @project_id,
+          asserted_distribution_object: object,
+          asserted_distribution_shape: shape,
+          is_absent: [false, nil]
+        ).first
+      )
     end
 
-    # @return [true, false, nil, :unrecognized]
-    #   nil when blank
-    def is_original_column(row)
-      value = row['is_original']&.strip
-      return nil if value.blank?
-
-      case value.downcase
-      when *IS_ORIGINAL_TRUE_VALUES
-        true
-      when *IS_ORIGINAL_FALSE_VALUES
-        false
+    # @param by [Integer, BatchLoad::CitedObject::DATABASE]
+    def already_cited_message(by)
+      if by == BatchLoad::CitedObject::DATABASE
+        'Source is already cited on the existing ' \
+          'asserted distribution for this OTU and area.'
       else
-        :unrecognized
+        "Duplicates the OTU, area and source of line #{by}."
       end
     end
 
-    # @return [Boolean]
-    def originally_cited_in_database?(asserted_distribution)
-      return false unless asserted_distribution&.persisted?
-
-      asserted_distribution.citations.where(is_original: true).exists?
+    # @param by [Integer, BatchLoad::CitedObject::DATABASE]
+    def original_already_given_message(by)
+      if by == BatchLoad::CitedObject::DATABASE
+        'The existing asserted distribution for this ' \
+          'OTU and area already has an original citation.'
+      else
+        "Line #{by} already gives the original citation for this OTU and area."
+      end
     end
 
-    # Any citation of the source counts, with or without pages.
-    # Checked here, rather than left to Citation validation, because it's
-    # stricter (see below), and to report a clear parse error.
-    # @return [Boolean]
-    def already_cited_in_database?(asserted_distribution, source)
-      return false unless asserted_distribution&.persisted?
-
-      # Stricter than Citation's uniqueness validation (scoped to pages), since
-      # a page-less citation next to a paged one of the same source is
-      # probably not useful.
-      asserted_distribution.citations.where(source:).exists?
+    # The line's objects: a new asserted distribution created with the
+    # line's citation, or, when the pair already has one, just the citation.
+    def add_citation(rp, cited, object, shape, source, pages:, is_original:)
+      if cited.object
+        rp.objects[:citations] = [
+          detached_citation(cited.object, source, pages:, is_original:)
+        ]
+      else
+        cited.object = AssertedDistribution.new(
+          asserted_distribution_object: object,
+          asserted_distribution_shape: shape,
+          project_id: @project_id,
+          by: @user
+        )
+        cited.object.citations.build(
+          source:,
+          pages:,
+          is_original: is_original || nil,
+          project_id: @project_id,
+          by: @user
+        )
+        rp.objects[:asserted_distributions] = [cited.object]
+      end
     end
 
     # The citation for the file line being built, on an existing asserted
@@ -207,18 +182,6 @@ module BatchLoad
       # The citation is unsaved, so this only removes it from memory.
       asserted_distribution.citations.delete(citation)
       citation
-    end
-
-    # @return [AssertedDistribution, nil]
-    #   the (present) asserted distribution for the object/shape pair, built
-    #   on an earlier line or already in the database
-    def existing_asserted_distribution(pair_key, object, shape)
-      @asserted_distributions[pair_key] ||= AssertedDistribution.where(
-        project_id: @project_id,
-        asserted_distribution_object: object,
-        asserted_distribution_shape: shape,
-        is_absent: [false, nil]
-      ).first
     end
   end
 end
