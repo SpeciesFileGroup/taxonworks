@@ -16,6 +16,36 @@ class PreparationTypesController < ApplicationController
     end
   end
 
+  # GET api/v1/preparation_types.json
+  def api_index
+    respond_to do |format|
+      @preparation_types = PreparationType.all
+      format.html do
+        @recent_objects =
+        render '/shared/data/all/index'
+      end
+      format.json {}
+    end
+  end
+
+  # GET /api/v1/preparation_types.csv
+  # GET /api/v1/preparation_types
+  def api_index
+    @preparation_types = PreparationType.order(:name)
+    respond_to do |format|
+      format.json {
+        render '/preparation_types/api/v1/index'
+      }
+      format.csv {
+        send_data Export::CSV.generate_csv(
+          @preparation_types,
+          exclude_columns: %w{updated_by_id created_by_id project_id},
+        ), type: 'text', filename: "otus_#{DateTime.now}.tsv"
+      }
+    end
+  end
+
+
   # GET /preparation_types/1
   # GET /preparation_types/1.json
   def show

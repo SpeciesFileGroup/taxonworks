@@ -9,6 +9,7 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 
 ### Added
 
+- `api/v1/preparation_types.json|csv`
 - Light table task
 
 ### Changed
