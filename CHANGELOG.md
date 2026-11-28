@@ -9,6 +9,7 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 
 ### Added
 
+- Require type and description to initiate DwC Importer [#5198]
 - `api/v1/preparation_types.json|csv`
 - Light table task
 
@@ -27,6 +28,7 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 - Asserted distribution batch load only imported one citation per OTU/area pair [#5131]
 - Include id of the existing Document when error message "Error uploading document: has already been taken" is shown
 
+[#5198]: https://github.com/SpeciesFileGroup/taxonworks/issues/5198
 [#5131]: https://github.com/SpeciesFileGroup/taxonworks/issues/5131
 [#5167]: https://github.com/SpeciesFileGroup/taxonworks/issues/5167
 [#5175]: https://github.com/SpeciesFileGroup/taxonworks/issues/5175
