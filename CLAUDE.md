@@ -43,6 +43,7 @@ TaxonWorks is a Biodiversity Informatics workbench.
 - DO follow conventions in ARCHITECTURE.md
 - When requesting clarification from a user, propose to add it to an ARCHITECTURE.md file if it appears systemic
 
+
 ### UI
 - DO NOT style buttons, links, or fonts independently, USE guidance and reference existing classes as in the Style ARCHITECTURE
 
@@ -72,11 +73,12 @@ TaxonWorks is a Biodiversity Informatics workbench.
 - DO NOT try to commit unless asked
 - DO remind after significant work to commit
 - DO include a concise summary in the commit log when asked to commit
+- DO NOT `git push`, ask to `push`, or agree to `push`
 
 ## Tips
 - USE the Otu model and its related views etc. can be used as a template when determining conventions
 - USE Filters (`lib/queries/*`) to gather data
-- Only consider raw SQL for performance 
+- Only consider raw SQL for performance
 
 ## Claude interactions
 - Write plans,logs, summaries etc. to `./claude/log/<git_branch_name>_<date_time>

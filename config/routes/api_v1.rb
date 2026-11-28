@@ -190,6 +190,8 @@ namespace :api, defaults: {format: :json} do
 
       get '/leads/:id/eliminated_otus', to: '/leads#api_eliminated_otus'
       get '/leads/:id/remaining_otus', to: '/leads#api_remaining_otus'
+
+      get '/preparation_types', to: '/preparation_types#api_index'
     end
 
     # Authenticate membership at the data controller level

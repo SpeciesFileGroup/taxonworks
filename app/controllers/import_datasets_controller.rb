@@ -48,7 +48,7 @@ class ImportDatasetsController < ApplicationController
   # POST /import_datasets.json
   def create
     # TODO: Must not default to DwC-A dataset.
-    @import_dataset = ImportDataset::DarwinCore.create_with_subtype_detection(import_dataset_params)
+    @import_dataset = ImportDataset::DarwinCore.new_with_subtype(import_dataset_params)
 
     respond_to do |format|
       if @import_dataset.save
