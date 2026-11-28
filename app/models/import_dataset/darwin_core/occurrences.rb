@@ -4,10 +4,28 @@ class ImportDataset::DarwinCore::Occurrences < ImportDataset::DarwinCore
   has_many :core_records, foreign_key: 'import_dataset_id', class_name: 'DatasetRecord::DarwinCore::Occurrence'
   has_many :extension_records, foreign_key: 'import_dataset_id', class_name: 'DatasetRecord::DarwinCore::Extension'
 
-  # TODO: Can occurrenceID requirement be dropped? Should other fields be added here?
+  # At upload a dataset must include every column (header) of at least one set.
+  # Each set is also the minimum that must be *populated* (non-empty) for a record to import.
+  # The first two sets are sufficient for the header check, the rest are redundant but document
+  # what is needed per resulting model.
+  #  * Any other column, including occurrenceID, may be absent or empty.
+  #  * Blank basisOfRecord imports as a CollectionObject.
+  #  * FieldOccurrence requires basisOfRecord to be 'HumanObservation' (or 'HUMAN_OBSERVATION').
+  #  * When TW:TaxonDetermination:otu_id is populated scientificName, taxonRank, etc. are ignored.
+  #  * A scientificName of one word (uninomial) that is not yet in the project requires taxonRank,
+  #    its rank can not be predicted beneath Root. Previously imported records (e.g. 'Aus bus' creating
+  #    'Aus') can make it "exist", but this depends on import order, so do not rely on it.
+  #  * With 'restrict_to_existing_nomenclature' enabled every name in scientificName must already exist.
   MINIMUM_FIELD_SETS = [
-      ['occurrenceID', 'scientificName', 'basisOfRecord'],
-      ['occurrenceID', 'TW:TaxonDetermination:otu_id', 'basisOfRecord']
+    # CollectionObject
+    ['scientificName'],                                # binomial/trinomial, or a uninomial already in the project
+    ['TW:TaxonDetermination:otu_id'],
+    ['scientificName', 'taxonRank'],                   # new uninomial
+
+    # FieldOccurrence
+    ['basisOfRecord', 'scientificName'],               # binomial/trinomial, or a uninomial already in the project
+    ['basisOfRecord', 'TW:TaxonDetermination:otu_id'],
+    ['basisOfRecord', 'scientificName', 'taxonRank']   # new uninomial
   ].freeze
 
   validate :source, :check_field_set

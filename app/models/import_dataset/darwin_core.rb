@@ -31,53 +31,48 @@ class ImportDataset::DarwinCore < ImportDataset
 
   # @param params [Hash]
   #   params[:source] is the path to the DwC-A file
+  #   params[:import_settings][:row_type] is REQUIRED, one of OCCURRENCES_ROW_TYPE or CHECKLIST_ROW_TYPE.
+  #     The import type is never inferred (not from headers, nor from a DwC-A meta.xml rowType).
   # @return [Checklist, Occurrences, Unknown]
-  # Returns the appropriate ImportDataset::DarwinCore subclass instantiated (not saved) for the supplied params
-  def self.create_with_subtype_detection(params)
-    core_type = nil
-
+  # Returns the ImportDataset::DarwinCore subclass for the explicitly supplied row_type, instantiated (not saved)
+  def self.new_with_subtype(params)
     return Unknown.new unless params[:source]
+
+    row_type = params.dig(:import_settings, :row_type)
+
+    subtype = case row_type
+              when OCCURRENCES_ROW_TYPE
+                Occurrences
+              when CHECKLIST_ROW_TYPE
+                Checklist
+              end
+
+    if subtype.nil?
+      message = row_type.blank? ? 'dataset type (row_type) must be selected' : "unknown dataset type '#{row_type}'"
+      return Unknown.new(params.merge({error_message: message}))
+    end
 
     begin
       path = params[:source].tempfile.path
       if path =~ /\.zip\z/i
         dwc = ::DarwinCore.new(path)
-        core_type = dwc.core.data[:attributes][:rowType]
 
         ### Check all files are readable
         [dwc.core, *dwc.extensions].each do |table|
           table.read { |data, errors| raise 'Errors found when reading data' unless errors.empty? }
         end
+      elsif path =~ /\.(xlsx|ods)\z/i
+        CSV.parse(Roo::Spreadsheet.open(path).to_csv, headers: true) # Check file is readable
       else
-        if path =~ /\.(xlsx|ods)\z/i
-          headers = CSV.parse(Roo::Spreadsheet.open(path).to_csv, headers: true, header_converters: lambda {|f| f.strip}).headers
-        else
-          col_sep = default_if_absent(params.dig(:import_settings, :col_sep), "\t")
-          quote_char = resolve_quote_char(params.dig(:import_settings, :quote_char))
-          headers = CSV.read(path, headers: true, col_sep: col_sep, quote_char: quote_char, encoding: 'bom|utf-8', header_converters: lambda {|f| f.strip}).headers
-        end
-
-        row_type = params.dig(:import_settings, :row_type)
-        if row_type
-          core_type = row_type
-        elsif headers.include? 'occurrenceID'
-          core_type = OCCURRENCES_ROW_TYPE
-        elsif headers.include? 'taxonID'
-          core_type = CHECKLIST_ROW_TYPE
-        end
+        col_sep = default_if_absent(params.dig(:import_settings, :col_sep), "\t")
+        quote_char = resolve_quote_char(params.dig(:import_settings, :quote_char))
+        CSV.read(path, headers: true, col_sep: col_sep, quote_char: quote_char, encoding: 'bom|utf-8') # Check file is readable
       end
     rescue Errno::ENOENT, RuntimeError => e # TODO: dwc-archive gem should probably detect missing (or wrongly mapped) files and raise its own exception
       return Unknown.new(params.merge({error_message: "#{e.message}"}))
     end
 
-    case core_type
-    when OCCURRENCES_ROW_TYPE
-      Occurrences.new(params)
-    when CHECKLIST_ROW_TYPE
-      Checklist.new(params)
-    else
-      Unknown.new(params.merge({error_message: "unknown DwC-A core type '#{core_type}'."}))
-    end
+    subtype.new(params)
   end
 
   # @return [Integer]
