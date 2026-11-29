@@ -2059,6 +2059,78 @@ describe 'DatasetRecord::DarwinCore::Occurrence', type: :model do
       expect(CollectionObject.count + FieldOccurrence.count).to eq(@citation_rows.values.count { |r| r.status == 'Imported' })
       expect(Citation.where(source_id: 999999)).to be_empty
     end
+
+    it 'marks the opposite occurrence model citation columns ignored' do
+      observation = @citation_rows['observation']
+      specimen = @citation_rows['specimen-ignores-field-occurrence']
+      collection_object_field = observation.send(:get_field_mapping, 'TW:CollectionObject:source_id')
+      field_occurrence_field = observation.send(:get_field_mapping, 'TW:FieldOccurrence:source_id')
+
+      expect(observation.ignored_fields).to include(collection_object_field)
+      expect(observation.ignored_fields).not_to include(field_occurrence_field)
+      expect(specimen.ignored_fields).to include(field_occurrence_field)
+      expect(specimen.ignored_fields).not_to include(collection_object_field)
+    end
+  end
+
+  context 'when importing citations with TW:TaxonDetermination:otu_id' do
+    after(:all) { DatabaseCleaner.clean }
+
+    before :all do
+      @citation_dataset = prepare_occurrence_tsv('citations_otu_id.tsv')
+      @source = FactoryBot.create(:valid_source_bibtex, id: 814001)
+      @taxon_name = Protonym.create!(parent_id: 1, name: 'Citationidae', rank_class: Ranks.lookup(:iczn, :family))
+      @otu = Otu.create!(id: 814101, taxon_name: @taxon_name)
+      @nameless_otu = Otu.create!(id: 814102, name: 'Nameless OTU')
+
+      @citation_dataset.import(50_000, 100)
+      @citation_rows = @citation_dataset.core_records.order(:id).to_h do |record|
+        [record.get_field_value(:occurrenceID), record]
+      end
+    end
+
+    def ignored_field_names(record)
+      record.ignored_fields.map { |index| record.send(:get_fields_mapping)[index] }
+    end
+
+    it 'imports the rows, ignoring TaxonName and TypeMaterial citation columns' do
+      expect(@citation_rows.values_at('otu-specimen', 'otu-observation').map(&:status)).to all(eq('Imported'))
+      expect(TypeMaterial.count).to eq(0)
+      expect(Citation.where(citation_object_type: %w{TaxonName TypeMaterial})).to be_empty
+    end
+
+    it 'errors a TaxonName citation when the OTU has no TaxonName' do
+      record = @citation_rows['otu-no-name']
+      expect(record.status).to eq('Errored')
+      expect(record.metadata.dig('error_data', 'messages').keys).to eq(['TW:TaxonName:source_id'])
+      expect(ignored_field_names(record)).not_to include('TW:TaxonName:source_id', 'TW:TaxonName:source_pages')
+      expect(@nameless_otu.citations).to be_empty
+    end
+
+    it 'cites the Otu and the occurrence models' do
+      expect(@otu.citations.pluck(:source_id)).to eq([@source.id])
+      expect(CollectionObject.first.citations.pluck(:source_id)).to eq([@source.id])
+      expect(FieldOccurrence.first.citations.pluck(:source_id, :pages)).to eq([[@source.id, '3']])
+    end
+
+    it 'marks TaxonName and TypeMaterial citation columns ignored for a specimen' do
+      expect(ignored_field_names(@citation_rows['otu-specimen'])).to include(
+        'TW:TaxonName:source_id', 'TW:TaxonName:source_pages', 'TW:TypeMaterial:source_id',
+        'TW:FieldOccurrence:source_id', 'TW:FieldOccurrence:source_pages', 'typeStatus'
+      )
+      expect(ignored_field_names(@citation_rows['otu-specimen'])).not_to include(
+        'TW:Otu:source_id', 'TW:CollectionObject:source_id'
+      )
+    end
+
+    it 'marks TaxonName, TypeMaterial, and CollectionObject citation columns ignored for an observation' do
+      expect(ignored_field_names(@citation_rows['otu-observation'])).to include(
+        'TW:TaxonName:source_id', 'TW:TaxonName:source_pages', 'TW:TypeMaterial:source_id', 'TW:CollectionObject:source_id'
+      )
+      expect(ignored_field_names(@citation_rows['otu-observation'])).not_to include(
+        'TW:Otu:source_id', 'TW:FieldOccurrence:source_id', 'TW:FieldOccurrence:source_pages'
+      )
+    end
   end
 
   context 'when importing an occurrence with scientificNameAuthorship' do

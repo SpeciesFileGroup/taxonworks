@@ -288,7 +288,7 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
     built_in_fields = SUPPORTED_DWC_TERMS - fields
     unused_fields = dwc_data_attributes.fetch(ignored_model, {}).keys - built_in_fields
 
-    ignored_indexes = (fields + model_fields + unused_fields).map { |f| get_field_mapping(f) }.compact
+    ignored_indexes = (fields + model_fields + unused_fields + ignored_citation_fields).map { |f| get_field_mapping(f) }.compact
     active_indexes = active_fields.map { |f| get_field_mapping(f) }.compact
     ignored_indexes.uniq - active_indexes
   end

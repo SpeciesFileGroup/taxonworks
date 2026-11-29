@@ -11,12 +11,17 @@
 #   * source_is_original - Citation#is_original; "true"/"1", "false"/"0", or blank
 #
 # Application rules:
-#   * TaxonName - only the finest name, and only when it is created by this row; a pre-existing name errors the row
+#   * TaxonName - only the finest name, and only when it is created by this row; a pre-existing name errors the row.
+#     With TW:TaxonDetermination:otu_id (scientificName is ignored) it is ignored when the OTU has a TaxonName,
+#     and errors the row when it does not
 #   * Otu - the Otu used for the TaxonDetermination
 #   * CollectingEvent, Otu - may be pre-existing/shared; identical Citations are matched, not duplicated
 #   * CollectionObject - ignored for HumanObservation records (as all other TW:CollectionObject columns are)
 #   * FieldOccurrence - only for HumanObservation records, ignored otherwise (as all other TW:FieldOccurrence columns are)
-#   * TypeMaterial - requires typeStatus; skipped when TypeMaterial creation fails in best-effort mode
+#   * TypeMaterial - requires typeStatus; skipped when TypeMaterial creation fails in best-effort mode.
+#     Ignored when TW:TaxonDetermination:otu_id is given (typeStatus is ignored)
+#
+# Ignored citation columns are reported via #ignored_citation_fields (highlighted per row in the UI).
 #
 module DatasetRecord::DarwinCore::Occurrence::CitationColumns
   extend ActiveSupport::Concern
@@ -72,14 +77,23 @@ module DatasetRecord::DarwinCore::Occurrence::CitationColumns
     CITATION_ATTRIBUTES.include?(attribute_name.to_s)
   end
 
+  # @return [Array<String>] header names of citation columns that do not apply to this row
+  def ignored_citation_fields
+    citation_columns.slice(*ignored_citation_models).flat_map do |model, attributes|
+      attributes.keys.map { |attribute| "TW:#{model}:#{attribute}" }
+    end
+  end
+
   private
 
   # Validates citation columns for this row and resolves Sources. Call before creating any data
   # so that bad rows fail fast.
   # @return [Hash{String => Hash}] model => { source:, pages:, is_original: }, only for models with a source_id
   def parse_citations
+    ignored_models = ignored_citation_models
+
     citation_columns.keys.each_with_object({}) do |model, citations|
-      next if model == ignored_occurrence_model
+      next if ignored_models.include?(model)
 
       source_field, pages_field, is_original_field = CITATION_ATTRIBUTES.map { |a| "TW:#{model}:#{a}" }
 
@@ -108,6 +122,21 @@ module DatasetRecord::DarwinCore::Occurrence::CitationColumns
   # @return [String] the occurrence model whose citation columns do not apply to this row
   def ignored_occurrence_model
     human_observation? ? 'CollectionObject' : 'FieldOccurrence'
+  end
+
+  # @return [Array<String>] models whose citation columns do not apply to this row
+  def ignored_citation_models
+    models = [ignored_occurrence_model]
+    if get_otu_id
+      models << 'TypeMaterial'
+      models << 'TaxonName' if citation_columns.key?('TaxonName') && otu_id_taxon_name?
+    end
+    models
+  end
+
+  # @return [Boolean] true if TW:TaxonDetermination:otu_id references a project OTU that has a TaxonName
+  def otu_id_taxon_name?
+    Otu.where(id: get_otu_id, project_id: import_dataset.project_id).where.not(taxon_name_id: nil).exists?
   end
 
   # @return [Boolean, nil]
@@ -141,10 +170,12 @@ module DatasetRecord::DarwinCore::Occurrence::CitationColumns
     return unless citations.key?('TaxonName')
     return if taxon_name&.previously_new_record?
 
-    name = taxon_name ? "TaxonName '#{taxon_name.cached.presence || taxon_name.name}' [id: #{taxon_name.id}]" : 'The TaxonName'
+    message = if taxon_name
+      "TaxonName '#{taxon_name.cached.presence || taxon_name.name}' [id: #{taxon_name.id}] already exists. Citations are only added to the finest TaxonName when it is created by the import."
+    else
+      'No TaxonName is involved in this record (the OTU in TW:TaxonDetermination:otu_id has none).'
+    end
 
-    raise DatasetRecord::DarwinCore::InvalidData.new({
-      'TW:TaxonName:source_id' => ["#{name} already exists. Citations are only added to the finest TaxonName when it is created by the import."]
-    })
+    raise DatasetRecord::DarwinCore::InvalidData.new({ 'TW:TaxonName:source_id' => [message] })
   end
 end
