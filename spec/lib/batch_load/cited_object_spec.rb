@@ -8,7 +8,7 @@ describe BatchLoad::CitedObject, type: :model do
   context 'no existing object' do
     let(:cited) { BatchLoad::CitedObject.new(nil) }
 
-    specify 'nothing is cited' do
+    specify 'a source is not cited, and there is no original' do
       expect(cited.cited_by(source1)).to be_nil
       expect(cited.original_by).to be_nil
     end
@@ -24,7 +24,8 @@ describe BatchLoad::CitedObject, type: :model do
 
   context 'existing object' do
     let(:asserted_distribution) {
-      ad = FactoryBot.create(:valid_asserted_distribution, source: source1) # original
+      # source: builds the origin citation, so is_original: true
+      ad = FactoryBot.create(:valid_asserted_distribution, source: source1)
       ad.citations.create!(source: source2, pages: '12')
       ad
     }

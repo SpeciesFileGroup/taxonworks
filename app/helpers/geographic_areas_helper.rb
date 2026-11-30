@@ -48,7 +48,10 @@ module GeographicAreasHelper
   def geographic_area_data_origin_select_tag(selected = nil)
     select_tag(
       :data_origin,
-      options_for_select(GeographicArea.pluck(:data_origin).uniq, selected),
+      options_for_select(
+        GeographicArea.distinct.order(:data_origin).pluck(:data_origin),
+        selected
+      ),
       include_blank: true
     )
   end

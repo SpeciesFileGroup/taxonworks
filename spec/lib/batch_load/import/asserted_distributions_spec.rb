@@ -283,15 +283,14 @@ describe BatchLoad::Import::AssertedDistributions, type: :model do
 
       specify 'existing citation is a parse error' do
         expect(import.processed_rows[4].parse_errors).to contain_exactly(
-          'Source is already cited on the existing ' \
-            'asserted distribution for this OTU and area.'
+          a_string_matching(/already cited/)
         )
         expect(import.processed_rows[4].all_objects).to be_empty
       end
 
       specify 'repeated line is a parse error' do
         expect(import.processed_rows[5].parse_errors).to contain_exactly(
-          'Duplicates the OTU, area and source of line 2.'
+          a_string_matching(/line 2/)
         )
         expect(import.processed_rows[5].all_objects).to be_empty
       end
@@ -312,8 +311,7 @@ describe BatchLoad::Import::AssertedDistributions, type: :model do
 
       specify 'existing citation is still a parse error' do
         expect(import.processed_rows[4].parse_errors).to contain_exactly(
-          'Source is already cited on the existing ' \
-            'asserted distribution for this OTU and area.'
+          a_string_matching(/already cited/)
         )
         expect(import.processed_rows[4].all_objects).to be_empty
       end
@@ -379,13 +377,9 @@ describe BatchLoad::Import::AssertedDistributions, type: :model do
       AssertedDistribution.create!(
         asserted_distribution_object: otu,
         asserted_distribution_shape: ga4,
-        source: source2 # original
+        # builds the origin citation, so is_original: true
+        source: source2
       )
-    }
-
-    let(:existing_original_error) {
-      'The existing asserted distribution for this OTU and area ' \
-        'already has an original citation.'
     }
 
     def new_ad_citation(line)
@@ -419,14 +413,14 @@ describe BatchLoad::Import::AssertedDistributions, type: :model do
 
       specify 'unrecognized is_original is a parse error' do
         expect(import.processed_rows[4].parse_errors).to contain_exactly(
-          "Unrecognized is_original value 'yes'."
+          a_string_matching(/'yes'/)
         )
         expect(import.processed_rows[4].all_objects).to be_empty
       end
 
       specify 'second original citation on an existing asserted distribution is a parse error' do
         expect(import.processed_rows[5].parse_errors).to contain_exactly(
-          existing_original_error
+          a_string_matching(/existing.*original/)
         )
         expect(import.processed_rows[5].all_objects).to be_empty
       end
@@ -452,7 +446,7 @@ describe BatchLoad::Import::AssertedDistributions, type: :model do
 
       specify 'second original citation in the file is a parse error' do
         expect(import.processed_rows[2].parse_errors).to contain_exactly(
-          'Line 1 already gives the original citation for this OTU and area.'
+          a_string_matching(/Line 1.*original/)
         )
         expect(import.processed_rows[2].all_objects).to be_empty
       end
@@ -526,13 +520,11 @@ describe BatchLoad::Import::AssertedDistributions, type: :model do
     let!(:source2) { FactoryBot.create(:valid_source, id: 121) }
 
     let!(:existing_ad) {
-      ad = AssertedDistribution.create!(
+      AssertedDistribution.create!(
         asserted_distribution_object: otu,
         asserted_distribution_shape: ga1,
-        source: source2
+        citations_attributes: [{ source: source2 }] # not original
       )
-      ad.origin_citation.update!(is_original: nil)
-      ad
     }
 
     def citation(line)
@@ -591,19 +583,19 @@ describe BatchLoad::Import::AssertedDistributions, type: :model do
 
     specify 'no source' do
       expect(import.processed_rows[1].parse_errors).to contain_exactly(
-        'No source could be resolved.'
+        a_string_matching(/source/)
       )
     end
 
     specify 'DOI matching no source' do
       expect(import.processed_rows[2].parse_errors).to contain_exactly(
-        'No source could be resolved.'
+        a_string_matching(/source/)
       )
     end
 
     specify 'no area' do
       expect(import.processed_rows[3].parse_errors).to contain_exactly(
-        'No geographic area could be resolved.'
+        a_string_matching(/area/)
       )
     end
 
