@@ -12,8 +12,8 @@ module BatchLoad
 
     # @param [Hash] args
     def initialize(data_origin: nil, is_original_default: nil, **args)
-      @data_origin            = data_origin
-      @is_original_default    =
+      @data_origin = data_origin
+      @is_original_default =
         ActiveModel::Type::Boolean.new.cast(is_original_default) ? true : false
       super(**args)
     end
@@ -42,9 +42,9 @@ module BatchLoad
         original = BatchLoad::ColumnResolver.boolean(row, 'is_original')
         pages = row['pages']&.strip.presence
 
-        rp.parse_errors += o.error_messages if !o.resolvable?
-        rp.parse_errors += g.error_messages if !g.resolvable?
-        rp.parse_errors += s.error_messages if !s.resolvable?
+        rp.parse_errors += unresolved_messages(o, 'OTU')
+        rp.parse_errors += unresolved_messages(g, 'geographic area')
+        rp.parse_errors += unresolved_messages(s, 'source')
         rp.parse_errors += original.error_messages
         next if rp.has_parse_errors?
 
@@ -98,6 +98,16 @@ module BatchLoad
       end
     end
 
+    # Some resolvers leave nothing resolved without saying why (e.g. no
+    # source column filled in, or a DOI matching no source).
+    # @param result [BatchLoad::ColumnResolver::Result]
+    # @return [Array<String>]
+    def unresolved_messages(result, name)
+      return [] if result.resolvable?
+
+      result.error_messages.presence || ["No #{name} could be resolved."]
+    end
+
     # @return [Hash]
     #   [object type, object id, shape type, shape id] => BatchLoad::CitedObject
     def cited_objects
@@ -108,7 +118,10 @@ module BatchLoad
     #   for the object/shape pair; its object is the present asserted
     #   distribution in the database, or the one built by an earlier line
     def cited_object(object, shape)
-      key = [object.class.base_class.name, object.id, shape.class.base_class.name, shape.id]
+      key = [
+        object.class.base_class.name, object.id,
+        shape.class.base_class.name, shape.id
+      ]
       cited_objects[key] ||= BatchLoad::CitedObject.new(
         AssertedDistribution.where(
           project_id: @project_id,

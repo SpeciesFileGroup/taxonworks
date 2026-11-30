@@ -571,4 +571,45 @@ describe BatchLoad::Import::AssertedDistributions, type: :model do
     end
   end
 
+
+  context 'Columns that resolve to nothing' do
+    # line 1: no source column filled in
+    # line 2: a DOI matching no source
+    # line 3: no area column filled in
+    let(:file_name) { 'spec/files/batch/asserted_distribution/unresolved.tsv' }
+    let(:import) { BatchLoad::Import::AssertedDistributions.new(
+      project_id: project.id,
+      user_id: user.id,
+      file: Rack::Test::UploadedFile.new(file_name))
+    }
+
+    let!(:otu) { FactoryBot.create(:valid_otu, id: 100) }
+    let!(:ga) { FactoryBot.create(:valid_geographic_area, id: 110) }
+    let!(:source) { FactoryBot.create(:valid_source, id: 120) }
+
+    before { import }
+
+    specify 'no source' do
+      expect(import.processed_rows[1].parse_errors).to contain_exactly(
+        'No source could be resolved.'
+      )
+    end
+
+    specify 'DOI matching no source' do
+      expect(import.processed_rows[2].parse_errors).to contain_exactly(
+        'No source could be resolved.'
+      )
+    end
+
+    specify 'no area' do
+      expect(import.processed_rows[3].parse_errors).to contain_exactly(
+        'No geographic area could be resolved.'
+      )
+    end
+
+    specify 'nothing is built' do
+      expect(import.processed_rows.values.flat_map(&:all_objects)).to be_empty
+    end
+  end
+
 end

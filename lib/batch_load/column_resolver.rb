@@ -14,8 +14,9 @@ module BatchLoad::ColumnResolver
     # @param [Hash] columns
     # @param [String] column the column name
     # @return [BatchLoad::ColumnResolver::Result]
-    #   `item` is true, false, or nil (blank); check `error_messages`, not
-    #   `resolvable?`, which is false for false and nil
+    #   `item` is true, false, or nil (blank). A bad value shows up only in
+    #   `error_messages`; don't use `resolvable?` here, it needs a truthy
+    #   `item`, so it's false for a valid false or blank.
     def boolean(columns, column)
       r = BatchLoad::ColumnResolver::Result.new
       value = columns[column]&.strip
