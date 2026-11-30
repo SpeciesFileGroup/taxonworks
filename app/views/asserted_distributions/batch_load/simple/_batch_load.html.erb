@@ -1,12 +1,16 @@
 <div>
   <h2> Simple batchload </h2>
 
-  <div class="flexbox full_viewport_whitespace">
-    <div class="item item1">
-      <h3> Description and requirements </h3>
+  <div class="full_viewport_whitespace">
+    <div class="flex-row gap-large">
+      <div class="item max-w-prose">
+        <h3> Description and requirements </h3>
 
-      <p> Creates asserted distributions (distribution records for taxa, not specimens, from published accounts).
-        <ul class="no_bullets">
+        <p>
+          Creates asserted distributions (distribution records for taxa,
+          not specimens, from published accounts).
+        </p>
+        <ul>
           <li>
             You must provide at least one of (with priority in the given order)
             otu_id, otu_name, taxon_name, or name.
@@ -54,9 +58,7 @@
             for an OTU and area.
           </li>
         </ul>
-      </p>
-      <p>
-        The upload file must:
+        <p>The upload file must:</p>
         <ul>
           <li>
             <em>be a text file using <b>tab</b> separated values</em> (not comma-separated)
@@ -71,8 +73,15 @@
             be utf-8 encoded
           </li>
         </ul>
-      </p>
+      </div>
 
+      <div class="item margin-xlarge-left">
+        <h3> Go! </h3>
+        <%= render partial: '/asserted_distributions/batch_load/simple/form', locals: {url: preview_simple_batch_load_asserted_distributions_path, submit: :preview} -%>
+      </div>
+    </div>
+
+    <div class="item">
       <h3> Example file </h3>
       <table>
 
@@ -176,11 +185,5 @@
         </tr>
       </table>
     </div>
-
-    <div class="item item3">
-      <h3> Go! </h3>
-      <%= render partial: '/asserted_distributions/batch_load/simple/form', locals: {url: preview_simple_batch_load_asserted_distributions_path, submit: :preview} -%>
-    </div>
-
   </div>
 </div>
