@@ -10,9 +10,9 @@
   <div class="field margin-small-top">
     <%= hidden_field_tag :is_original_default, '0', id: nil -%>
     <%= check_box_tag :is_original_default, '1', params[:is_original_default] == '1' -%>
-    <%= label_tag :is_original_default, 'Make the citation of each new asserted distribution original' -%>
+    <%= label_tag :is_original_default, 'Make citations original' -%>
     <br>
-    <span class="subtle">An is_original value (true or false) on a line overrides this. Doesn't apply to citations added to an existing asserted distribution.</span>
+    <span class="subtle">A line's citation is made original unless its asserted distribution already has an original citation. An is_original value (true or false) on a line overrides this.</span>
   </div>
 
     <%= content_for :warn_level -%>

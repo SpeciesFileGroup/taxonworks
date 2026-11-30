@@ -46,11 +46,12 @@
           <li>
             Optional: is_original - whether the citation is the original one.
             T, true, or 1 for yes; F, false, or 0 for no (case insensitive).
-            A blank value on the line that creates a new asserted distribution
-            uses the 'Make the citation of each new asserted distribution
-            original' checkbox; a blank value on any other line is not
-            original. A line is reported as an error and skipped if it makes
-            a second original citation for an OTU and area.
+            A blank value uses the 'Make citations original' checkbox: when
+            checked, the citation is original unless the asserted distribution
+            for that OTU and area already has an original citation (in the
+            database or from an earlier line). A line is reported as an error
+            and skipped if an explicit true makes a second original citation
+            for an OTU and area.
           </li>
         </ul>
       </p>

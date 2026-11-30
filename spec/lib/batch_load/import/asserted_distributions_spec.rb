@@ -457,8 +457,9 @@ describe BatchLoad::Import::AssertedDistributions, type: :model do
         expect(import.processed_rows[2].all_objects).to be_empty
       end
 
-      specify 'checkbox does not apply to an existing asserted distribution' do
+      specify 'checkbox does not add a second original to an existing asserted distribution' do
         expect(citation(6).is_original).to be_nil
+        expect(import.processed_rows[6].parse_errors).to be_empty
       end
     end
 
@@ -499,6 +500,74 @@ describe BatchLoad::Import::AssertedDistributions, type: :model do
         expect(ad.origin_citation.source).to eq(source1)
         expect(ad.origin_citation.pages).to eq('12')
       end
+    end
+  end
+
+
+  context 'is_original checkbox where no original citation exists yet' do
+    # line 1: existing AD (ga 114, no original citation), blank -> original
+    # line 2: new AD (ga 115), false -> not original
+    # line 3: line 2's AD, blank -> original
+    # line 4: new AD (ga 116), blank -> original
+    # line 5: line 4's AD, blank -> not original, not an error
+    let(:file_name) { 'spec/files/batch/asserted_distribution/is_original_default.tsv' }
+    let(:import) { BatchLoad::Import::AssertedDistributions.new(
+      project_id: project.id,
+      user_id: user.id,
+      file: Rack::Test::UploadedFile.new(file_name),
+      is_original_default: '1')
+    }
+
+    let!(:otu) { FactoryBot.create(:valid_otu, id: 100) }
+    let!(:ga1) { FactoryBot.create(:valid_geographic_area, id: 114) }
+    let!(:ga2) { FactoryBot.create(:valid_geographic_area, id: 115) }
+    let!(:ga3) { FactoryBot.create(:valid_geographic_area, id: 116) }
+    let!(:source1) { FactoryBot.create(:valid_source, id: 120) }
+    let!(:source2) { FactoryBot.create(:valid_source, id: 121) }
+
+    let!(:existing_ad) {
+      ad = AssertedDistribution.create!(
+        asserted_distribution_object: otu,
+        asserted_distribution_shape: ga1,
+        source: source2
+      )
+      ad.origin_citation.update!(is_original: nil)
+      ad
+    }
+
+    def citation(line)
+      import.processed_rows[line].objects[:citations].first
+    end
+
+    def new_ad_citation(line)
+      import.processed_rows[line].objects[:asserted_distributions]
+        .first.citations.first
+    end
+
+    before { import }
+
+    specify 'existing asserted distribution without an original' do
+      expect(citation(1).is_original).to eq(true)
+    end
+
+    specify 'file asserted distribution whose earlier line was not original' do
+      expect(new_ad_citation(2).is_original).to be_nil
+      expect(citation(3).is_original).to eq(true)
+    end
+
+    specify 'file asserted distribution whose earlier line was original' do
+      expect(new_ad_citation(4).is_original).to eq(true)
+      expect(citation(5).is_original).to be_nil
+      expect(import.processed_rows[5].parse_errors).to be_empty
+    end
+
+    specify 'create' do
+      import.create
+      expect(existing_ad.reload.origin_citation.source).to eq(source1)
+      expect(
+        AssertedDistribution.find_by(asserted_distribution_shape: ga2)
+          .origin_citation.source
+      ).to eq(source2)
     end
   end
 

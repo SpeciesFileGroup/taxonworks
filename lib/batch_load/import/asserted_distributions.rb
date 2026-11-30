@@ -5,8 +5,9 @@ module BatchLoad
     attr_accessor :data_origin
 
     # @return [Boolean]
-    #   whether the citation of a new asserted distribution is original when
-    #   its line's is_original is blank
+    #   whether a line's citation is original when its is_original is blank,
+    #   unless its asserted distribution already has an original citation (in
+    #   the database or from an earlier line)
     attr_accessor :is_original_default
 
     # @param [Hash] args
@@ -50,10 +51,12 @@ module BatchLoad
         cited = cited_object(o.item, g.item)
         source = s.item
 
-        # The checkbox only applies to the citation a new asserted
-        # distribution is created with.
+        # The checkbox fills a blank is_original only where it can't make a
+        # second original citation.
         is_original = original.item
-        is_original = @is_original_default if is_original.nil? && cited.object.nil?
+        if is_original.nil?
+          is_original = @is_original_default && cited.original_by.nil?
+        end
 
         if (by = cited.cited_by(source))
           rp.parse_errors << already_cited_message(by)
