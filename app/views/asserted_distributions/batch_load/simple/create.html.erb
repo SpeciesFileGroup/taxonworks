@@ -1,5 +1,5 @@
 <%# As the shared line breakdown, but new asserted distributions are shown by
-    their origin citation, so the line's source shows too. -%>
+    the citation they were created with, so the line's source shows too. -%>
 <% content_for :line_breakdown do -%>
   <table class="top_align_text" border="1">
     <tr>
@@ -22,7 +22,7 @@
                     <% if !o.persisted? -%>
                       <span class="feedback feedback-warning"><%= object_tag(o) %></span>
                     <% elsif o.is_a?(AssertedDistribution) -%>
-                      <%= object_link(o.origin_citation) %>
+                      <%= object_link(o.citations.first) %>
                     <% else -%>
                       <%= object_link(o) %>
                     <% end -%>
