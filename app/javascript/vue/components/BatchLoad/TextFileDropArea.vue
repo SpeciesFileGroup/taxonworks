@@ -13,7 +13,7 @@
         class="full_width"
         :placeholder="placeholder"
         :rows="rows"
-        @input="fileName = null"
+        @input="handleInput"
         @paste="handlePaste"
       />
     </div>
@@ -23,6 +23,14 @@
     >
       {{ fileError }}
     </div>
+    <div
+      v-if="textBytes"
+      class="feedback feedback-danger feedback-thin margin-small-top"
+    >
+      The text is {{ formatBytes(textBytes) }}; up to
+      {{ formatBytes(maxBytes) }} can be processed here. Split it into
+      smaller parts.
+    </div>
   </div>
 </template>
 
@@ -30,8 +38,16 @@
 // A textarea that also accepts a dropped or pasted text file, for batch load
 // input (TSV, CSV, BibTeX, ...). A file pasted while focus is outside any
 // text field is loaded too (see useDropzonePasteManager).
-import { onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
+import {
+  computed,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  useTemplateRef,
+  watch
+} from 'vue'
 import { useDropzonePasteManager } from '@/composables/useDropzonePasteManager'
+import { formatBytes, utf8ByteLength } from '@/helpers/files'
 
 const isDragging = ref(false)
 const fileError = ref(null)
@@ -58,6 +74,14 @@ const props = defineProps({
   autofocus: {
     type: Boolean,
     default: false
+  },
+
+  // the server's limit (e.g. Utilities::CSV::MAX_BYTES): a larger file is
+  // refused before it's read, and longer text (pasted or typed) is flagged
+  // (as tooLarge) so that it isn't sent
+  maxBytes: {
+    type: Number,
+    required: true
   }
 })
 
@@ -70,6 +94,27 @@ const text = defineModel('text', { type: String, required: true })
 // `input` event).
 const fileName = defineModel('fileName', { type: String, default: null })
 
+// Whether the text is over maxBytes; set here, for the parent to hold back
+// what would send it.
+const tooLarge = defineModel('tooLarge', { type: Boolean, default: false })
+
+// The text's size when it's over maxBytes, otherwise 0. Each UTF-16 code
+// unit is 1 to 3 bytes (a surrogate pair, 4 together), so text of at most
+// maxBytes / 3 units isn't counted.
+const textBytes = computed(() => {
+  if (text.value.length * 3 <= props.maxBytes) return 0
+  const bytes = utf8ByteLength(text.value)
+  return bytes > props.maxBytes ? bytes : 0
+})
+
+watch(
+  textBytes,
+  (bytes) => {
+    tooLarge.value = bytes > 0
+  },
+  { immediate: true }
+)
+
 const { registerPaster, unregisterPaster } = useDropzonePasteManager()
 const pasteZone = { handler: handlePaste, prioritize: false }
 
@@ -78,13 +123,26 @@ const pasteZone = { handler: handlePaste, prioritize: false }
 async function loadFile(file) {
   fileError.value = null
 
+  if (file.size > props.maxBytes) {
+    fileError.value =
+      `'${file.name}' is ${formatBytes(file.size)}; files up to ` +
+      `${formatBytes(props.maxBytes)} can be loaded here. Split it into ` +
+      'smaller files.'
+    return
+  }
+
   let fileText
   try {
     fileText = new TextDecoder('utf-8', { fatal: true }).decode(
       await file.arrayBuffer()
     )
-  } catch {
-    fileError.value = `'${file.name}' is not UTF-8 text. Save or export it as UTF-8 and try again.`
+  } catch (e) {
+    // TypeError: not UTF-8; anything else (e.g. the browser running out of
+    // memory) isn't the file's encoding
+    fileError.value =
+      e instanceof TypeError
+        ? `'${file.name}' is not UTF-8 text. Save or export it as UTF-8 and try again.`
+        : `'${file.name}' couldn't be read.`
     return
   }
 
@@ -93,6 +151,12 @@ async function loadFile(file) {
     fileName.value = file.name
   }
   emit('file', { name: file.name, text: fileText })
+}
+
+// Typed (or pasted) text replaces whatever a file left.
+function handleInput() {
+  fileName.value = null
+  fileError.value = null
 }
 
 function handleDrop(event) {

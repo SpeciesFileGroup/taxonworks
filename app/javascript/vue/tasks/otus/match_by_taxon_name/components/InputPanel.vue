@@ -6,25 +6,18 @@
       <code>scientificName</code> column. Maximum 3,000 rows.
     </p>
 
-    <div
-      class="dropzone-area"
-      :class="{ 'dropzone-active': isDragging }"
-      @dragover.prevent="isDragging = true"
-      @dragleave.prevent="isDragging = false"
-      @drop.prevent="handleFileDrop"
-    >
-      <textarea
-        ref="textareaRef"
-        v-model="nameText"
-        class="full_width"
-        placeholder="Paste names here, one per line, or drag a CSV file..."
-        rows="12"
-        @paste="handlePaste"
-      />
-    </div>
+    <TextFileDropArea
+      v-model:text="nameText"
+      v-model:too-large="tooLarge"
+      placeholder="Paste names here, one per line, or drag a CSV file..."
+      autofocus
+      :file-to-text="false"
+      :max-bytes="DELIMITED_TEXT_MAX_BYTES"
+      @file="({ name, text }) => parseCSV(text, name)"
+    />
 
     <div
-      v-if="rawNonEmptyCount > MAX_ROWS"
+      v-if="rawLineCount > MAX_ROWS || fileInfo?.truncated"
       class="truncation-warning margin-small-top"
     >
       More than {{ MAX_ROWS.toLocaleString() }} rows provided; only the first {{ MAX_ROWS.toLocaleString() }} will be processed.
@@ -37,7 +30,7 @@
       <VBtn
         color="primary"
         medium
-        :disabled="!nonEmptyCount"
+        :disabled="!nonEmptyCount || tooLarge"
         @click="submit"
       >
         Process
@@ -56,29 +49,47 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount, useTemplateRef } from 'vue'
+import { ref, computed, watch } from 'vue'
 import VBtn from '@/components/ui/VBtn/index.vue'
-import { useDropzonePasteManager } from '@/composables/useDropzonePasteManager'
+import TextFileDropArea from '@/components/BatchLoad/TextFileDropArea.vue'
+import { DelimitedText } from '@/routes/endpoints'
+import { DELIMITED_TEXT_MAX_BYTES } from '@/routes/endpoints/DelimitedText.js'
 import { MAX_ROWS } from '../constants.js'
+
+const nameText = ref('')
+const csvParsedData = ref(null)
+const fileInfo = ref(null)
+const tooLarge = ref(false)
+// The text a loaded file put in the text area.
+const loadedText = ref(null)
 
 const emit = defineEmits(['submit'])
 
-const { registerPaster, unregisterPaster } = useDropzonePasteManager()
-
-const nameText = ref('')
-const isDragging = ref(false)
-const csvParsedData = ref(null)
-const fileInfo = ref(null)
-const textareaRef = useTemplateRef('textareaRef')
-let pasteZone = null
+// Once the text is no longer the loaded file's, its rows (and its
+// truncation) don't go with it.
+watch(nameText, (text) => {
+  if (loadedText.value !== null && text !== loadedText.value) {
+    loadedText.value = null
+    csvParsedData.value = null
+    fileInfo.value = null
+  }
+})
 
 const lines = computed(() => nameText.value.split('\n').map((l) => l.trim()))
 
-const rawNonEmptyCount = computed(() => lines.value.filter(Boolean).length)
+// Names in the rows that are processed.
+const nonEmptyCount = computed(
+  () => lines.value.slice(0, MAX_ROWS).filter(Boolean).length
+)
 
-const nonEmptyCount = computed(() => Math.min(rawNonEmptyCount.value, MAX_ROWS))
+// Lines, blank ones included, as rows are cut at MAX_ROWS; trailing blank
+// lines aren't counted.
+const rawLineCount = computed(() => {
+  const text = nameText.value.trimEnd()
+  return text ? text.split('\n').length : 0
+})
 
-const lineCount = computed(() => nameText.value.trim() ? Math.min(lines.value.length, MAX_ROWS) : 0)
+const lineCount = computed(() => Math.min(rawLineCount.value, MAX_ROWS))
 
 function submit() {
   emit('submit', {
@@ -87,154 +98,55 @@ function submit() {
   })
 }
 
-function loadFile(file) {
-  const reader = new FileReader()
-  reader.onload = (e) => parseCSV(e.target.result, file.name)
-  reader.readAsText(file)
-}
+// A loaded CSV or TSV file: its scientificName column goes into the text
+// area, its rows are kept for context.
+async function parseCSV(text, fileName) {
+  let body
 
-function handleFileDrop(event) {
-  isDragging.value = false
-  const file = event.dataTransfer?.files?.[0]
-  if (!file) return
-  loadFile(file)
-}
-
-function handlePaste(event) {
-  const clipboardData = event.clipboardData
-  const items = clipboardData?.items
-  if (!items?.length) return // clipboard is empty, nothing to do
-
-  // Spreadsheet copies (e.g. Google Sheets) often also put an image
-  // snapshot of the selection on the clipboard as a file item. Prefer the
-  // plain text, when present, over any file item.
-  const hasText = clipboardData.getData('text')?.trim()
-  if (hasText) return // gets handled natively
-
-  for (const item of items) {
-    if (item.kind !== 'file') continue
-    const file = item.getAsFile()
-    if (!file?.size) continue // skip empty/phantom file entries some browsers report on an empty clipboard
-    event.preventDefault()
-    loadFile(file)
-    return
+  try {
+    // One over MAX_ROWS, so that the truncation warning fires.
+    ;({ body } = await DelimitedText.parse(text, { maxRows: MAX_ROWS + 1 }))
+  } catch {
+    return // AjaxCall shows the server's error
   }
-}
 
-onMounted(() => {
-  pasteZone = { handler: handlePaste, prioritize: false }
-  registerPaster(pasteZone)
-  textareaRef.value?.focus()
-})
-
-onBeforeUnmount(() => {
-  unregisterPaster(pasteZone)
-})
-
-function parseCSV(text, fileName) {
-  const lines = text.split(/\r?\n/).filter((l) => l.trim())
-  if (lines.length < 2) {
+  if (!body.rows.length) {
     TW.workbench.alert.create('CSV file appears empty or has no data rows.', 'error')
     return
   }
 
-  const headerLine = lines[0]
-  const delimiter = headerLine.includes('\t') ? '\t' : ','
-  const headers = parseCsvLine(headerLine, delimiter).map((h) => h.trim())
-
-  const scientificNameIndex = headers.findIndex(
+  const scientificNameHeader = body.headers.find(
     (h) => h.toLowerCase() === 'scientificname'
   )
 
-  if (scientificNameIndex < 0) {
+  if (scientificNameHeader === undefined) {
     TW.workbench.alert.create('CSV must have a "scientificName" column.', 'error')
     return
   }
 
-  const dataLines = lines.slice(1)
-  const names = []
-  const csvRows = []
-
-  // One over MAX_ROWS so nonEmptyCount exceeds MAX_ROWS and the truncation warning fires.
-  dataLines.slice(0, MAX_ROWS + 1).forEach((line) => {
-    const fields = parseCsvLine(line, delimiter)
-    const name = fields[scientificNameIndex]?.trim()
-
-    if (name) {
-      names.push(name)
-      const rowData = {}
-      headers.forEach((header, i) => {
-        rowData[header] = fields[i]?.trim() || ''
-      })
-      csvRows.push(rowData)
-    }
-  })
+  // Rows without a name are kept (as empty lines), so that the rows line up
+  // with the file's. One over MAX_ROWS so the truncation warning fires.
+  const csvRows = body.rows.slice(0, MAX_ROWS + 1)
 
   csvParsedData.value = {
-    headers,
+    headers: body.headers,
     rows: csvRows
   }
 
   fileInfo.value = {
     name: fileName,
-    rowCount: Math.min(names.length, MAX_ROWS)
+    rowCount: Math.min(csvRows.length, MAX_ROWS),
+    // Counted from the file's rows, not the text's lines: a blank name at
+    // the end of the text isn't a line.
+    truncated: body.more || csvRows.length > MAX_ROWS
   }
 
-  nameText.value = names.join('\n')
-}
-
-function parseCsvLine(line, delimiter) {
-  const fields = []
-  let current = ''
-  let inQuotes = false
-
-  for (let i = 0; i < line.length; i++) {
-    const char = line[i]
-
-    if (inQuotes) {
-      if (char === '"') {
-        if (i + 1 < line.length && line[i + 1] === '"') {
-          current += '"'
-          i++
-        } else {
-          inQuotes = false
-        }
-      } else {
-        current += char
-      }
-    } else {
-      if (char === '"') {
-        inQuotes = true
-      } else if (char === delimiter) {
-        fields.push(current)
-        current = ''
-      } else {
-        current += char
-      }
-    }
-  }
-
-  fields.push(current)
-  return fields
+  loadedText.value = csvRows.map((row) => row[scientificNameHeader]).join('\n')
+  nameText.value = loadedText.value
 }
 </script>
 
 <style scoped>
-.dropzone-area {
-  border: 2px dashed #ccc;
-  border-radius: 4px;
-  transition: border-color 0.2s;
-}
-
-.dropzone-active {
-  border-color: #5bc0de;
-  background-color: #f0f9ff;
-}
-
-.dropzone-area textarea {
-  border: none;
-}
-
 .subtle {
   color: #888;
   font-size: 0.85em;

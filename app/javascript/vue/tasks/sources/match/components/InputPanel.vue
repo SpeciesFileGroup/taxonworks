@@ -2,9 +2,10 @@
   <div class="panel content input-panel">
     <h3>Provide citations</h3>
     <p class="subtle">
-      Paste verbatim citations (one per line), paste spreadsheet columns
-      including a header row, or drag &amp; drop a CSV/TSV file or a file of
-      citations, one per line. Maximum {{ MAX_ROWS.toLocaleString() }} rows.
+      Paste verbatim citations, one per line (no column names needed), paste
+      spreadsheet columns including a header row, or drag &amp; drop a
+      CSV/TSV file or a file of citations, one per line. Maximum
+      {{ MAX_ROWS.toLocaleString() }} rows.
     </p>
 
     <SampleTable
@@ -24,47 +25,35 @@
     <TextFileDropArea
       v-model:text="text"
       v-model:file-name="fileName"
+      v-model:too-large="tooLarge"
       placeholder="Paste citations here, one per line, or drag a CSV file..."
       autofocus
+      :max-bytes="DELIMITED_TEXT_MAX_BYTES"
     />
 
-    <p
-      v-if="table && recognizedColumns.length"
-      class="subtle margin-small-top"
-    >
-      {{ fileName ? `From ${fileName}: using` : 'Using' }}
-      <b>{{ Object.keys(recognizedColumns.byHeader).join(', ') }}</b>{{
-        ignoredHeaders.length ? `; ignoring ${ignoredHeaders.join(', ')}` : ''
-      }}.
-    </p>
     <div
-      v-else-if="table"
+      v-if="unrecognizedHeaders"
       class="feedback feedback-warning feedback-thin margin-small-top"
     >
       The first line was read as column names ({{
-        table.headers.map(truncate).join(', ')
+        unrecognizedHeaders.map(truncate).join(', ')
       }}), but none of them is one of the names above. For a table, name its
-      columns in the first line; for one citation per line, make the first
-      line <b>verbatim</b>.
+      columns in the first line. Citations one per line need no column
+      names:
+      <template v-if="fileName">
+        this file's first line was taken for them because it has no year;
+        make the first line <b>verbatim</b>.
+      </template>
+      <template v-else>paste a single column, without tabs.</template>
     </div>
-    <p
-      v-else-if="isLinesFile"
-      class="subtle margin-small-top"
-    >
-      {{ fileName }} has no column names in its first line, so each line is
-      read as a citation.
-    </p>
-
     <div
-      v-if="rawRowCount > MAX_ROWS"
+      v-else-if="isEmpty"
       class="feedback feedback-warning feedback-thin margin-small-top"
     >
-      More than {{ MAX_ROWS.toLocaleString() }} rows provided; only the first
-      {{ MAX_ROWS.toLocaleString() }} will be processed.
+      There are no citations to match.
     </div>
 
-    <div class="flex-row flex-separate middle margin-small-top">
-      <span class="subtle">{{ rowCount }} {{ pluralize(rowCount, 'row') }}</span>
+    <div class="horizontal-right-content margin-medium-top">
       <VBtn
         color="primary"
         medium
@@ -78,164 +67,177 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import VBtn from '@/components/ui/VBtn/index.vue'
 import SampleTable from '@/components/BatchLoad/SampleTable.vue'
 import TextFileDropArea from '@/components/BatchLoad/TextFileDropArea.vue'
-import { parseDelimited } from '@/helpers/parseDelimited.js'
-import { pluralize } from '@/helpers/strings.js'
+import { DelimitedText } from '@/routes/endpoints'
+import { DELIMITED_TEXT_MAX_BYTES } from '@/routes/endpoints/DelimitedText.js'
 import { FIELD, FIELD_HELP, MAX_ROWS } from '../constants.js'
 
 const emit = defineEmits(['submit'])
 
+const VERBATIM = FIELD.VERBATIM
+const FIELDS = new Set(Object.values(FIELD))
+
 const SAMPLE_GROUPS = [
-  { label: 'a full citation', fields: [FIELD.VERBATIM] },
+  { label: 'a full citation', fields: [VERBATIM] },
   {
     label: 'and/or its parts',
-    fields: Object.values(FIELD).filter((f) => f !== FIELD.VERBATIM)
+    fields: [...FIELDS].filter((f) => f !== VERBATIM)
   }
 ]
 
 const SAMPLE_ROWS = [
   {
-    [FIELD.VERBATIM]:
+    verbatim:
       'Ritzi, C.M. & Whitaker, J.O., Jr. (2003) Ectoparasites of small mammals from the Newport Chemical Depot, Vermillion County, Indiana. Northeastern Naturalist, 10(2), 149-158.'
   },
   {
-    [FIELD.AUTHORS]: 'Ritzi, C.M. & J.O. Whitaker, Jr.',
-    [FIELD.YEAR]: '2003',
-    [FIELD.JOURNAL]: 'Northeastern Naturalist',
-    [FIELD.VOLUME]: '10(2)',
-    [FIELD.PAGES]: '149-158'
+    authors: 'Ritzi, C.M. & J.O. Whitaker, Jr.',
+    year: '2003',
+    journal: 'Northeastern Naturalist',
+    volume: '10(2)',
+    pages: '149-158'
   }
 ]
 
-const FIELDS = new Set(Object.values(FIELD))
+// A year, with or without a suffix (1900, 1900b)
+const YEAR = /\b(1[5-9]|20)\d{2}(?!\d)/
 
 const text = ref('')
 const fileName = ref(null)
+const isParsing = ref(false)
+const tooLarge = ref(false)
 
-// A first line of just `verbatim` heads one citation per line. Otherwise
-// tab separated text (a spreadsheet paste) is a table with a header row, as
-// is a loaded file whose first line has a recognized column name; anything
-// else is one verbatim citation per line.
-const hasVerbatimHeader = computed(() => {
-  const firstLine = text.value.trimStart().split(/\r?\n/, 1)[0]
-  return (
-    !firstLine.includes('\t') && normalizeHeader(firstLine) === FIELD.VERBATIM
-  )
-})
-
-const parsedTable = computed(() => {
-  if (hasVerbatimHeader.value) return null
-
-  if (fileName.value || isTabular(text.value)) {
-    // Blank rows are kept, so that copied columns line up with the input.
-    const parsed = parseDelimited(text.value, { keepBlankRows: true })
-    return parsed.headers.length ? parsed : null
-  }
-  return null
-})
-
-// { byHeader: { header: field }, length }; when two headers name the same
-// field the first one is used.
-const recognizedColumns = computed(() => {
-  const byHeader = {}
-  const used = new Set()
-
-  ;(parsedTable.value?.headers || []).forEach((header) => {
-    const field = normalizeHeader(header)
-    if (FIELDS.has(field) && !used.has(field)) {
-      byHeader[header] = field
-      used.add(field)
-    }
-  })
-
-  return { byHeader, length: used.size }
-})
-
-// A loaded file of citations without a header row: the parser reads its
-// first citation as comma separated "headers", none of them recognized. A
-// year in that first line tells it from a header row of unknown names.
-const isLinesFile = computed(
-  () =>
-    !!parsedTable.value &&
-    !isTabular(text.value) &&
-    recognizedColumns.value.length === 0 &&
-    // A year, with or without a suffix (1900, 1900b)
-    /\b(1[5-9]|20)\d{2}(?!\d)/.test(text.value.trimStart().split(/\r?\n/, 1)[0])
-)
-
-const table = computed(() => (isLinesFile.value ? null : parsedTable.value))
-
-const ignoredHeaders = computed(() =>
-  (table.value?.headers || []).filter(
-    (h) => !(h in recognizedColumns.value.byHeader)
-  )
-)
-
-// Blank lines between citations are kept (as empty rows), so that copied
-// columns line up with the input; trailing ones, and those before a
-// `verbatim` header, aren't.
-const verbatimLines = computed(() => {
-  const lines = text.value.split(/\r?\n/).map((l) => unquote(l.trim()))
-  while (lines.length && !lines.at(-1)) lines.pop()
-  if (hasVerbatimHeader.value) {
-    return lines.slice(lines.findIndex(Boolean) + 1)
-  }
-  return lines
-})
-
-const rawRowCount = computed(() =>
-  table.value ? table.value.rows.length : verbatimLines.value.length
-)
-
-const rowCount = computed(() => Math.min(rawRowCount.value, MAX_ROWS))
+// Why the last Process didn't go ahead: the headers of a table none of
+// whose columns is recognized, or that there was nothing to match.
+const unrecognizedHeaders = ref(null)
+const isEmpty = ref(false)
 
 const canSubmit = computed(
-  () =>
-    rowCount.value > 0 && (!table.value || recognizedColumns.value.length > 0)
+  () => !!text.value.trim() && !isParsing.value && !tooLarge.value
 )
 
-function truncate(value) {
-  return value.length > 30 ? `${value.slice(0, 30)}…` : value
+watch([text, fileName], () => {
+  unrecognizedHeaders.value = null
+  isEmpty.value = false
+})
+
+async function submit() {
+  isParsing.value = true
+
+  try {
+    const result = await readRows()
+    if (!result) return
+    const { rows, more } = result
+
+    if (!rows.some(({ input }) => Object.values(input).some(Boolean))) {
+      isEmpty.value = true
+      return
+    }
+
+    if (more) {
+      TW.workbench.alert.create(
+        `More than ${MAX_ROWS.toLocaleString()} rows provided; only the first ${MAX_ROWS.toLocaleString()} are processed.`,
+        'notice'
+      )
+    }
+
+    emit('submit', { rows })
+  } catch {
+    // AjaxCall shows the server's error.
+  } finally {
+    isParsing.value = false
+  }
+}
+
+// { rows, more }: the rows to match (at most MAX_ROWS), as { input, csvRow },
+// and whether there were more; null when the text is a table with no
+// recognized columns.
+//
+// A first line of just `verbatim` heads one citation per line. Otherwise tab
+// separated text (a spreadsheet paste) is a table with a header row, as is a
+// loaded file whose first line has a recognized column name, or no year (a
+// file of citations without a header row has one in its first citation);
+// anything else is one citation per line.
+async function readRows() {
+  // Lines as the server reads them (Utilities::CSV.parse_lines).
+  const textLines = text.value.split(/\r\n|\r|\n/)
+  const firstLineIndex = textLines.findIndex((l) => l.trim())
+  const firstLine = textLines[firstLineIndex] || ''
+  const isTabular = firstLine.includes('\t')
+
+  if (!isTabular && normalizeHeader(firstLine) === VERBATIM) {
+    // The header, and blank lines above it, aren't rows.
+    return readVerbatimRows(firstLineIndex + 1)
+  }
+
+  if (!isTabular && !fileName.value) {
+    return readVerbatimRows()
+  }
+
+  const { body } = await DelimitedText.parse(text.value, { maxRows: MAX_ROWS })
+  const fieldByHeader = recognizedColumns(body.headers)
+
+  if (fieldByHeader.length) {
+    return { rows: tableRows(body.rows, fieldByHeader), more: body.more }
+  }
+
+  if (!isTabular && YEAR.test(firstLine)) {
+    return readVerbatimRows()
+  }
+
+  unrecognizedHeaders.value = body.headers
+  return null
+}
+
+// { rows, more } of one citation per line, after the first `skip` lines.
+// Blank lines are kept (as empty rows), so that copied columns line up with
+// the input.
+async function readVerbatimRows(skip = 0) {
+  const { body } = await DelimitedText.parseLines(text.value, {
+    maxRows: MAX_ROWS + skip
+  })
+
+  return {
+    rows: body.lines.slice(skip).map((line) => ({
+      input: { [VERBATIM]: line },
+      csvRow: null
+    })),
+    more: body.more
+  }
+}
+
+function tableRows(rows, fieldByHeader) {
+  return rows.map((csvRow) => {
+    const input = {}
+    fieldByHeader.forEach(([header, field]) => {
+      if (csvRow[header]) input[field] = csvRow[header]
+    })
+    return { input, csvRow }
+  })
+}
+
+// [[header, field]] for the headers that name a field; when two headers
+// name the same field the first one is used.
+function recognizedColumns(headers) {
+  const used = new Set()
+
+  return headers.flatMap((header) => {
+    const field = normalizeHeader(header)
+    if (!FIELDS.has(field) || used.has(field)) return []
+    used.add(field)
+    return [[header, field]]
+  })
 }
 
 function normalizeHeader(header) {
   return header.toLowerCase().replace(/[^a-z]/g, '')
 }
 
-// A spreadsheet saves a one-column CSV with quotes around values that have
-// commas: `"Smith, J. (1990) ..."`.
-function unquote(line) {
-  const m = line.match(/^"(.*)"$/)
-  return m ? m[1].replaceAll('""', '"') : line
-}
-
-function isTabular(value) {
-  return (value.split(/\r?\n/).find((l) => l.trim()) || '').includes('\t')
-}
-
-function submit() {
-  let rows
-
-  if (table.value) {
-    const fieldByHeader = Object.entries(recognizedColumns.value.byHeader)
-
-    rows = table.value.rows.slice(0, MAX_ROWS).map((csvRow) => {
-      const input = {}
-      fieldByHeader.forEach(([header, field]) => {
-        if (csvRow[header]) input[field] = csvRow[header]
-      })
-      return { input, csvRow }
-    })
-  } else {
-    rows = verbatimLines.value
-      .slice(0, MAX_ROWS)
-      .map((line) => ({ input: { [FIELD.VERBATIM]: line }, csvRow: null }))
-  }
-
-  emit('submit', { rows })
+function truncate(value) {
+  return value.length > 30 ? `${value.slice(0, 30)}…` : value
 }
 </script>
 
