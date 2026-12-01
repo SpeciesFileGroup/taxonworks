@@ -397,6 +397,50 @@ module Queries
       Rack::Utils.parse_nested_query(url)
     end
 
+    # Paging params, see #paginate.
+    PAGINATION_PARAMS = %w{per page paginate}.freeze
+
+    # @param link [String, nil] a link to a filter's results, as copied
+    #   from the browser or a JSON request, whole or in part:
+    #   `https://.../tasks/sources/filter?author=Smith`,
+    #   `/sources.json?author=Smith`, `?author=Smith`, `author=Smith`.
+    #   Brackets may be encoded, several times over (`%25255B`).
+    # @return [Hash] the link's query params, String keys, nested as
+    #   written (`otu_query[name]=`); empty when it has none
+    def self.params_from_link(link)
+      s = link.to_s.strip
+      query =
+        if s.include?('?')
+          s.split('?', 2).last
+        elsif s.include?('=')
+          s
+        end
+      return {} if query.nil?
+
+      query = query.split('#', 2).first.to_s
+
+      # Brackets may be multi-encoded (`%25255B`): collapse them to one
+      # encoding. Every other escape (`%26` in a value) is the value's own,
+      # for parse_nested_query to decode once.
+      ::Rack::Utils.parse_nested_query( # nested supports brackets
+        query.gsub(/%(?:25)+(5B|5D)/i, '%\\1')
+      )
+    end
+
+    # @param link [String, nil] see .params_from_link
+    # @param ignore_pagination [Boolean] when true the filter returns all of
+    #   its results, not only the page of them the link was copied from
+    # @return [Filter, nil] a filter of this class with the link's params;
+    #   nil when the link has none this filter uses (see
+    #   #only_project_or_less?), e.g. a link to another filter's results
+    def self.from_link(link, ignore_pagination: true)
+      params = params_from_link(link)
+      params = params.except(*PAGINATION_PARAMS) if ignore_pagination
+
+      filter = new(::ActionController::Parameters.new(params))
+      filter.only_project_or_less? ? nil : filter
+    end
+
     # @param params [ActionController::Parameters]
     # @return [Filter, nil]
     #    the class of filter that is referenced at the base of this parameter set
@@ -882,19 +926,10 @@ module Queries
     end
 
     def venn_query
-      u = ::Addressable::URI.parse(venn).query
-      # Brackets may be multi-encoded
-      t = nil
-      i = 0
-      max = 10
-      while t != u && i < max
-        t = u
-        u = Addressable::URI.unencode(t)
-        i += 1
-      end
-
-      p = ::Rack::Utils.parse_nested_query(u) # nested supports brackets
-      p = p.except('per', 'page', 'paginate') if venn_ignore_pagination
+      # A venn link arrives encoded once more than as pasted (the filter's
+      # diff mode sends it through encodeURI).
+      p = self.class.params_from_link(::Addressable::URI.unencode(venn))
+      p = p.except(*PAGINATION_PARAMS) if venn_ignore_pagination
 
       a = ActionController::Parameters.new(p)
 
