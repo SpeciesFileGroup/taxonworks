@@ -6,10 +6,29 @@
       :legend="progressLegend"
     />
 
-    <InputPanel
+    <div
       v-if="stage === 'input'"
-      @submit="handleSubmit"
-    />
+      class="flex-row align-start gap-medium"
+    >
+      <MatchOptionsPanel
+        v-model:options="options"
+        @reset="resetOptions"
+      >
+        <template #sources>
+          <RestrictToField
+            class="margin-small-top"
+            :link="restrictTo"
+            :is-stored="isRestrictToStored"
+            @update:link="setRestrictTo"
+          />
+        </template>
+      </MatchOptionsPanel>
+
+      <InputPanel
+        class="full_width"
+        @submit="handleSubmit"
+      />
+    </div>
 
     <div
       v-else
@@ -31,11 +50,22 @@
         </div>
 
         <MatchOptionsPanel
+          ref="stickyOptionsPanel"
           class="sticky-panel"
+          :style="{ maxHeight: optionsMaxHeight && `${optionsMaxHeight}px` }"
           v-model:options="options"
           @reset="resetOptions"
           @refetch="fetchCandidates"
-        />
+        >
+          <template #sources>
+            <RestrictToField
+              class="margin-small-top"
+              :link="restrictTo"
+              :is-stored="isRestrictToStored"
+              @update:link="setRestrictTo"
+            />
+          </template>
+        </MatchOptionsPanel>
       </div>
 
       <div class="full_width">
@@ -71,7 +101,7 @@
 </template>
 
 <script setup>
-import { computed, markRaw, ref } from 'vue'
+import { computed, markRaw, ref, useTemplateRef, watch } from 'vue'
 import { Parser } from '@json2csv/plainjs'
 import { Source } from '@/routes/endpoints'
 import { downloadTextFile } from '@/helpers/files'
@@ -80,19 +110,30 @@ import VSpinner from '@/components/ui/VSpinner.vue'
 import VBtn from '@/components/ui/VBtn/index.vue'
 import VIcon from '@/components/ui/VIcon/index.vue'
 import VPagination from '@/components/pagination.vue'
-import { usePagedList } from '@/composables/usePagedList.js'
+import { FILTER_ALL, usePagedList } from '@/composables/usePagedList.js'
+import { useUserPreferences } from '@/composables/useUserPreferences.js'
+import { useDebounce } from '@/composables/useDebounce.js'
 import InputPanel from './components/InputPanel.vue'
 import MatchOptionsPanel from './components/MatchOptionsPanel.vue'
 import SummaryBar from './components/SummaryBar.vue'
 import ResultTable from './components/ResultTable.vue'
+import RestrictToField from './components/RestrictToField.vue'
+import { useRestrictTo } from './composables/useRestrictTo.js'
+import { useHeightToWindowBottom } from './composables/useHeightToWindowBottom.js'
 import { evaluateRow, sourceOf } from './utils/evaluate.js'
+import {
+  OPTIONS_PREFERENCE_KEY,
+  sameOptions,
+  withDefaults
+} from './utils/options.js'
 import {
   CHUNK_SIZE,
   FIELD,
+  FOUND_STATUSES,
   MAX_YEAR_TOLERANCE,
+  NOT_FOUND_STATUSES,
   ROW_FILTER,
   ROWS_PER_PAGE,
-  STATUS,
   defaultOptions
 } from './constants.js'
 
@@ -105,8 +146,37 @@ const isProcessing = ref(false)
 const progressLegend = ref('')
 const rows = ref([])
 const options = ref(defaultOptions())
+const stickyOptionsPanel = useTemplateRef('stickyOptionsPanel')
 
-// Parallel to rows.
+const fieldKeys = Object.values(FIELD)
+
+const optionsMaxHeight = useHeightToWindowBottom(stickyOptionsPanel)
+
+const {
+  link: restrictTo,
+  isStored: isRestrictToStored,
+  setLink: setRestrictToLink
+} = useRestrictTo()
+
+const { loadPreferences, setPreference } = useUserPreferences()
+
+// The options last used, unless they've been changed already.
+loadPreferences()
+  .then((preferences) => {
+    if (sameOptions(options.value, defaultOptions())) {
+      options.value = withDefaults(preferences?.layout?.[OPTIONS_PREFERENCE_KEY])
+    }
+  })
+  .catch(() => {})
+
+const rememberOptions = useDebounce(
+  (value) => setPreference(OPTIONS_PREFERENCE_KEY, value),
+  1000
+)
+watch(options, (value) => rememberOptions({ ...value }))
+
+// Parallel to rows. Options apply as they change: every row is judged again
+// in the browser (see evaluate.js), without matching again.
 const evaluations = computed(() =>
   rows.value.map((row) => evaluateRow(row, options.value))
 )
@@ -153,10 +223,12 @@ async function handleSubmit({ rows: submitted }) {
 
 // Identical rows are matched once.
 function inputKey(input) {
-  return JSON.stringify(Object.values(FIELD).map((field) => input[field] || ''))
+  return JSON.stringify(fieldKeys.map((field) => input[field] || ''))
 }
 
 async function fetchCandidates() {
+  if (stage.value !== 'results') return
+
   const rowsByKey = new Map()
 
   rows.value.forEach((row) => {
@@ -180,7 +252,8 @@ async function fetchCandidates() {
       const { body } = await Source.match({
         rows: chunk.map((key) => rowsByKey.get(key)[0].input),
         limit_to_project: options.value.limitToProject ? 'true' : 'false',
-        year_window: MAX_YEAR_TOLERANCE
+        year_window: MAX_YEAR_TOLERANCE,
+        restrict_to: restrictTo.value || undefined
       })
 
       body.forEach((result) => {
@@ -227,6 +300,15 @@ async function refreshSelectionsInProject() {
   })
 }
 
+// Changing the Sources matched against matches again.
+function setRestrictTo(value) {
+  const previous = restrictTo.value
+  setRestrictToLink(value)
+  if (stage.value === 'results' && restrictTo.value !== previous) {
+    fetchCandidates()
+  }
+}
+
 function selectCandidate({ index, candidate }) {
   rows.value[index].noMatch = false
   rows.value[index].fixedSource = sourceOf(candidate)
@@ -255,7 +337,7 @@ function clearSelection({ index }) {
 // nothing until the curator picks one.
 function exportedSource(row) {
   const evaluation = evaluations.value[row.index]
-  return [STATUS.MATCHED, STATUS.SELECTED].includes(evaluation.status)
+  return FOUND_STATUSES.includes(evaluation.status)
     ? evaluation.source
     : null
 }
@@ -314,9 +396,10 @@ function plainText(html) {
 
 // Tabular input keeps its columns (csvRow); verbatim lines have none.
 function originalColumns(row) {
+  const verbatim = FIELD.VERBATIM
   return row.csvRow
     ? { ...row.csvRow }
-    : { [FIELD.VERBATIM]: row.input[FIELD.VERBATIM] || '' }
+    : { [verbatim]: row.input[verbatim] || '' }
 }
 
 function toCsv(records) {
@@ -340,9 +423,7 @@ function download() {
 function downloadUnmatched() {
   const records = rows.value
     .filter((row) =>
-      [STATUS.UNMATCHED, STATUS.NO_MATCH].includes(
-        evaluations.value[row.index].status
-      )
+      NOT_FOUND_STATUSES.includes(evaluations.value[row.index].status)
     )
     .map(originalColumns)
 
@@ -355,11 +436,11 @@ function resetOptions() {
   if (refetch) fetchCandidates()
 }
 
+// The options are kept for the next citations.
 function reset() {
   stage.value = 'input'
   rows.value = []
-  filter.value = ROW_FILTER.ALL
-  options.value = defaultOptions()
+  filter.value = FILTER_ALL
 }
 </script>
 
@@ -369,8 +450,13 @@ function reset() {
   align-self: stretch;
 }
 
+/* No taller than the space below its top (its max-height, see
+   useHeightToWindowBottom), scrolling on its own, so that all of it can be
+   reached. */
 .sticky-panel {
   position: sticky;
   top: 0;
+  box-sizing: border-box;
+  overflow-y: auto;
 }
 </style>
