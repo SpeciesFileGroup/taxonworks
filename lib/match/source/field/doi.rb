@@ -53,8 +53,13 @@ module Match
           c[:doi_match] == true
         end
 
-        def compared?(c)
-          !c[:doi_match].nil?
+        # Required whatever the options: two different DOIs are two
+        # different works, and a shared one passes the candidate whatever
+        # else fails (see Evaluation#passes?).
+        def check(c, _input, _options)
+          return [:none, { reason: :not_compared }] if c[:doi_match].nil?
+
+          c[:doi_match] ? [:pass, { reason: :same }] : [:fail, { reason: :differs }]
         end
 
       end

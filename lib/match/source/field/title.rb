@@ -6,8 +6,8 @@ module Match
       # looked for in the rest of a verbatim citation.
       class Title < Field
 
-        # Similar enough to agree, as the Match sources task's default
-        # minimum title similarity.
+        # Similar enough to agree, for ordering and corroboration; as the
+        # API preset's minimum title similarity (Options::API_PRESET).
         AGREEING_SIMILARITY = 0.6
 
         def prepare(candidates)
@@ -30,8 +30,18 @@ module Match
           c[:title_similarity].to_f >= AGREEING_SIMILARITY
         end
 
-        def compared?(c)
-          !c[:title_similarity].nil?
+        # When the title isn't required (`title_required`, see
+        # Candidates#title_required?): a verbatim citation without one,
+        # placed by its volume and page. Then a title below the minimum only
+        # differs.
+        def check(c, _input, options)
+          check, facts = similarity_check(c[:title_similarity], options.min_title_similarity)
+
+          if check == :fail && c[:title_required] == false
+            [:differs, facts.merge(reason: :not_required)]
+          else
+            [check, facts]
+          end
         end
 
         private

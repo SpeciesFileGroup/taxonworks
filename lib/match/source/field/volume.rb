@@ -23,8 +23,8 @@ module Match
           c[:volume_match] == true
         end
 
-        def compared?(c)
-          !c[:volume_match].nil?
+        def check(c, _input, options)
+          equality_check(c[:volume_match], options.require_volume)
         end
 
       end

@@ -24,12 +24,12 @@ describe 'Api::V1::Sources match', type: :request do
   end
 
   # Same authors and year, another title and volume: corroborated, but
-  # disagrees.
+  # fails.
   let!(:other_volume) do
     article('Ritzi, C.M. and Whitaker, J.O.', 2003, 'Mites of Ohio', '12')
   end
 
-  # Only the authors agree: not corroborated.
+  # Only the authors agree: fails, and not corroborated.
   let!(:other_year) do
     article(
       'Ritzi, C.M. and Whitaker, J.O.', 2001, 'Ticks', '7',
@@ -52,17 +52,17 @@ describe 'Api::V1::Sources match', type: :request do
       expect(json['match']['cached']).to eq(source.reload.cached)
     end
 
-    specify 'lists the corroborated candidates, the match first' do
-      expect(candidate_ids).to eq([source.id, other_volume.id])
-      expect(json['candidates'].map { |c| c['corroborated'] })
-        .to eq([true, true])
+    specify 'lists the candidates that pass' do
+      expect(candidate_ids).to eq([source.id])
+      expect(json['candidates'].first['passes']).to be true
     end
 
-    specify 'states what agrees and disagrees' do
-      c = json['candidates'].last
-      expect(c['agrees'])
-        .to contain_exactly('authors', 'year', 'journal', 'page')
-      expect(c['disagrees']).to contain_exactly('title', 'volume')
+    specify 'states how each field compares' do
+      expect(json['candidates'].first['checks']).to eq(
+        'doi' => 'none', 'year' => 'pass', 'authors' => 'pass',
+        'title' => 'pass', 'journal' => 'pass', 'volume' => 'pass',
+        'page' => 'pass'
+      )
     end
 
     specify 'does not list candidates where only the authors agree' do
@@ -98,6 +98,17 @@ describe 'Api::V1::Sources match', type: :request do
     expect(json['candidates']).to eq([])
   end
 
+  # Of the corroborated candidates when none pass: the same work in another
+  # volume, not one where only the authors agree.
+  specify 'lists the corroborated candidates when none pass' do
+    get path, params: {
+      citation: 'Ritzi & Whitaker 2003. Mites of Ohio. J. Parasitology 99: 149.'
+    }
+    expect(json['status']).to eq('unmatched')
+    expect(candidate_ids).to contain_exactly(source.id, other_volume.id)
+    expect(json['candidates'].map { |c| c['passes'] }).to eq([false, false])
+  end
+
   context 'with a project token' do
     let(:token_params) do
       { citation:, project_token: project.api_access_token }
@@ -109,7 +120,7 @@ describe 'Api::V1::Sources match', type: :request do
       get path, params: token_params
       expect(json['match']['id']).to eq(source.id)
       expect(json['candidates'].map { |c| [c['id'], c['in_project']] })
-        .to eq([[source.id, false], [other_volume.id, true]])
+        .to eq([[source.id, false]])
     end
 
     specify 'limit_to_project only considers the project\'s Sources' do
@@ -147,6 +158,31 @@ describe 'Api::V1::Sources match', type: :request do
   specify 'limit_to_project requires a project token' do
     get path, params: { citation:, limit_to_project: 'true' }
     expect(response).to have_http_status(:unprocessable_content)
+  end
+
+  # Only the authors agree: not corroborated, so not a match.
+  specify 'a surname alone is not a match' do
+    get path, params: { authors: 'Ritzi, C.M.' }
+    expect(json['status']).to eq('unmatched')
+  end
+
+  specify 'a many-author citation is matched' do
+    co_authors = Array.new(300) { |i| "Author#{i}, A.B." }.join(', ')
+    long_citation = "Ritzi, C.M., #{co_authors} & J.O. Whitaker 2003. " \
+      'Fleas of Indiana. J. Parasitology 10(2): 149-158.'
+
+    get path, params: { citation: long_citation }
+    expect(response).to have_http_status(:ok)
+    expect(json['candidates'].first['id']).to eq(source.id)
+  end
+
+  specify 'a gathering timeout is service unavailable' do
+    allow_any_instance_of(Match::Source::Gather)
+      .to receive(:call).and_raise(ActiveRecord::QueryCanceled)
+
+    get path, params: { citation: }
+    expect(response).to have_http_status(:service_unavailable)
+    expect(json['error']).to be_present
   end
 
   context 'input longer than API_MATCH_MAX_LENGTH' do

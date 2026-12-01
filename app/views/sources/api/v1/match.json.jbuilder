@@ -14,13 +14,10 @@ json.parsed do
     :year_suffix, :volume, :first_page, :doi
 end
 
-json.candidates(
-  @evaluation.listed.first(SourcesController::API_MATCH_CANDIDATES_LIMIT)
-) do |c|
+json.candidates(@candidates) do |c|
   json.id c[:source].id
   json.cached c[:source].cached
-  json.agrees c[:agrees]
-  json.disagrees c[:disagrees]
-  json.corroborated c[:corroborated]
+  json.checks @evaluation.evaluation_of(c)[:checks]
+  json.passes @evaluation.passes?(c)
   json.in_project c[:in_project] if @in_project
 end

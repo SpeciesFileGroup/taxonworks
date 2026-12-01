@@ -63,20 +63,57 @@ module Match
             c[:first_author_distance] <= AGREEING_DISTANCE
         end
 
-        def compared?(c)
-          !c[:first_author_distance].nil?
-        end
+        # The first author, spelled as `author_matching` allows; with
+        # `require_first_author_initials`, its initials (when both have some)
+        # sharing a letter; and as `author_scope` asks, every row author
+        # paired with a different Source author (see #paired_count), or both
+        # having the same authors.
+        def check(c, input, options)
+          return [:none, { reason: :no_row_authors }] if input.surnames.empty?
+          return [:fail, { reason: :no_source_authors }] if c[:source_author_count].to_i.zero?
 
-        # Stricter than #agrees?: the first author agrees, its initials (when
-        # both have some) share a letter, and every row author is in the
-        # Source within AGREEING_DISTANCE edits, each paired with a different
-        # Source author (see #paired_count). As the Match sources task's
-        # default author options (fuzzy, 1 edit, initials required).
-        def all_agree?(c)
-          agrees?(c) &&
-            c[:first_author_initials_match] != false &&
-            c[:matched_author_counts][AGREEING_DISTANCE] ==
-              c[:author_distances].size
+          max_edits = options.author_matching == 'fuzzy' ? options.author_max_edits : 0
+          first_author = c.slice(:first_author_exact, :first_author_distance)
+
+          first_passes =
+            if options.author_matching == 'exact'
+              c[:first_author_exact]
+            else
+              c[:first_author_distance].to_i <= max_edits
+            end
+
+          return [:fail, { reason: :first_author_differs, **first_author }] unless first_passes
+
+          # Same surname, different person: Smit, F.G.A.M. vs Smit, B.
+          initials =
+            if c[:first_author_initials_match] == false
+              {
+                row_initials: input.first_author_initials,
+                source_initials: c[:source_first_author_initials]
+              }
+            end
+
+          if initials && options.require_first_author_initials
+            return [:fail, { reason: :initials_differ, **initials }]
+          end
+
+          counts = {
+            matched_count: c[:matched_author_counts][max_edits],
+            row_count: input.surnames.size,
+            source_count: c[:source_author_count]
+          }
+          row_authors_found = counts[:matched_count] == counts[:row_count]
+          all_match = row_authors_found && counts[:row_count] == counts[:source_count]
+
+          if (options.author_scope == 'row' && !row_authors_found) ||
+              (options.author_scope == 'all' && !all_match)
+            return [:fail, { reason: :authors_not_found, **counts }]
+          end
+
+          [
+            all_match && c[:first_author_exact] && initials.nil? ? :pass : :differs,
+            { reason: :compared, **first_author, **counts, initials_differ: !initials.nil?, **initials.to_h }
+          ]
         end
 
         private
