@@ -24,6 +24,12 @@ module Match
       VERBATIM_YEAR_PATTERN =
         /\(?\s*#{::Utilities::Bibliography::YEAR_WITH_SUFFIX}\s*\)?/
 
+      # Where a verbatim citation's year would be, when it has none:
+      # `(NO DATE)`, `(n.d.)`, `[n.d.]`, `(s.d.)`. In brackets only, not to
+      # be read in initials (`Jago, N.D.`).
+      VERBATIM_NO_DATE_PATTERN =
+        /[(\[]\s*(?:no\s+date|n\.?\s?d\.?|s\.\s?d\.)\s*[)\]]/i
+
       # A DOI in a verbatim citation, without punctuation that ends it.
       DOI_PATTERN = %r{\b(10\.\d{4,9}/\S+?)[.,;]?(?=\s|\z)}
 
@@ -121,7 +127,8 @@ module Match
       #   doi:10.1/x
       #
       #   doi            `10.1/x`, wherever it is
-      #   authors        `Ritzi, C.M.`, before the year
+      #   authors        `Ritzi, C.M.`, before the year (or before `(n.d.)`
+      #                  and the like, see VERBATIM_NO_DATE_PATTERN)
       #   year           2003 (year_suffix nil)
       #   volume         `96` and first_page `285`, from after the year (or a
       #                  first page alone from labelled pages, `pp. 20–34`)
@@ -138,9 +145,17 @@ module Match
 
         doi, s = take_doi(s)
 
-        if (m = s.match(VERBATIM_YEAR_PATTERN))
-          authors, year, year_suffix = m.pre_match, m[1].to_i, m[2]&.strip
-          rest = m.post_match
+        year_match = s.match(VERBATIM_YEAR_PATTERN)
+        no_date_match = s.match(VERBATIM_NO_DATE_PATTERN)
+
+        # A year after `(n.d.)` is in the title etc., not the citation's.
+        if no_date_match &&
+            (year_match.nil? || no_date_match.begin(0) < year_match.begin(0))
+          authors, rest = no_date_match.pre_match, no_date_match.post_match
+        elsif year_match
+          authors, year, year_suffix =
+            year_match.pre_match, year_match[1].to_i, year_match[2]&.strip
+          rest = year_match.post_match
         else
           rest = s
         end

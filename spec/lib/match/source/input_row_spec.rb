@@ -140,6 +140,39 @@ describe Match::Source::InputRow do
       expect(row.doi).to eq('10.11646/zootaxa.1027.1.5')
     end
 
+    context 'with no date' do
+      def row_for(verbatim) = Match::Source::InputRow.new(verbatim:)
+
+      specify 'the authors come from before it' do
+        r = row_for(
+          'McCafferty, W.P., Hubbard, T. & Klubertanz, T. (NO DATE) ' \
+            'Mayflies of the Great Plains. Transactions, 12, 5-9.'
+        )
+        expect(r.surnames).to eq(%w{McCafferty Hubbard Klubertanz})
+        expect(r.year).to be_nil
+        expect(r.unparsed_text).to eq('Mayflies of the Great Plains. Transactions')
+        expect([r.volume, r.first_page]).to eq(['12', '5'])
+      end
+
+      ['(n.d.)', '(nd)', '(s.d.)', '[n.d.]', '(No date)'].each do |marker|
+        specify "written as #{marker}" do
+          r = row_for("Quang Kon, V. #{marker} see Vu Kuang Kon")
+          expect([r.surnames, r.year]).to eq([['Quang Kon'], nil])
+        end
+      end
+
+      specify 'a year after it is not the citation\'s' do
+        r = row_for('Smith, J. (no date) Fleas collected in 1990. Journal.')
+        expect([r.surnames, r.year]).to eq([['Smith'], nil])
+        expect(r.unparsed_text).to include('Fleas collected in 1990')
+      end
+
+      specify 'initials N.D. are not one' do
+        r = row_for('Jago, N.D. (1964) Aspects of the ecology of grasshoppers.')
+        expect([r.surnames, r.year]).to eq([['Jago'], 1964])
+      end
+    end
+
     specify 'the remainder is kept as text to compare against' do
       expect(row.unparsed_text).to include('Two new species of Strepsylla')
       expect(row.unparsed_text).to include('Zootaxa')
@@ -165,7 +198,25 @@ describe Match::Source::InputRow do
       'Smith, J. (1990) Title. Publisher, 70, 248pp.' => [nil, nil],
       'Smith, J. (1990) Title. Journal, 12, 3 figs.' => [nil, nil],
       # Separate pages, not a volume and a page
-      'Smith, J. (1990) Title. Journal, 25, 167,179.' => [nil, nil]
+      'Smith, J. (1990) Title. Journal, 25, 167,179.' => [nil, nil],
+      # A list of pages, the last a range: the first is the first page, the
+      # volume is before them
+      'Mao, Z.H., Yan, H. & Li, Z.F. (1989) A brief report. Journal of ' \
+        'Jilin Agricultural University, 11(4), 5,6–8.' => ['11', '5'],
+      # With spaces it's not a list of pages: a proceedings' year, then
+      # volume and pages
+      'Smith, J. (2005) Title. Proceedings of the Second Symposium, Davos, ' \
+        '2005, 2, 546–554.' => ['2', '546'],
+      # An article number with a page count, no comma before the volume
+      'Smith, J. (2020) Title. Zoological Studies 57, 31: 7 pages.' =>
+        ['57', '31'],
+      # An article number with a page count: the article number is the first
+      # page, the count isn't a page
+      'Crowley, D. & Penk, M.R. (2021) Acute toxicity. Limnologica, 88, ' \
+        '125871:7 pages.' => ['88', '125871'],
+      'Huo, Q.-B. & Wu, J. (2022) New Synonym. Insects, 13(11), 1044: 18 ' \
+        'pages.' => ['13', '1044'],
+      'Smith, J. (2020) Title. Journal, 12, 345: 9 pp.' => ['12', '345']
     }.each do |verbatim, (volume, first_page)|
       specify "volume and first page, comma separated: #{verbatim[0, 30]}" do
         r = Match::Source::InputRow.new(verbatim:)

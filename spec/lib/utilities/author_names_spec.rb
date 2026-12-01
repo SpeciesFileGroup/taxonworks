@@ -59,6 +59,13 @@ describe Utilities::AuthorNames do
       'Liang, G.-qiu, Chen, Y.-Q., Li, Q. & Chen, Y.-L.' =>
         %w{Liang Chen Li Chen},
       'Akimoto, S.-ichi' => %w{Akimoto},
+      # A conjunction joining the parts of a compound surname isn't an
+      # initial (Spanish y, Portuguese e, Catalan i).
+      'Agete y Pinero, F.' => ['Agete y Pinero'],
+      'Silva e Souza, A.B. & Smith, J.' => ['Silva e Souza', 'Smith'],
+      'Puig i Cadafalch, J.' => ['Puig i Cadafalch'],
+      # An abbreviated second surname
+      'Aburto M., S.' => %w{Aburto},
       '' => [],
       nil => []
     }.each do |author_string, expected|
@@ -113,6 +120,11 @@ describe Utilities::AuthorNames do
       'Huang, g. et al.' => %w{G},
       'León, J.H.de & Morgan, D.J.W.' => %w{J H},
       'Liang, G.-qiu, Chen, Y.-Q.' => %w{G Q},
+      'Agete y Pinero, F.' => %w{F},
+      'Silva e Souza, A.B. & Smith, J.' => %w{A B},
+      # An abbreviated second surname, the initials following it
+      'Aburto M., S.' => %w{S},
+      'Aburto M., S. & Smith, J.' => %w{S},
       # Comma-separated surnames, no initials.
       'Huang, Liu, Chen, Chen, Li & Hu' => [],
       # Ambiguous: K. may be Dittmar's or de la Cruz's.
@@ -189,6 +201,7 @@ describe Utilities::AuthorNames do
       'García López' => %w{García López},
       'van der Merwe' => %w{Merwe},
       'De Long' => %w{Long},
+      'Agete y Pinero' => %w{Agete Pinero},
       'Smith' => %w{Smith},
       # A surname that is all particle words is itself
       'Du' => %w{Du},

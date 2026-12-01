@@ -35,9 +35,9 @@ class Identifier::Global::Doi < Identifier::Global
 
   before_validation :handle_prefixes
 
-  # The preambles a DOI may be written with: 'doi:', 'doi: ',
-  # 'http://dx.doi.org/', 'https://doi.org/'
-  DOI_MATCH = /^(doi:\s*|http(s)?:\/\/(dx\.)?doi\.org\/)/i
+  # The preambles a DOI may be written with: 'doi:', 'http://dx.doi.org/',
+  # 'https://doi.org/'
+  DOI_MATCH = /^(doi:|http(s)?:\/\/(dx\.)?doi\.org\/)/i
 
   # Closing bracket => its opening one, for brackets a DOI is written in.
   BRACKETS = { ')' => '(', ']' => '[', '>' => '<' }.freeze

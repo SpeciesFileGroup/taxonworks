@@ -28,6 +28,11 @@ module Utilities::AuthorNames
     d da das de del della den der des di do dos du la le ten ter van von zu
   }.to_set.freeze
 
+  # Words joining the parts of a compound surname: `Agete y Pinero`
+  # (Spanish), `Silva e Souza` (Portuguese), `Puig i Cadafalch` (Catalan).
+  # Between two words they're part of the surname, not initials.
+  CONJUNCTIONS = %w{y e i}.to_set.freeze
+
   # @return [Array<String>]
   #   surnames in author order, initials and name suffixes removed; a
   #   particle written after the initials (`León, J.H.de`) is put back in
@@ -57,7 +62,9 @@ module Utilities::AuthorNames
   #   every word is a particle, which is then the surname itself (`Du`, `Le`)
   def self.surname_words(surname)
     words = surname.to_s.split
-    non_particles = words.reject { |w| PARTICLES.include?(w.downcase) }
+    non_particles = words.each_with_index.reject { |w, i|
+      PARTICLES.include?(w.downcase) || conjunction?(words, i)
+    }.map(&:first)
     non_particles.empty? ? words : non_particles
   end
 
@@ -73,14 +80,16 @@ module Utilities::AuthorNames
     }
   end
 
-  # Only initials written next to the first author's surname count:
-  # `Smit, F.G.A.M.`, `Smit F.G.A.M.`, `F.G.A.M. Smit`. Full given names
-  # aren't recognized, since in a comma separated list they can't be told
-  # apart from other authors' surnames (`Huang, Liu, Chen`).
+  # Only initials written next to the first author's surname count: `Smit,
+  # F.G.A.M.`, `Smit F.G.A.M.`, `F.G.A.M. Smit`. When the surname is followed by
+  # a token of initials only, those are the initials, and any in the surname's
+  # token are an abbreviated second surname (`Aburto M., S.`). Full given names
+  # aren't recognized, since in a comma separated list they can't be told apart
+  # from other authors' surnames (`Huang, Liu, Chen`).
   #
-  # @param author_string [String, nil]
-  # @return [Array<String>] the first author's initials, see .initials;
-  #   empty when there are none or they're ambiguous
+  # @param author_string [String, nil] @return [Array<String>] the first
+  # author's initials, see .initials; empty when there are none or they're
+  #   ambiguous
   def self.first_author_initials(author_string)
     chunk = author_chunks(author_string).first
     return [] if chunk.nil?
@@ -90,10 +99,11 @@ module Utilities::AuthorNames
     return [] if i.nil?
 
     words = initials_words(token_words(tokens[i]))
-    if words.empty? && tokens[i + 1]
+    if tokens[i + 1]
       following = token_words(tokens[i + 1])
       following_initials = initials_words(following)
-      if (following - following_initials).all? { |w| particle?(w) }
+      if following_initials.any? &&
+          (following - following_initials).all? { |w| particle?(w) }
         words = following_initials
       end
     end
@@ -170,11 +180,20 @@ module Utilities::AuthorNames
   end
 
   def self.initials_words(words)
-    words.select { |w| w.match?(INITIALS_PATTERN) }
+    words.each_with_index.select { |w, i|
+      w.match?(INITIALS_PATTERN) && !conjunction?(words, i)
+    }.map(&:first)
   end
 
   def self.particle?(word)
     PARTICLES.include?(word)
+  end
+
+  # Whether words[i] joins the words on either side of it, see CONJUNCTIONS;
+  # not after an initial (`García, J. y López, M.` is two authors).
+  def self.conjunction?(words, i)
+    CONJUNCTIONS.include?(words[i]) && i.positive? && i < words.size - 1 &&
+      !words[i - 1].match?(INITIALS_PATTERN)
   end
 
   # A token of initials and particles only follows a surname: `León,
@@ -195,15 +214,17 @@ module Utilities::AuthorNames
   end
 
   def self.surname_from_token(token)
-    words = token_words(token).reject { |w|
-      w.match?(INITIALS_PATTERN) || w.match?(NAME_SUFFIX_PATTERN)
-    }
+    words = token_words(token)
+    name_words = words.each_with_index.reject { |w, i|
+      (w.match?(INITIALS_PATTERN) && !conjunction?(words, i)) ||
+        w.match?(NAME_SUFFIX_PATTERN)
+    }.map(&:first)
 
-    name = words.join(' ').sub(/[.\s]+\z/, '')
+    name = name_words.join(' ').sub(/[.\s]+\z/, '')
     name.presence
   end
 
   private_class_method :author_chunks, :token_words, :initials_words,
-    :particle?, :surname_particles, :surname_from_token
+    :particle?, :conjunction?, :surname_particles, :surname_from_token
 
 end
