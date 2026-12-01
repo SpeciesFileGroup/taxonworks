@@ -1,19 +1,8 @@
-import { FIELD } from '../constants.js'
-
-const SUMMARY_FIELDS = [
-  FIELD.VERBATIM,
-  FIELD.AUTHORS,
-  FIELD.YEAR,
-  FIELD.TITLE,
-  FIELD.JOURNAL,
-  FIELD.VOLUME,
-  FIELD.PAGES,
-  FIELD.DOI
-]
-
-// The row's input as one line.
-export function inputSummary(input) {
-  return SUMMARY_FIELDS.map((field) => input[field])
+// The row's input as one line, its fields (the task's input columns, the
+// server's) in order.
+export function inputSummary(input, fields) {
+  return fields
+    .map((field) => input[field])
     .filter(Boolean)
     .join(' · ')
 }

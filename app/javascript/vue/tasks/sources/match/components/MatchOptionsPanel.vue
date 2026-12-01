@@ -44,6 +44,7 @@
           />
           Prefer Sources in this project
         </label>
+        <slot name="sources" />
       </fieldset>
 
       <fieldset>
@@ -215,9 +216,12 @@
           </li>
         </ul>
         <p class="subtle">
-          A field missing from the row or the Source isn't compared. A DOI
-          shared by row and Source always passes; different DOIs never do. A
-          row is matched when exactly one candidate passes.
+          A field missing from the row or the Source isn't compared, except
+          that a Source without a year or without authors fails when the row
+          has them. A DOI shared by row and Source always passes; different
+          DOIs never do. A row is matched when exactly one candidate has its
+          DOI, or else exactly one passes<span v-if="options.preferProjectSources">,
+          or else exactly one of those that pass is in this project</span>.
         </p>
       </div>
     </div>

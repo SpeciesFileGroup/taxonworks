@@ -2,11 +2,23 @@ import { FILTER_ALL } from '@/composables/usePagedList.js'
 
 export const MAX_ROWS = 3000
 
-// Rows sent per /sources/match request; the server allows at most 500.
+// Rows sent per /sources/match request; the server allows at most
+// SourcesController::MATCH_ROWS_LIMIT (500).
 export const CHUNK_SIZE = 200
+
+// The most the fuzzy option allows, as the server's
+// Match::Source::Field::Authors::MAX_EDITS; first author distances above it
+// are capped by the server.
+export const MAX_AUTHOR_EDITS = 3
+
+// The server's Match::Source::Options::MAX_YEAR_TOLERANCE; candidates are
+// gathered up to this many years from a row's year.
+export const MAX_YEAR_TOLERANCE = 2
 
 export const ROWS_PER_PAGE = 100
 
+// Input columns are recognized by these names only (see InputPanel); any
+// other column is ignored.
 export const FIELD = {
   VERBATIM: 'verbatim',
   AUTHORS: 'authors',
@@ -18,44 +30,64 @@ export const FIELD = {
   DOI: 'doi'
 }
 
-// Input columns are recognized by these names only (see InputPanel's
-// `normalizeHeader`); any other column is ignored. Tooltips for the example
-// table, only where they add something the example rows don't show.
+// Tooltips for the example table, only where they add something the
+// example rows don't show.
 export const FIELD_HELP = {
-  [FIELD.VERBATIM]:
-    'Split into authors, year, and the rest where possible',
+  [FIELD.VERBATIM]: 'Split into authors, year, and the rest where possible',
   [FIELD.YEAR]: 'May have a letter suffix, e.g. 1936a',
   [FIELD.VOLUME]: 'May include issue and pages, e.g. 10(2):149-158',
-  [FIELD.PAGES]: "The first page is compared: it agrees with the Source's first page, or a page within its range",
+  [FIELD.PAGES]:
+    "The first page is compared: it agrees with any of the Source's pages, or a page within any of its ranges",
   [FIELD.DOI]: 'With or without https://doi.org/'
 }
 
+// The fields a candidate is compared on (Match::Source::Field), in the
+// order its chips show them.
+export const COMPARED_FIELDS = [
+  { key: 'doi', label: 'DOI' },
+  { key: 'authors', label: 'Authors' },
+  { key: 'year', label: 'Year' },
+  { key: 'title', label: 'Title' },
+  { key: 'journal', label: 'Journal' },
+  { key: 'volume', label: 'Volume' },
+  { key: 'page', label: 'Page' }
+]
+
+// A row's status: the server's (Match::Source::Evaluation#status), or the
+// curator's decision.
 export const STATUS = {
   MATCHED: 'matched',
+  SELECTED: 'selected', // the curator picked the Source
   AMBIGUOUS: 'ambiguous',
   UNMATCHED: 'unmatched',
-  SELECTED: 'selected',
-  NO_MATCH: 'no_match', // the user said none of the candidates is it
+  NO_MATCH: 'no_match', // the curator said none of the candidates is it
   EMPTY: 'empty'
 }
 
 export const STATUS_LABELS = {
   [STATUS.MATCHED]: 'Matched',
+  [STATUS.SELECTED]: 'User selected',
   [STATUS.AMBIGUOUS]: 'Ambiguous',
   [STATUS.UNMATCHED]: 'Unmatched',
-  [STATUS.SELECTED]: 'User selected',
   [STATUS.NO_MATCH]: 'No match (user)',
   [STATUS.EMPTY]: 'Empty'
 }
 
+// VBadge colors; purple is the curator's decision.
 export const STATUS_BADGE_COLORS = {
   [STATUS.MATCHED]: 'green',
+  [STATUS.SELECTED]: 'purple',
   [STATUS.AMBIGUOUS]: 'yellow',
   [STATUS.UNMATCHED]: 'red',
-  [STATUS.SELECTED]: 'blue',
-  [STATUS.NO_MATCH]: 'red',
+  [STATUS.NO_MATCH]: 'purple',
   [STATUS.EMPTY]: 'default'
 }
+
+// The row has a Source (e.g. to export).
+export const FOUND_STATUSES = [STATUS.MATCHED, STATUS.SELECTED]
+
+// The row has no Source and needs one (e.g. to create).
+export const NOT_FOUND_STATUSES = [STATUS.UNMATCHED, STATUS.NO_MATCH]
 
 export const ROW_FILTER = {
   ALL: FILTER_ALL,
@@ -67,22 +99,32 @@ export const ROW_FILTER = {
   NOT_IN_PROJECT: 'not_in_project'
 }
 
+export const NOT_IN_PROJECT_LABEL = 'Source not in project'
+
 export const ROW_FILTER_LABELS = {
   [ROW_FILTER.ALL]: 'All',
-  [ROW_FILTER.MATCHED]: 'Matched',
-  [ROW_FILTER.AMBIGUOUS]: 'Ambiguous',
-  [ROW_FILTER.UNMATCHED]: 'Unmatched',
-  [ROW_FILTER.SELECTED]: 'User selected',
-  [ROW_FILTER.NO_MATCH]: 'No match (user)',
-  [ROW_FILTER.NOT_IN_PROJECT]: 'Source not in project'
+  [ROW_FILTER.MATCHED]: STATUS_LABELS[STATUS.MATCHED],
+  [ROW_FILTER.AMBIGUOUS]: STATUS_LABELS[STATUS.AMBIGUOUS],
+  [ROW_FILTER.UNMATCHED]: STATUS_LABELS[STATUS.UNMATCHED],
+  [ROW_FILTER.SELECTED]: STATUS_LABELS[STATUS.SELECTED],
+  [ROW_FILTER.NO_MATCH]: STATUS_LABELS[STATUS.NO_MATCH],
+  [ROW_FILTER.NOT_IN_PROJECT]: NOT_IN_PROJECT_LABEL
 }
 
-// How a single field of a candidate compares to its row.
+// How a single field of a candidate compares to its row
+// (Match::Source::Field#check).
 export const CHECK = {
   PASS: 'pass', // agrees
   DIFFERS: 'differs', // disagrees, but the options don't require it to agree
   FAIL: 'fail', // disagrees and the options require it to agree
   NONE: 'none' // not compared, missing from the row or the Source
+}
+
+export const CHECK_BADGE_COLORS = {
+  [CHECK.PASS]: 'green',
+  [CHECK.DIFFERS]: 'yellow',
+  [CHECK.FAIL]: 'red',
+  [CHECK.NONE]: 'default'
 }
 
 export const AUTHOR_SCOPE = {
@@ -127,14 +169,11 @@ export const AUTHOR_MATCHING_OPTIONS = [
   }
 ]
 
-// The most the fuzzy option allows, as the server's
-// Match::Source::Field::Authors::MAX_EDITS: a candidate's
-// matched_author_counts has one entry for each of 0..MAX_AUTHOR_EDITS.
-export const MAX_AUTHOR_EDITS = 3
-
-// The server gathers candidates up to this many years from a row's year.
-export const MAX_YEAR_TOLERANCE = 2
-
+// The task's preset: what it starts with (until the user's last options are
+// remembered) and what Reset returns to. The task owns it - the server has no
+// defaults (every option is sent with each match), and the API has its own
+// preset (Match::Source::Options::API_PRESET), which doesn't follow this one.
+//
 // A fresh object each call, so callers never share mutable state.
 export function defaultOptions() {
   return {

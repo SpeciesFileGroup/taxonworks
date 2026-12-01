@@ -1,13 +1,13 @@
 <template>
   <div class="check-chips">
     <template
-      v-for="field in CHIP_FIELDS"
+      v-for="field in COMPARED_FIELDS"
       :key="field.key"
     >
       <VBadge
         v-if="evaluation.checks[field.key] !== CHECK.NONE"
         class="check-chip"
-        :color="CHECK_COLORS[evaluation.checks[field.key]]"
+        :color="CHECK_BADGE_COLORS[evaluation.checks[field.key]]"
         :title="`${field.label}: ${evaluation.details[field.key]}`"
       >
         {{ field.label }}
@@ -18,25 +18,10 @@
 
 <script setup>
 import VBadge from '@/components/ui/VBadge/VBadge.vue'
-import { CHECK } from '../constants.js'
-
-const CHECK_COLORS = {
-  [CHECK.PASS]: 'green',
-  [CHECK.DIFFERS]: 'yellow',
-  [CHECK.FAIL]: 'red'
-}
-
-const CHIP_FIELDS = [
-  { key: 'doi', label: 'DOI' },
-  { key: 'authors', label: 'Authors' },
-  { key: 'year', label: 'Year' },
-  { key: 'title', label: 'Title' },
-  { key: 'journal', label: 'Journal' },
-  { key: 'volume', label: 'Volume' },
-  { key: 'page', label: 'Page' }
-]
+import { CHECK, CHECK_BADGE_COLORS, COMPARED_FIELDS } from '../constants.js'
 
 defineProps({
+  // a candidate's evaluateCandidate() result: { checks, details }
   evaluation: {
     type: Object,
     required: true

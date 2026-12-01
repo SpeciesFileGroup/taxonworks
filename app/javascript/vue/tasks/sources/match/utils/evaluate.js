@@ -12,11 +12,12 @@ import { pluralize } from '../../../../helpers/strings.js'
 // (e.g. `corroborated`). Only the user's Match options are applied here, so
 // that changing them re-evaluates every row without matching again.
 //
-// TODO: figure out how to merge this with Match::Source::Evaluation
-// (lib/match/source/evaluation.rb), the API's judgment. The two are aligned
-// by hand to agree under defaultOptions() (authors, a shared DOI, preferring
-// the project's Source) but are separate implementations; keeping changes in
-// step across both is manual until they're one.
+// TODO: judge on the server only, with Match::Source::Evaluation
+// (lib/match/source/evaluation.rb), as the API does, once candidates can be
+// cached between requests (Solid Cache): an option change then re-judges the
+// cached candidates on the server instead of matching again. Until then the
+// two are separate implementations, kept in step by hand (each Field#check
+// against its check here).
 
 // One entry per compared field: how a candidate is checked, and what that
 // check requires under the options, in words (shown in Match options). Keep
@@ -73,7 +74,7 @@ const FIELD_RULES = [
     requirements: (options) =>
       options.requirePage
         ? [
-            "the page is the Source's first page, or within its range, when both have one"
+            "the page is one of the Source's pages or within one of its ranges, when both have one"
           ]
         : []
   }

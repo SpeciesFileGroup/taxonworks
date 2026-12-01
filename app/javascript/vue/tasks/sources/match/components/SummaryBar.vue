@@ -35,7 +35,7 @@
       <VBtn
         color="primary"
         medium
-        :disabled="!counts[STATUS.UNMATCHED] && !counts[STATUS.NO_MATCH]"
+        :disabled="!notFoundCount"
         title="Download only the unmatched rows (including those you marked No match)"
         @click="emit('download-unmatched')"
       >
@@ -53,8 +53,15 @@ import { FILTER_SOURCE } from '@/components/radials/filter/constants/filterLinks
 import { SOURCE } from '@/constants'
 import StatusSummary from '@/components/BatchLoad/StatusSummary.vue'
 import { pluralize } from '@/helpers/strings.js'
-import { STATUS, STATUS_BADGE_COLORS, STATUS_LABELS } from '../constants.js'
+import {
+  NOT_FOUND_STATUSES,
+  STATUS,
+  STATUS_BADGE_COLORS,
+  STATUS_LABELS
+} from '../constants.js'
 
+// Every status the task shows, but empty rows: they aren't counted in the
+// total either.
 const COUNTED_STATUSES = [
   STATUS.MATCHED,
   STATUS.SELECTED,
@@ -106,5 +113,9 @@ const items = computed(() =>
 
 const nonEmptyCount = computed(
   () => props.evaluations.length - (counts.value[STATUS.EMPTY] || 0)
+)
+
+const notFoundCount = computed(() =>
+  NOT_FOUND_STATUSES.reduce((sum, key) => sum + (counts.value[key] || 0), 0)
 )
 </script>

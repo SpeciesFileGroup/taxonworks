@@ -22,11 +22,11 @@
               @change="emit('update:filter', $event.target.value)"
             >
               <option
-                v-for="value in Object.values(ROW_FILTER)"
+                v-for="value in filterValues"
                 :key="value"
                 :value="value"
               >
-                {{ ROW_FILTER_LABELS[value] }}
+                {{ filterLabel(value) }}
               </option>
             </select>
           </div>
@@ -96,7 +96,7 @@
               >EMPTY</span
             >
             <template v-else>
-              <div>{{ inputSummary(row.input) }}</div>
+              <div>{{ inputSummary(row.input, fieldKeys) }}</div>
               <div class="subtle">
                 {{ parsedSummary(row.parsed) }}
               </div>
@@ -144,13 +144,13 @@
                 <VBadge
                   v-if="evaluations[row.index].source.in_project === false"
                   class="line-nowrap"
-                  color="purple"
+                  color="default"
                 >
-                  Not in project
+                  {{ NOT_IN_PROJECT_LABEL }}
                 </VBadge>
                 <CheckChips
-                  v-if="selectedEvaluation(row)"
-                  :evaluation="selectedEvaluation(row)"
+                  v-if="shownEvaluation(row)"
+                  :evaluation="shownEvaluation(row)"
                 />
               </div>
             </template>
@@ -215,13 +215,16 @@ import Autocomplete from '@/components/ui/Autocomplete.vue'
 import ButtonClipboard from '@/components/ui/Button/ButtonClipboard.vue'
 import CandidateList from './CandidateList.vue'
 import CheckChips from './CheckChips.vue'
-import { inputSummary, parsedSummary } from '../utils/summaries.js'
 import {
+  FIELD,
+  NOT_IN_PROJECT_LABEL,
   ROW_FILTER,
   ROW_FILTER_LABELS,
   STATUS_BADGE_COLORS,
   STATUS_LABELS
 } from '../constants.js'
+import { inputSummary, parsedSummary } from '../utils/summaries.js'
+import { FILTER_ALL } from '@/composables/usePagedList.js'
 
 const props = defineProps({
   rows: {
@@ -249,7 +252,7 @@ const props = defineProps({
 
   filter: {
     type: String,
-    default: ROW_FILTER.ALL
+    default: FILTER_ALL
   }
 })
 
@@ -260,6 +263,13 @@ const emit = defineEmits([
   'clear-selection',
   'update:filter'
 ])
+
+const filterValues = Object.values(ROW_FILTER)
+const fieldKeys = Object.values(FIELD)
+
+function filterLabel(value) {
+  return ROW_FILTER_LABELS[value]
+}
 
 const expanded = ref(new Set())
 
@@ -279,7 +289,7 @@ function passingCount(row) {
 }
 
 // The evaluation of the shown Source, when it is one of the candidates.
-function selectedEvaluation(row) {
+function shownEvaluation(row) {
   const evaluation = props.evaluations[row.index]
   const i = row.candidates.findIndex(
     (c) => c.source.id === evaluation.source?.id

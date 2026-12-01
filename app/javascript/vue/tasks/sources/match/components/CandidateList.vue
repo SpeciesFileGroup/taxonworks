@@ -35,9 +35,9 @@
       <VBadge
         v-if="!candidate.in_project"
         class="line-nowrap"
-        color="purple"
+        color="default"
       >
-        Not in project
+        {{ NOT_IN_PROJECT_LABEL }}
       </VBadge>
       <CheckChips :evaluation="evaluation.evaluations[i]" />
     </div>
@@ -75,7 +75,11 @@ import {
   listedCandidates,
   unlistedCount
 } from '../utils/listing.js'
-import { STATUS, STATUS_BADGE_COLORS } from '../constants.js'
+import {
+  NOT_IN_PROJECT_LABEL,
+  STATUS,
+  STATUS_BADGE_COLORS
+} from '../constants.js'
 
 // Whether the unlisted candidates are shown too.
 const showAll = ref(false)
