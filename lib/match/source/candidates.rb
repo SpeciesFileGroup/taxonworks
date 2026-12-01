@@ -3,14 +3,16 @@
 #
 # No decision is made here as to which candidate (if any) *is* the match -
 # each candidate carries per-field comparisons (year difference, author edit
-# distances, title similarity, ...) and the caller applies whatever
-# thresholds it wants to those (the Match sources task, under the user's
-# options), or judges from `agrees`, `disagrees` and `corroborated`, which
-# don't depend on options (Match::Source::Evaluation).
+# distances, title similarity, ...), and Match::Source::Evaluation judges
+# them under the caller's options (Match::Source::Options).
+# `corroborated` doesn't depend on options; it decides which candidates are
+# listed when none pass.
 #
 # Candidates are found by Match::Source::Gather (SQL), then compared in Ruby
 # by each Match::Source::Field in FIELD_WEIGHTS, and ordered by the fields'
-# weighted agreement.
+# weighted agreement. With a restrict_to of COMPARE_ALL_LIMIT or fewer
+# Sources, those gathering doesn't find are considered too, kept when
+# `corroborated`.
 #
 # Usage:
 #   Match::Source::Candidates.new(
@@ -46,8 +48,6 @@
 #           page_match: true, # the first page, or within the range
 #           title_required: true, # see #title_required?
 #           doi_match: nil,
-#           agrees: [:year, :authors, ...], # see Field#agrees?, by Field.key
-#           disagrees: [:volume], # compared (Field#compared?), don't agree
 #           corroborated: true # enough fields agree to list the candidate
 #             # when none pass, see CORROBORATING_ALONE
 #         }, ...
@@ -63,6 +63,13 @@ module Match
       # Max candidates returned per row.
       CANDIDATES_LIMIT = 15
 
+      # When restrict_to has this many Sources or fewer, every one is
+      # compared to every row instead of being gathered: a curator who picked
+      # a few Sources expects each to be considered, whatever Gather's
+      # thresholds would have let through. Those not gathered are kept only
+      # when `corroborated` (a row of only `1990` gets none of them).
+      COMPARE_ALL_LIMIT = 50
+
       # Row keys accepted, as Match::Source::InputRow#initialize.
       INPUT_KEYS = %i{authors year title journal volume pages doi verbatim}.freeze
 
@@ -70,8 +77,17 @@ module Match
       # Field#score) counts when ordering candidates. A shared DOI outweighs
       # most other agreement. The title counts a little more than the journal:
       # an author's works of a year are often in the same journal, rarely
-      # under similar titles. (Measured on real data, the weights barely
-      # change outcomes; they order the candidates that pass.)
+      # under similar titles.
+      #
+      # The weights only order candidates: which CANDIDATES_LIMIT are kept,
+      # the order they're listed in, and so an ambiguous row's best guess.
+      # Whether a row is matched comes from Match::Source::Evaluation, which
+      # doesn't use them. Measured once (Nov. 2026, not
+      # yet a repeatable task): 2,000 random Sources, each matched from its
+      # own rendered citation; title 1.25 instead of 1.0 changed no outcome
+      # under the options the task and API then defaulted to (now
+      # Match::Source::Options::API_PRESET). Measure again before changing
+      # them.
       FIELD_WEIGHTS = {
         Field::Doi => 4.0,
         Field::Year => 1.5,
@@ -100,25 +116,43 @@ module Match
 
       CORROBORATING_COUNT = 2
 
-      attr_reader :rows, :project_id, :limit_to_project, :year_window
+      attr_reader :rows, :project_id, :limit_to_project, :year_window,
+        :restrict_to
 
       # @param rows [Array<Hash>] keys as Match::Source::InputRow#initialize
       # @param limit_to_project [Boolean] only Sources in the project
       # @param year_window [Integer] gather Sources up to this many years
       #   either side of the row's year
+      # @param restrict_to [ActiveRecord::Relation, nil] only these Sources,
+      #   e.g. a Queries::Source::Filter's; a relation of Source (as
+      #   Queries::Query::Autocomplete#restrict_to), any select on it is
+      #   replaced with `select(:id)`. nil (default) is no restriction.
       def initialize(
-        rows:, project_id:, limit_to_project: false, year_window: 2
+        rows:, project_id:, limit_to_project: false, year_window: 2,
+        restrict_to: nil
       )
+        if !restrict_to.nil? &&
+            !(restrict_to.is_a?(ActiveRecord::Relation) &&
+              restrict_to.klass <= ::Source)
+          raise ArgumentError, 'restrict_to must be a relation of Source'
+        end
+
         @rows = rows.map { |r| InputRow.new(**r.to_h.symbolize_keys.slice(*INPUT_KEYS)) }
         @project_id = project_id
         @limit_to_project = limit_to_project
         @year_window = year_window.to_i
+        @restrict_to = restrict_to
       end
 
       def call
-        ids_by_row = Gather.new(
-          indexed_rows:, project_id:, limit_to_project:, year_window:
-        ).call
+        gathered = Gather.new(indexed_rows:, restriction:, year_window:).call
+        compared_all = compare_all
+        ids_by_row =
+          if compared_all
+            compared_all.to_h { |i, ids| [i, (gathered[i] || []) | ids] }
+          else
+            gathered
+          end
 
         all_ids = ids_by_row.values.flatten.uniq
         sources = ::Source
@@ -146,16 +180,8 @@ module Match
           candidates = sources_by_row[row].map { |source|
             c = compare(row, source, fields)
             c[:title_required] = title_required?(row, c)
-            agreeing, disagreeing = fields.select { |f| f.compared?(c) }
-              .partition { |f| f.agrees?(c) }
-            # A title not found, when not required, says nothing.
-            if !c[:title_required]
-              disagreeing.reject! { |f| f.is_a?(Field::Title) }
-            end
             c.merge(
               in_project: in_project.include?(source.id),
-              agrees: agreeing.map { |f| f.class.key },
-              disagrees: disagreeing.map { |f| f.class.key },
               corroborated: alone.any? { |f| f.agrees?(c) } ||
                 together.count { |f| f.agrees?(c) } >= CORROBORATING_COUNT
             )
@@ -165,6 +191,10 @@ module Match
             index:,
             input: row,
             candidates: candidates
+              .select { |c|
+                compared_all.nil? || c[:corroborated] ||
+                  gathered[index]&.include?(c[:source].id)
+              }
               .sort_by { |c|
                 score = weights.sum { |f, weight| weight * f.score(c) }
                 [-score, c[:source].id]
@@ -189,6 +219,33 @@ module Match
 
       def indexed_rows
         rows.each_with_index.map { |r, i| [i, r] }.reject { |_, r| r.empty? }
+      end
+
+      # @return [ActiveRecord::Relation, nil] the Sources considered, of
+      #   restrict_to and limit_to_project; nil when all of them are
+      def restriction
+        return @restriction if defined?(@restriction)
+
+        scopes = []
+        scopes << restrict_to.unscope(:order).reselect(:id) if restrict_to
+        if limit_to_project
+          scopes << ::ProjectSource.where(project_id:).select(:source_id)
+        end
+
+        @restriction =
+          scopes.inject(nil) { |q, scope| (q || ::Source).where(id: scope) }
+      end
+
+      # @return [Hash, nil] as Gather#call, every Source of restrict_to (in
+      #   the project, with limit_to_project) for every non-empty row; nil
+      #   without restrict_to, or when it has more than COMPARE_ALL_LIMIT
+      def compare_all
+        return nil if restrict_to.nil?
+
+        ids = restriction.limit(COMPARE_ALL_LIMIT + 1).pluck(:id)
+        return nil if ids.size > COMPARE_ALL_LIMIT
+
+        indexed_rows.to_h { |i, _| [i, ids] }
       end
 
       def compare(row, source, fields)

@@ -9,10 +9,13 @@ module Match
     # - DOI: every Source with the row's DOI
     # - surname and year, or surname alone when the row has no year: the
     #   row's best GATHER_LIMIT
-    # - whole text, only for rows nothing was found for yet: the row's best
-    #   GATHER_LIMIT
+    # - whole text, only for rows nothing was found for yet: Sources with the
+    #   row's key words (see #key_words) in `cached`, and those with its
+    #   title's (see #title_key_words), the row's best GATHER_LIMIT of each.
+    #   A text without key words (a journal name, a few common words) can't
+    #   single out a work, and isn't looked up.
     # A row goes through at most one of the limited strategies, so it gets at
-    # most GATHER_LIMIT Sources plus its DOI's.
+    # most GATHER_LIMIT Sources (twice that by whole text) plus its DOI's.
     #
     # The SQL ranking (ORDER BY in #lateral) only decides which Sources are
     # kept; it deliberately repeats a rough version of some field comparisons
@@ -29,34 +32,91 @@ module Match
       # set small.
       AUTHOR_WORD_SIMILARITY_THRESHOLD = 0.4
 
-      TEXT_SIMILARITY_THRESHOLD = 0.3
+      # How alike a key word and a word of a Source's `cached` must be: a
+      # misspelling or a diacritic apart, not a different word.
+      KEY_WORD_SIMILARITY_THRESHOLD = 0.6
 
-      attr_reader :indexed_rows, :project_id, :limit_to_project, :year_window
+      # The row's longest words, at least KEY_WORD_MIN_LENGTH letters, are its
+      # key words (see #key_words); KEY_WORDS of them, all required.
+      KEY_WORDS = 2
+      KEY_WORD_MIN_LENGTH = 5
+
+      # Words too common in titles and journal names to pick out a work.
+      COMMON_WORDS = %w{
+        the and for with from into des der die das und von les une sur del
+        los las della delle dans avec nach sowie neue nouvelle nuevo nuevos
+        zur zum ueber über pour par est not new notes note species genus
+        description descriptions some part revision catalogue journal
+        bulletin annales proceedings transactions society société
+        entomological entomologique zoological zoologische entomologische
+        zeitschrift review records
+      }.to_set.freeze
+
+      # Each gathering query's statement_timeout: a safeguard against an
+      # unexpectedly slow query plan, well above what a request takes.
+      STATEMENT_TIMEOUT_MS = 60_000
+
+      # How well Source `m` agrees with `input_row`, each term 0..1, for
+      # #lateral's ORDER BY (see there).
+      SCORE_SQL = <<~SQL.freeze
+        -- add up column matching scores against multiple columns:
+        (CASE WHEN m.year = input_row.year THEN 1 ELSE 0 END)
+        + COALESCE(GREATEST(
+          word_similarity(input_row.first_word, m.cached_author_string),
+          word_similarity(input_row.last_word, m.cached_author_string)
+        ), 0)
+        -- the first author; cached_author_string is `A`, `A & B`,
+        -- or `A, B & C`
+        + (CASE WHEN lower(split_part(
+            split_part(m.cached_author_string, ',', 1), ' & ', 1
+          )) = lower(input_row.first_surname) THEN 1 ELSE 0 END)
+        + (CASE WHEN input_row.journal IS NULL THEN 0 ELSE
+          COALESCE(GREATEST(
+            similarity(input_row.journal, m.journal),
+            similarity(
+              input_row.journal,
+              (SELECT ser.name FROM serials ser WHERE ser.id = m.serial_id)
+            ),
+            similarity(input_row.journal, m.booktitle)
+          ), 0)
+        END)
+        -- the volume number, as Utilities::Bibliography.volume_number
+        + (CASE WHEN lower(substring(
+            regexp_replace(trim(m.volume), '^vol(ume)?\\.?\\s*', '', 'i')
+            from '^[^\\s(:,;]+'
+          )) = input_row.volume THEN 1 ELSE 0 END)
+        + (CASE WHEN substring(m.pages from '\\d+') = input_row.first_page
+          THEN 1 ELSE 0 END)
+        + COALESCE(similarity(input_row.title, m.title), 0)
+        + COALESCE(word_similarity(m.title, input_row.unparsed_text), 0)
+      SQL
+
+      attr_reader :indexed_rows, :restriction, :year_window
 
       # @param indexed_rows [Array] [[row index, Match::Source::InputRow], ...]
       #   non-empty rows only
-      def initialize(
-        indexed_rows:, project_id:, limit_to_project:, year_window:
-      )
+      # @param restriction [ActiveRecord::Relation, nil] only gather these
+      #   Sources, nil for any (see Candidates#restriction)
+      def initialize(indexed_rows:, restriction:, year_window:)
         @indexed_rows = indexed_rows
-        @project_id = project_id
-        @limit_to_project = limit_to_project
+        @restriction = restriction
         @year_window = year_window
       end
 
       # @return [Hash] row index => [source_id, ...]
+      # @raise [ActiveRecord::QueryCanceled] when a query runs past its
+      #   statement_timeout
       def call
         result = Hash.new { |h, k| h[k] = [] }
         return result if indexed_rows.empty?
 
         ::Source.transaction do
           ::Source.connection.execute(
-            'SET LOCAL pg_trgm.word_similarity_threshold = ' \
-              "#{AUTHOR_WORD_SIMILARITY_THRESHOLD}"
+            "SET LOCAL statement_timeout = #{STATEMENT_TIMEOUT_MS}"
           )
           ::Source.connection.execute(
-            'SET LOCAL pg_trgm.similarity_threshold = ' \
-              "#{TEXT_SIMILARITY_THRESHOLD}"
+            'SET LOCAL pg_trgm.word_similarity_threshold = ' \
+              "#{AUTHOR_WORD_SIMILARITY_THRESHOLD}"
           )
 
           by_doi(result)
@@ -69,12 +129,24 @@ module Match
           }
           lateral(result, without_year, surname_condition(with_year: false))
 
-          # Rows nothing was found for yet (no DOI, no surname match): match
-          # the whole citation text against each Source's `cached`.
+          # Rows nothing was found for yet (no DOI, no surname match): look
+          # for their whole text in each Source's `cached`.
           by_text = indexed_rows.select { |i, r|
             result[i].empty? && (r.unparsed_text || r.title)
           }
-          lateral(result, by_text, 's.cached % input_row.full_text')
+          ::Source.connection.execute(
+            'SET LOCAL pg_trgm.word_similarity_threshold = ' \
+              "#{KEY_WORD_SIMILARITY_THRESHOLD}"
+          )
+          by_key_words(result, by_text) { |r| key_words(r) }
+
+          # The key words may be the journal's, which the Source may write
+          # differently (abbreviated, another name), and find other works:
+          # look by the title's too, the text before the first sentence break.
+          by_title = by_text.select { |_, r|
+            title_key_words(r).any? && title_key_words(r) != key_words(r)
+          }
+          by_key_words(result, by_title) { |r| title_key_words(r) }
         end
 
         result.transform_values(&:uniq)
@@ -82,16 +154,57 @@ module Match
 
       private
 
+      # The row's distinctive words, to look for its whole text by: a whole
+      # citation shares common trigrams with most Sources, so it can't be
+      # looked up selectively, but its longest uncommon words can (the
+      # trigram index on `cached`, as #surname_condition). URLs aren't read.
+      # @return [Array<String>] at most KEY_WORDS, longest first
+      def key_words(row)
+        @key_words ||= {}
+        @key_words[row] ||= key_words_of([row.title, row.unparsed_text].compact.join(' '))
+      end
+
+      # @param text [String, nil]
+      # @return [Array<String>] see #key_words
+      def key_words_of(text)
+        text.to_s
+          .gsub(%r{\b(?:https?://|www\.)\S+}i, ' ')
+          .downcase.scan(/[[:alpha:]]+/)
+          .reject { |w| w.length < KEY_WORD_MIN_LENGTH || COMMON_WORDS.include?(w) }
+          .uniq.each_with_index.sort_by { |w, i| [-w.length, i] }
+          .map(&:first).first(KEY_WORDS)
+      end
+
+      # Gathers each row by the key words the block gives for it.
+      # @param indexed [Array] [[row index, InputRow], ...]
+      def by_key_words(result, indexed, &keys)
+        indexed.group_by { |_, r| keys.call(r).size }.each do |n, rows|
+          lateral(result, rows, key_words_condition(n), keys:) if n > 0
+        end
+      end
+
+      # The key words of the row's title: its title field, or the text of a
+      # verbatim citation before the first sentence break.
+      # @return [Array<String>] see #key_words
+      def title_key_words(row)
+        @title_key_words ||= {}
+        @title_key_words[row] ||=
+          key_words_of(row.title || row.unparsed_text.to_s.split(/\.\s/, 2).first)
+      end
+
+      # @param n [Integer] how many key words the rows have
+      # @return [String] SQL for #lateral: `cached` has each of them
+      def key_words_condition(n)
+        (1..n).map { |k| "input_row.key#{k} <% s.cached" }.join(' AND ')
+      end
+
       def by_doi(result)
         with_doi = indexed_rows.select { |_, r| r.doi }
         return if with_doi.empty?
 
         scope = Field::Doi.identifiers
-        if limit_to_project
-          scope = scope.where(
-            identifier_object_id:
-              ::ProjectSource.where(project_id:).select(:source_id)
-          )
+        if restriction
+          scope = scope.where(identifier_object_id: restriction.select(:id))
         end
 
         # A DOI should be on at most one Source, but the uniqueness validation
@@ -129,15 +242,12 @@ module Match
 
       # @param indexed [Array] [[row index, InputRow], ...] to gather for
       # @param condition [String] SQL a Source must meet for row `input_row`
-      def lateral(result, indexed, condition)
+      # @param keys [#call] InputRow => its key words (`key1`, ...)
+      def lateral(result, indexed, condition, keys: method(:key_words))
         return if indexed.empty?
 
-        project_filter =
-          if limit_to_project
-            'AND EXISTS (SELECT 1 FROM project_sources ps ' \
-              'WHERE ps.source_id = s.id ' \
-              "AND ps.project_id = #{project_id.to_i})"
-          end
+        restriction_filter =
+          ("AND s.id IN (#{restriction.select(:id).to_sql})" if restriction)
 
         # `input_row` is one row of the input, see #values_sql. The ORDER BY
         # scores how well a Source agrees with it, each term 0..1, all counting
@@ -146,69 +256,66 @@ module Match
         # words match anywhere in the author string, so the first-author and
         # journal terms keep a common surname's co-authored and other-journal
         # Sources from crowding out the row's.
+        #
+        # Scoring is about half the query's time, so it's skipped when it
+        # can't change what's kept: when the row matches GATHER_LIMIT Sources
+        # or fewer (all are kept), and, for the journal term, when the row has
+        # no journal (the term is the same for every Source).
         ::Source.connection.select_rows(<<~SQL).each { |i, id| result[i] << id }
           SELECT input_row.idx, candidate.id
-          FROM (VALUES #{values_sql(indexed)})
+          FROM (VALUES #{values_sql(indexed, keys)})
             AS input_row(idx, first_word, last_word, first_surname, year,
-              volume, first_page, title, journal, unparsed_text, full_text)
+              volume, first_page, title, journal, unparsed_text,
+              #{(1..KEY_WORDS).map { |k| "key#{k}" }.join(', ')})
           CROSS JOIN LATERAL (
-            SELECT s.id
-            FROM sources s
-            LEFT JOIN serials ser ON ser.id = s.serial_id
-            WHERE #{condition}
-              #{project_filter}
+            SELECT m.id
+            FROM (
+              SELECT s.id, s.year, s.cached_author_string, s.journal,
+                s.serial_id, s.booktitle, s.volume, s.pages, s.title,
+                count(*) OVER () AS matched
+              FROM sources s
+              WHERE #{condition}
+                #{restriction_filter}
+            ) m
             ORDER BY
-              -- add up column matching scores against multiple columns:
-              (CASE WHEN s.year = input_row.year THEN 1 ELSE 0 END)
-              + COALESCE(GREATEST(
-                word_similarity(input_row.first_word, s.cached_author_string),
-                word_similarity(input_row.last_word, s.cached_author_string)
-              ), 0)
-              -- the first author; cached_author_string is `A`, `A & B`,
-              -- or `A, B & C`
-              + (CASE WHEN lower(split_part(
-                  split_part(s.cached_author_string, ',', 1), ' & ', 1
-                )) = lower(input_row.first_surname) THEN 1 ELSE 0 END)
-              + COALESCE(GREATEST(
-                similarity(input_row.journal, s.journal),
-                similarity(input_row.journal, ser.name),
-                similarity(input_row.journal, s.booktitle)
-              ), 0)
-              -- the volume number, as Utilities::Bibliography.volume_number
-              + (CASE WHEN lower(substring(
-                  regexp_replace(trim(s.volume), '^vol(ume)?\\.?\\s*', '', 'i')
-                  from '^[^\\s(:,;]+'
-                )) = input_row.volume THEN 1 ELSE 0 END)
-              + (CASE WHEN substring(s.pages from '\\d+') = input_row.first_page
-                THEN 1 ELSE 0 END)
-              + COALESCE(similarity(input_row.title, s.title), 0)
-              + COALESCE(word_similarity(s.title, input_row.unparsed_text), 0)
-              DESC,
-              s.id
+              CASE WHEN m.matched <= #{GATHER_LIMIT} THEN 0 ELSE
+                #{SCORE_SQL}
+              END DESC,
+              m.id
             LIMIT #{GATHER_LIMIT}
           ) candidate
         SQL
       end
 
-      def values_sql(indexed)
+      # A one-word surname's last word is NULL rather than the same word
+      # again, which would repeat the trigram index probe in
+      # #surname_condition (`NULL <% ...` is NULL, so the OR is just the first
+      # word; GREATEST ignores NULLs in the ORDER BY).
+      def values_sql(indexed, keys)
         indexed.map { |i, r|
           words = ::Utilities::AuthorNames.surname_words(r.surnames.first)
-          full_text = [r.title, r.unparsed_text].compact.join(' ').presence
+          last_word = words.last unless words.size < 2
+          row_keys = keys.call(r)
 
           '(' + [
             i.to_i,
-            "#{quote(words.first)}::text",
-            "#{quote(words.last)}::text",
-            "#{quote(r.surnames.first)}::text",
+            text_sql(words.first),
+            text_sql(last_word),
+            text_sql(r.surnames.first),
             "#{r.year.nil? ? 'NULL' : r.year.to_i}::int",
-            "#{quote(r.volume&.downcase)}::text",
-            "#{quote(r.first_page)}::text",
-            "#{quote(r.title)}::text",
-            "#{quote(r.journal)}::text",
-            "#{quote(r.unparsed_text)}::text",
-            "#{quote(full_text)}::text"
+            text_sql(r.volume&.downcase),
+            text_sql(r.first_page),
+            text_sql(r.title),
+            text_sql(r.journal),
+            text_sql(r.unparsed_text),
+            *(0...KEY_WORDS).map { |k| text_sql(row_keys[k]) }
           ].join(', ') + ')'
         }.join(', ')
+      end
+
+      # @return [String] `value` as a SQL text literal
+      def text_sql(value)
+        "#{quote(value)}::text"
       end
 
       def quote(value)

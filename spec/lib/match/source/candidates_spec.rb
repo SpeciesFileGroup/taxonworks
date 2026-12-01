@@ -331,27 +331,6 @@ describe Match::Source::Candidates, type: :model do
     end
   end
 
-  context 'agrees and disagrees' do
-    let(:c) do
-      candidate_for(
-        candidates([{ authors: 'Müller', year: '1990', volume: '12' }]).first,
-        source
-      )
-    end
-
-    specify 'lists the fields that agree' do
-      expect(c[:agrees]).to contain_exactly(:authors, :year)
-    end
-
-    specify 'lists the fields compared that do not agree' do
-      expect(c[:disagrees]).to eq([:volume])
-    end
-
-    specify 'a field not compared is in neither' do
-      expect(c[:agrees] + c[:disagrees]).not_to include(:title, :doi)
-    end
-  end
-
   context 'corroborated' do
     # Both Sources are by Müller, within the year window of 1992, so they're
     # gathered for each row here; neither has the same year. The first author
@@ -451,6 +430,55 @@ describe Match::Source::Candidates, type: :model do
     end
   end
 
+  # `pages` is free text: a page agrees when it's within any of the pages or
+  # ranges read from it.
+  context 'free-text Source pages' do
+    def page_comparison(source_pages, pages)
+      source.update_columns(pages: source_pages)
+      r = candidates(
+        [{ authors: 'Müller', year: '1990', volume: '96', pages: }]
+      ).first
+      candidate_for(r, source)
+    end
+
+    def page_match(source_pages, pages)
+      page_comparison(source_pages, pages)[:page_match]
+    end
+
+    let(:listed) { 'i, v-vii, 19, 77-100, plate 4' }
+
+    specify 'a page within a later range agrees' do
+      expect(page_match(listed, '80')).to be true
+    end
+
+    specify 'a page listed alone agrees' do
+      expect(page_match(listed, '19')).to be true
+    end
+
+    specify 'a page in none of them disagrees' do
+      expect(page_match(listed, '50')).to be false
+    end
+
+    specify 'a plate number is not a page' do
+      expect(page_match(listed, '4')).to be false
+    end
+
+    specify 'a page within a page count agrees' do
+      expect(page_match('xii + 248 pp.', '152')).to be true
+    end
+
+    specify 'a page within an abbreviated range agrees' do
+      expect(page_match('341-4, 361-4', '363')).to be true
+    end
+
+    context 'pages with no page number' do
+      specify 'are not compared' do
+        expect(page_match('i-iv', '2')).to be_nil
+        expect(page_match('e14793', '14793')).to be_nil
+      end
+    end
+  end
+
   # A citation without a title (`Author year. Journal vol: page`): what's
   # left of it is the journal, not the title.
   context 'a verbatim citation without a title' do
@@ -461,13 +489,11 @@ describe Match::Source::Candidates, type: :model do
     specify 'the title is not required when volume and page agree' do
       c = candidate('Müller 1990. Journal of Parasitology 96: 290.')
       expect(c[:title_required]).to be false
-      expect(c[:disagrees]).not_to include(:title)
     end
 
     specify 'the title is required without a volume and page' do
       c = candidate('Müller 1990. Journal of Parasitology.')
       expect(c[:title_required]).to be true
-      expect(c[:disagrees]).to include(:title)
     end
 
     specify 'the title is required when the page disagrees' do
@@ -484,7 +510,6 @@ describe Match::Source::Candidates, type: :model do
         source
       )
       expect(c[:title_required]).to be true
-      expect(c[:disagrees]).to include(:title)
     end
   end
 
@@ -617,6 +642,34 @@ describe Match::Source::Candidates, type: :model do
     end
   end
 
+  context 'long input text' do
+    let(:long) { Array.new(2000) { |i| "qzwxv#{i}" }.join(' ') }
+
+    # @return [Array] the SQL gathering ran
+    def gather_sql(rows)
+      sql = []
+      callback = ->(*, payload) { sql << payload[:sql] }
+      ActiveSupport::Notifications.subscribed(callback, 'sql.active_record') do
+        candidates(rows)
+      end
+      sql
+    end
+
+    specify 'is matched' do
+      r = candidates([
+        { verbatim: long },
+        { authors: long.delete(' '), title: long, journal: long, year: '1990' }
+      ])
+      expect(r.map { |x| x[:candidates] }).to eq([[], []])
+    end
+
+    specify 'gathering queries time out' do
+      timeouts = gather_sql([{ verbatim: long }])
+        .grep(/statement_timeout/).map { |s| s[/\d+/].to_i }
+      expect(timeouts).to eq([Match::Source::Gather::STATEMENT_TIMEOUT_MS])
+    end
+  end
+
   context 'a DOI on several Sources' do
     # A case variant gets past the uniqueness validation.
     let!(:copy) do
@@ -700,6 +753,161 @@ describe Match::Source::Candidates, type: :model do
       ).first
       expect(candidate_for(r, other_source)).to be_nil
       expect(candidate_for(r, source)).to be_truthy
+    end
+  end
+
+  context 'restrict_to' do
+    def ids(result)
+      result[:candidates].map { |c| c[:source].id }
+    end
+
+    let(:only_other) { ::Source.where(id: other_source.id) }
+
+    context 'gathering' do
+      before { stub_const('Match::Source::Candidates::COMPARE_ALL_LIMIT', 0) }
+
+      specify 'by surname, only the restriction\'s Sources' do
+        r = candidates(
+          [{ authors: 'Müller', year: '1990' }], restrict_to: only_other
+        ).first
+        expect(ids(r)).to eq([other_source.id])
+      end
+
+      specify 'by DOI, only the restriction\'s Sources' do
+        r = candidates(
+          [{ doi: '10.1645/GE-2251.1' }], restrict_to: only_other
+        ).first
+        expect(ids(r)).to eq([])
+      end
+
+      context 'by whole text' do
+        # No surname, so only the whole text finds a Source.
+        let(:row) { { verbatim: 'Fleas of the Peromyscus of Indiana. Journal of Parasitology 96: 285-298.' } }
+
+        # No Source has the surname, so only the whole text finds one.
+        let(:unknown_author_row) do
+          {
+            verbatim: 'Qzxw, J., van der Merwe, A. & Smith, B. 1990. Fleas of ' \
+              'the Peromyscus of Indiana. Journal of Parasitology 96: 285-298.'
+          }
+        end
+
+        # @return [Array<String>] the whole-text gathering queries
+        def whole_text_sql(rows)
+          sql = []
+          callback = ->(*, payload) { sql << payload[:sql] }
+          ActiveSupport::Notifications.subscribed(callback, 'sql.active_record') do
+            candidates(rows)
+          end
+          sql.grep(/input_row\.key1 <%/)
+        end
+
+        def key_words(row)
+          Match::Source::Gather.new(indexed_rows: [], restriction: nil, year_window: 2)
+            .send(:key_words, Match::Source::InputRow.new(**row))
+        end
+
+        # A whole citation can't be looked up selectively, its rarest words
+        # can (the trigram index on `cached`).
+        specify 'looks up the row\'s key words' do
+          expect(whole_text_sql([row]).first)
+            .to include('input_row.key1 <% s.cached AND input_row.key2 <% s.cached')
+        end
+
+        specify 'key words are the longest uncommon words, not in URLs' do
+          expect(key_words(row)).to eq(%w{parasitology peromyscus})
+          expect(
+            key_words(title: 'Sphingidae of Ohio. https://www.biodiversitylibrary.org/item/1')
+          ).to eq(%w{sphingidae})
+        end
+
+        # The longest words are the journal's, spelled out where the Source
+        # abbreviates it, and the title's find the Source.
+        specify 'looks up the title\'s key words too' do
+          r = candidates([{
+            verbatim: 'Fleas of the Peromyscus of Indiana. Zeitschrift ' \
+              'Wissenschaftliche Parasitenkundliche Mitteilungen 96: 285-298.'
+          }]).first
+          expect(ids(r)).to include(source.id)
+        end
+
+        specify 'a text without key words isn\'t looked up' do
+          r = candidates([{ verbatim: 'The Journal of the Society. 96' }]).first
+          expect(r[:candidates]).to eq([])
+          expect(whole_text_sql([{ verbatim: 'The Journal of the Society. 96' }])).to eq([])
+        end
+
+        specify 'restricted, finds the restriction\'s Source' do
+          r = candidates([row], restrict_to: ::Source.where(id: [source.id, other_source.id])).first
+          expect(ids(r)).to include(source.id)
+        end
+
+        specify 'only the restriction\'s Sources' do
+          expect(ids(candidates([row]).first)).to include(source.id)
+          expect(ids(candidates([row], restrict_to: only_other).first))
+            .not_to include(source.id)
+        end
+
+        specify 'unrestricted, for a row whose surname found nothing' do
+          expect(ids(candidates([unknown_author_row]).first)).to include(source.id)
+        end
+
+        specify 'restricted, for a row whose surname found nothing' do
+          r = candidates(
+            [unknown_author_row],
+            restrict_to: ::Source.where(id: [source.id, other_source.id])
+          ).first
+          expect(ids(r)).to include(source.id)
+        end
+      end
+
+      specify 'with limit_to_project, the project\'s Sources in it' do
+        r = candidates(
+          [{ authors: 'Müller', year: '1990' }],
+          restrict_to: ::Source.where(id: [source.id, other_source.id]),
+          limit_to_project: true
+        ).first
+        expect(ids(r)).to eq([source.id])
+      end
+    end
+
+    context 'of at most COMPARE_ALL_LIMIT Sources' do
+      let(:unlike) { [{ authors: 'Xyzzy', year: '1850' }] }
+      let(:both) { ::Source.where(id: [source.id, other_source.id]) }
+
+      # Gathering wouldn't look up a row without authors or a title.
+      specify 'compares every one, keeping those with some agreement' do
+        row = [{ journal: 'Journal of Parasitology', volume: '96', pages: '285' }]
+        expect(ids(candidates(row).first)).to eq([])
+        expect(ids(candidates(row, restrict_to: both).first)).to eq([source.id])
+      end
+
+      specify 'none that agree with nothing' do
+        expect(ids(candidates(unlike, restrict_to: both).first)).to eq([])
+        expect(ids(candidates([{ year: '1990' }], restrict_to: both).first)).to eq([])
+      end
+
+      # A small project isn't a curator's pick.
+      specify 'not for limit_to_project alone' do
+        expect(ids(candidates([{ year: '1990' }], limit_to_project: true).first)).to eq([])
+      end
+
+      specify 'not when the restriction is larger' do
+        row = [{ journal: 'Journal of Parasitology', volume: '96', pages: '285' }]
+        stub_const('Match::Source::Candidates::COMPARE_ALL_LIMIT', 1)
+        expect(ids(candidates(row, restrict_to: both).first)).to eq([])
+      end
+
+      specify 'empty rows still get no candidates' do
+        r = candidates([{ verbatim: '' }], restrict_to: both).first
+        expect(ids(r)).to eq([])
+      end
+    end
+
+    specify 'must be a relation of Source' do
+      expect {
+        candidates([{ authors: 'Müller' }], restrict_to: ::Otu.all)
+      }.to raise_error(ArgumentError, /relation of Source/)
     end
   end
 end
