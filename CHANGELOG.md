@@ -11,6 +11,8 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 
 - Asserted distribution batch load: `pages` and `is_original` columns, and an option to make the citation of each new asserted distribution original [#5186]
 - Light table task
+- Filter images: with/without attribution facet
+- Filter sounds: attribution facets (creator, editor, owner, copyright holder, license, copyright year, with/without attribution)
 
 ### Changed
 
