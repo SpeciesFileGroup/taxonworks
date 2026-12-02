@@ -50,7 +50,7 @@ gem 'gpx', '~> 1.2'
 # API/controllers
 gem 'jbuilder', '~> 2.7'
 gem 'responders', '~> 3.0' # Used?!
-gem 'addressable', '~> 2.8'
+gem 'addressable', '~> 2.10'
 
 # Email
 gem 'exception_notification', '~> 5.0', '>= 5.0.1'
