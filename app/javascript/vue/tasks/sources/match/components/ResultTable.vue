@@ -57,20 +57,19 @@
           <div class="horizontal-left-content middle gap-small">
             <span>Candidates</span>
             <VBtn
+              circle
               color="primary"
-              medium
-              title="Open the candidates of every row on this page"
-              @click="expandAll"
+              :title="
+                isAllExpanded
+                  ? 'Close the candidates of every row'
+                  : 'Open the candidates of every row on this page'
+              "
+              @click="toggleAll"
             >
-              Open all
-            </VBtn>
-            <VBtn
-              color="primary"
-              medium
-              title="Close the candidates of every row"
-              @click="expanded = new Set()"
-            >
-              Close all
+              <VIcon
+                x-small
+                :name="isAllExpanded ? 'arrowDown' : 'arrowRight'"
+              />
             </VBtn>
           </div>
         </th>
@@ -272,7 +271,7 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import VBtn from '@/components/ui/VBtn/index.vue'
 import VIcon from '@/components/ui/VIcon/index.vue'
 import { pluralize } from '@/helpers/strings.js'
@@ -379,10 +378,23 @@ function shownEvaluation(row) {
   return i < 0 ? null : evaluation.evaluations[i]
 }
 
-function expandAll() {
-  expanded.value = new Set(
-    props.rows.filter((row) => row.candidates.length).map((row) => row.index)
+// Every row on the page that has candidates is open.
+const isAllExpanded = computed(() => {
+  const openable = props.rows.filter((row) => row.candidates.length)
+  return (
+    openable.length > 0 &&
+    openable.every((row) => expanded.value.has(row.index))
   )
+})
+
+function toggleAll() {
+  expanded.value = isAllExpanded.value
+    ? new Set()
+    : new Set(
+        props.rows
+          .filter((row) => row.candidates.length)
+          .map((row) => row.index)
+      )
 }
 
 function sourceUrl(id) {
