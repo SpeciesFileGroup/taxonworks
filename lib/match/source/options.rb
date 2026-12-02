@@ -19,7 +19,7 @@ module Match
       ].freeze
 
       AUTHOR_MATCHINGS = [
-        'exact', # surnames spelled identically
+        'exact', # surnames spelled identically, particles aside
         'folded', # ignoring diacritics and case, see Field::Authors#distance
         'fuzzy' # ... and up to `author_max_edits` misspellings
       ].freeze

@@ -128,6 +128,43 @@ describe Match::Source::Candidates, type: :model do
       expect(c[:first_author_distance]).to eq(1)
     end
 
+    # A Source's surnames (cached_author_string) are without their particles,
+    # its citation (cached) is with them, sometimes capitalized.
+    context 'a first author with a particle' do
+      let!(:particle_source) do
+        Source::Bibtex.create!(
+          bibtex_type: 'article', author: 'di Caporiacco, L.', year: 1930,
+          title: 'Un nuovo Opilione cavernicolo'
+        )
+      end
+
+      def first_author_exact(authors)
+        candidate_for(
+          candidates([{ authors:, year: '1930' }]).first, particle_source
+        )[:first_author_exact]
+      end
+
+      specify 'is exact with its particle' do
+        expect(first_author_exact('di Caporiacco, L.')).to be true
+      end
+
+      specify 'is exact with its particle capitalized' do
+        expect(first_author_exact('Di Caporiacco, L.')).to be true
+      end
+
+      specify 'is exact with its particle after the initials' do
+        expect(first_author_exact('Caporiacco, L.di')).to be true
+      end
+
+      specify 'is exact without its particle' do
+        expect(first_author_exact('Caporiacco, L.')).to be true
+      end
+
+      specify 'is not exact with the surname in another case' do
+        expect(first_author_exact('di caporiacco, L.')).to be false
+      end
+    end
+
     specify 'all authors, particles ignored' do
       c = candidate_for(
         candidates([{

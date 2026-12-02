@@ -29,7 +29,7 @@ module Match
 
           {
             first_author_exact: (first_input && first_source) ?
-              first_input.squish == first_source.squish : nil,
+              exact?(first_input, first_source) : nil,
             first_author_distance: distances.first&.first,
             author_distances: distances.map(&:min),
             # max edits => row authors paired with a Source author
@@ -117,6 +117,16 @@ module Match
         end
 
         private
+
+        # Whether two surnames are spelled identically, ignoring particles.
+        # A Source's surnames (`cached_author_string`) leave its particles
+        # out. Its citation keeps them, and so does a row copied from it:
+        # `di Caporiacco` against `Caporiacco`. A particle may also be
+        # capitalized (`Den Bieman`).
+        def exact?(a, b)
+          ::Utilities::AuthorNames.surname_words(a) ==
+            ::Utilities::AuthorNames.surname_words(b)
+        end
 
         # Edit distance between two surnames, ignoring diacritics, case,
         # spaces, and punctuation (`Müller` = `Muller`, `De Long` = `DeLong`;

@@ -157,7 +157,9 @@ export const AUTHOR_MATCHING_OPTIONS = [
   {
     value: AUTHOR_MATCHING.EXACT,
     label: 'Exact',
-    description: 'Surnames spelled identically.'
+    description:
+      'Surnames spelled identically, name particles aside ' +
+      '(van der Merwe = Merwe).'
   },
   {
     value: AUTHOR_MATCHING.FOLDED,
