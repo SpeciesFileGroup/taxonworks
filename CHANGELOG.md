@@ -13,6 +13,7 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 - Light table task
 - Filter images: with/without attribution facet
 - Filter sounds: attribution facets (creator, editor, owner, copyright holder, license, copyright year, with/without attribution)
+- Browse OTU: synonyms to descendants panel
 
 ### Changed
 
