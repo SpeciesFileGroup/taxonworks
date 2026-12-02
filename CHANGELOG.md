@@ -20,6 +20,7 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 - Replaced the jQuery tablesorter plugin with a native sorter.
 - System news bar: titles are now always underlined and the whole bar is clickable, making it clear that news items are links
 - `/api/v1/otus/:id/taxonomy`: include non-synonym invalid names in OTU taxonomy inventory descendant [#5201]
+- Updated Ruby gems
 
 ### Fixed
 
