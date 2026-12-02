@@ -19,6 +19,15 @@ describe 'Match sources task', type: :feature, group: :sources do
         expect(page).to have_content("'big.csv' is 51 MB; files up to 50 MB can be loaded here")
         expect(page.find('.text-file-drop-area textarea').value).to eq('')
       end
+
+      # The browser's limit is a copy of Match::Source::InputRow::MAX_LENGTH.
+      specify 'a row with a field over the length limit isn\'t matched', js: true do
+        too_long = 'x' * (Match::Source::InputRow::MAX_LENGTH + 1)
+        drop_file('.text-file-drop-area', name: 'long.csv', content: "authors,title\nSmit,short\nSmit,#{too_long}\n")
+        click_button 'Process'
+        expect(page).to have_content('Row 2: title')
+        expect(page).to have_button('Process')
+      end
     end
 
     context 'the match endpoint' do
@@ -76,6 +85,16 @@ describe 'Match sources task', type: :feature, group: :sources do
         expect(candidate_ids).to eq([other_source.id])
       end
 
+      specify 'restrict_to a Source filter link with limit_to_project' do
+        ProjectSource.create!(source:, project: @project, by: @user)
+        post_match(
+          restrict_to: '/tasks/sources/filter?' \
+            "source_id[]=#{source.id}&source_id[]=#{other_source.id}",
+          limit_to_project: 'true'
+        )
+        expect(candidate_ids).to eq([source.id])
+      end
+
       specify 'restrict_to a link without Source filter params' do
         post_match(restrict_to: '/tasks/sources/filter?per=50')
         expect(page.status_code).to eq(422)
@@ -84,6 +103,18 @@ describe 'Match sources task', type: :feature, group: :sources do
       specify 'restrict_to a link that can\'t be read' do
         post_match(restrict_to: 'source_id[]=1&source_id[a]=2')
         expect(page.status_code).to eq(422)
+      end
+
+      specify 'a row field longer than InputRow::MAX_LENGTH is refused' do
+        too_long = 'x' * (Match::Source::InputRow::MAX_LENGTH + 1)
+        post_match(rows: [{ year: '1953' }, { verbatim: too_long }])
+        expect(page.status_code).to eq(422)
+      end
+
+      specify 'a row field of InputRow::MAX_LENGTH is matched' do
+        longest = 'x' * Match::Source::InputRow::MAX_LENGTH
+        post_match(rows: [{ authors: 'Smit, F.G.A.M.', year: '1953', title: longest }])
+        expect(page.status_code).to eq(200)
       end
     end
 

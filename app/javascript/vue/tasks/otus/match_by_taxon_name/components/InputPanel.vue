@@ -141,7 +141,11 @@ async function parseCSV(text, fileName) {
     truncated: body.more || csvRows.length > MAX_ROWS
   }
 
-  loadedText.value = csvRows.map((row) => row[scientificNameHeader]).join('\n')
+  // A name is one line: a line break inside its (quoted) cell would put the
+  // rows after it out of line with their own.
+  loadedText.value = csvRows
+    .map((row) => row[scientificNameHeader].replace(/\s*\n\s*/g, ' '))
+    .join('\n')
   nameText.value = loadedText.value
 }
 </script>

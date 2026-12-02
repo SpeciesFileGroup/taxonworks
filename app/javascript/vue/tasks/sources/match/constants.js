@@ -6,6 +6,10 @@ export const MAX_ROWS = 3000
 // SourcesController::MATCH_ROWS_LIMIT (500).
 export const CHUNK_SIZE = 200
 
+// The longest value (verbatim or field) a row may have, the server's
+// Match::Source::InputRow::MAX_LENGTH; rows with longer ones are refused.
+export const MAX_FIELD_LENGTH = 10000
+
 // The most the fuzzy option allows, as the server's
 // Match::Source::Field::Authors::MAX_EDITS; first author distances above it
 // are capped by the server.

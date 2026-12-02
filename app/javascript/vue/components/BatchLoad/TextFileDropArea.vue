@@ -87,6 +87,10 @@ const props = defineProps({
 
 const emit = defineEmits(['file'])
 
+// Its line breaks are always '\n': a textarea's value has only those (the
+// browser converts typed and pasted ones), and a loaded file's are converted
+// to match, so users split lines on '\n' alone. The 'file' event's text is
+// converted too.
 const text = defineModel('text', { type: String, required: true })
 
 // The name of the file the text was loaded from, null when typed or pasted;
@@ -145,6 +149,9 @@ async function loadFile(file) {
         : `'${file.name}' couldn't be read.`
     return
   }
+
+  // Line breaks as the textarea has them (see `text`).
+  fileText = fileText.replace(/\r\n?/g, '\n')
 
   if (props.fileToText) {
     text.value = fileText

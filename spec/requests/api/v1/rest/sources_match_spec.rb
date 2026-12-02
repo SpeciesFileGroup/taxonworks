@@ -185,8 +185,8 @@ describe 'Api::V1::Sources match', type: :request do
     expect(json['error']).to be_present
   end
 
-  context 'input longer than API_MATCH_MAX_LENGTH' do
-    let(:too_long) { 'x' * (SourcesController::API_MATCH_MAX_LENGTH + 1) }
+  context 'input longer than InputRow::MAX_LENGTH' do
+    let(:too_long) { 'x' * (Match::Source::InputRow::MAX_LENGTH + 1) }
 
     specify 'a citation is refused' do
       get path, params: { citation: too_long }

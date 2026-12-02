@@ -892,6 +892,15 @@ describe Match::Source::Candidates, type: :model do
         expect(ids(candidates([{ year: '1990' }], limit_to_project: true).first)).to eq([])
       end
 
+      specify 'with limit_to_project, the project\'s Sources in it' do
+        row = [{ authors: 'Müller', year: '1990' }]
+        expect(ids(candidates(row, restrict_to: both).first))
+          .to include(source.id, other_source.id)
+        expect(
+          ids(candidates(row, restrict_to: both, limit_to_project: true).first)
+        ).to eq([source.id])
+      end
+
       specify 'not when the restriction is larger' do
         row = [{ journal: 'Journal of Parasitology', volume: '96', pages: '285' }]
         stub_const('Match::Source::Candidates::COMPARE_ALL_LIMIT', 1)

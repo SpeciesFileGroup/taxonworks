@@ -8,10 +8,6 @@ class SourcesController < ApplicationController
   # Candidates returned by api_match.
   API_MATCH_CANDIDATES_LIMIT = 5
 
-  # Longest `citation` (or field) api_match accepts, in characters: room
-  # for a many-author article's full author list (some run past 4,000).
-  API_MATCH_MAX_LENGTH = 10_000
-
   before_action :set_source, only: [:show, :edit, :update, :destroy, :clone, :api_show]
   after_action -> { set_pagination_headers(:sources) }, only: [:index, :api_index, :api_bibliography], if: :json_request?
 
@@ -312,7 +308,8 @@ class SourcesController < ApplicationController
 
   # POST /sources/match.json
   #   rows - [{authors:, year:, title:, journal:, volume:, pages:, doi:,
-  #     verbatim:}, ...], at most MATCH_ROWS_LIMIT
+  #     verbatim:}, ...], at most MATCH_ROWS_LIMIT, each value at most
+  #     Match::Source::InputRow::MAX_LENGTH characters
   #   limit_to_project - 'true' to only consider Sources in the project
   #   year_window - gather Sources up to this many years from a row's year
   #   restrict_to - only consider the Sources of this Source filter link
@@ -332,6 +329,13 @@ class SourcesController < ApplicationController
     if rows.size > MATCH_ROWS_LIMIT
       render json: { error: "At most #{MATCH_ROWS_LIMIT} rows per request." },
         status: :unprocessable_content
+      return
+    end
+
+    if rows.any? { |row| Match::Source::InputRow.too_long?(row.to_h) }
+      render json: {
+        error: "Row values are at most #{Match::Source::InputRow::MAX_LENGTH} characters."
+      }, status: :unprocessable_content
       return
     end
 
@@ -458,8 +462,8 @@ class SourcesController < ApplicationController
   def api_match_error
     if api_match_limit_to_project? && sessions_current_project_id.nil?
       'limit_to_project requires a project_token.'
-    elsif api_match_row.values.any? { |v| v.to_s.length > API_MATCH_MAX_LENGTH }
-      "citation and fields are at most #{API_MATCH_MAX_LENGTH} characters."
+    elsif Match::Source::InputRow.too_long?(api_match_row)
+      "citation and fields are at most #{Match::Source::InputRow::MAX_LENGTH} characters."
     end
   end
 

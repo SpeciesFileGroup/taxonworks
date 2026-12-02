@@ -20,6 +20,18 @@ module Match
   module Source
     class InputRow
 
+      # Longest value (verbatim or field) a row may have, in characters:
+      # room for a many-author article's full author list (some run past
+      # 4,000). Callers refuse longer input (see SourcesController): parsing
+      # and comparing it is costly, and no citation is that long.
+      MAX_LENGTH = 10_000
+
+      # @param row [Hash] a row's values, as #initialize takes them
+      # @return [Boolean] whether any of them is longer than MAX_LENGTH
+      def self.too_long?(row)
+        row.values.any? { |v| v.to_s.length > MAX_LENGTH }
+      end
+
       # The year in a verbatim citation, optionally wrapped in parentheses.
       VERBATIM_YEAR_PATTERN =
         /\(?\s*#{::Utilities::Bibliography::YEAR_WITH_SUFFIX}\s*\)?/

@@ -47,6 +47,14 @@
       <template v-else>paste a single column, without tabs.</template>
     </div>
     <div
+      v-else-if="tooLongRows"
+      class="feedback feedback-warning feedback-thin margin-small-top"
+    >
+      Citations and their parts can be at most
+      {{ MAX_FIELD_LENGTH.toLocaleString() }} characters. Over that:
+      {{ tooLongSummary }}.
+    </div>
+    <div
       v-else-if="isEmpty"
       class="feedback feedback-warning feedback-thin margin-small-top"
     >
@@ -73,7 +81,12 @@ import SampleTable from '@/components/BatchLoad/SampleTable.vue'
 import TextFileDropArea from '@/components/BatchLoad/TextFileDropArea.vue'
 import { DelimitedText } from '@/routes/endpoints'
 import { DELIMITED_TEXT_MAX_BYTES } from '@/routes/endpoints/DelimitedText.js'
-import { FIELD, FIELD_HELP, MAX_ROWS } from '../constants.js'
+import {
+  FIELD,
+  FIELD_HELP,
+  MAX_FIELD_LENGTH,
+  MAX_ROWS
+} from '../constants.js'
 
 const emit = defineEmits(['submit'])
 
@@ -102,6 +115,9 @@ const SAMPLE_ROWS = [
   }
 ]
 
+// Rows named in the too long warning.
+const TOO_LONG_ROWS_SHOWN = 5
+
 // A year, with or without a suffix (1900, 1900b)
 const YEAR = /\b(1[5-9]|20)\d{2}(?!\d)/
 
@@ -111,16 +127,26 @@ const isParsing = ref(false)
 const tooLarge = ref(false)
 
 // Why the last Process didn't go ahead: the headers of a table none of
-// whose columns is recognized, or that there was nothing to match.
+// whose columns is recognized, rows with a value too long to match, or
+// that there was nothing to match.
 const unrecognizedHeaders = ref(null)
+const tooLongRows = ref(null)
 const isEmpty = ref(false)
 
 const canSubmit = computed(
   () => !!text.value.trim() && !isParsing.value && !tooLarge.value
 )
 
+// The first TOO_LONG_ROWS_SHOWN of tooLongRows, and how many others.
+const tooLongSummary = computed(() => {
+  const shown = tooLongRows.value.slice(0, TOO_LONG_ROWS_SHOWN).join('; ')
+  const others = tooLongRows.value.length - TOO_LONG_ROWS_SHOWN
+  return others > 0 ? `${shown} (and ${others.toLocaleString()} more)` : shown
+})
+
 watch([text, fileName], () => {
   unrecognizedHeaders.value = null
+  tooLongRows.value = null
   isEmpty.value = false
 })
 
@@ -134,6 +160,12 @@ async function submit() {
 
     if (!rows.some(({ input }) => Object.values(input).some(Boolean))) {
       isEmpty.value = true
+      return
+    }
+
+    const tooLong = tooLongDescriptions(rows)
+    if (tooLong.length) {
+      tooLongRows.value = tooLong
       return
     }
 
@@ -162,8 +194,8 @@ async function submit() {
 // file of citations without a header row has one in its first citation);
 // anything else is one citation per line.
 async function readRows() {
-  // Lines as the server reads them (Utilities::CSV.parse_lines).
-  const textLines = text.value.split(/\r\n|\r|\n/)
+  // TextFileDropArea's line breaks are always '\n'.
+  const textLines = text.value.split('\n')
   const firstLineIndex = textLines.findIndex((l) => l.trim())
   const firstLine = textLines[firstLineIndex] || ''
   const isTabular = firstLine.includes('\t')
@@ -207,6 +239,19 @@ async function readVerbatimRows(skip = 0) {
     })),
     more: body.more
   }
+}
+
+// 'Row 12: title, journal' for each row with a value over
+// MAX_FIELD_LENGTH; rows count from 1, after any header row. JavaScript
+// counts characters outside the Basic Multilingual Plane twice, Ruby once,
+// so the server never gets a value it would refuse.
+function tooLongDescriptions(rows) {
+  return rows.flatMap(({ input }, index) => {
+    const fields = Object.keys(input).filter(
+      (field) => input[field].length > MAX_FIELD_LENGTH
+    )
+    return fields.length ? [`Row ${index + 1}: ${fields.join(', ')}`] : []
+  })
 }
 
 function tableRows(rows, fieldByHeader) {
