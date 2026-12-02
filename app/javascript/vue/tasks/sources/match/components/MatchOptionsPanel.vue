@@ -71,7 +71,8 @@
             :checked="options.matchYearSuffix"
             @change="update('matchYearSuffix', $event.target.checked)"
           />
-          Year suffixes (1990a, 1990b) must agree when both present
+          Year suffixes (1990a, 1990b) must agree when both row and Source have
+          one
         </label>
       </fieldset>
 
@@ -107,7 +108,8 @@
                 update('requireFirstAuthorInitials', $event.target.checked)
               "
             />
-            First author initials must share a letter when both present
+            First author initials must share a letter when both row and Source
+            have them
           </label>
           <div class="subtle">
             Smit, F.G.A.M. is not Smit, B.; Jordan, K. can be Jordan, Heinrich
@@ -160,7 +162,7 @@
           Title and journal
         </legend>
         <label>
-          Title at least {{ percent(options.minTitleSimilarity) }}
+          Title at least {{ percent(options.minTitleSimilarity) }} overlapping
         </label>
         <input
           type="range"
@@ -172,7 +174,7 @@
           @input="update('minTitleSimilarity', Number($event.target.value))"
         />
         <label>
-          Journal at least {{ percent(options.minJournalSimilarity) }}
+          Journal at least {{ percent(options.minJournalSimilarity) }} overlapping
         </label>
         <input
           type="range"
@@ -193,7 +195,7 @@
             :checked="options.requireVolume"
             @change="update('requireVolume', $event.target.checked)"
           />
-          Volume must agree when both present
+          Volume must agree when both row and Source have one
         </label>
         <label class="middle">
           <input
@@ -201,7 +203,7 @@
             :checked="options.requirePage"
             @change="update('requirePage', $event.target.checked)"
           />
-          Page must agree when both present
+          Page must agree when both row and Source have one
         </label>
       </fieldset>
 
