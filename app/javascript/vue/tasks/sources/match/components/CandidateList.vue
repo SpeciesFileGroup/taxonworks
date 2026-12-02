@@ -1,57 +1,69 @@
 <template>
-  <div
-    v-for="{ candidate, i } in listed"
-    :key="candidate.source.id"
-    :class="[
-      'candidate',
-      { 'candidate-failing': !evaluation.evaluations[i].passes }
-    ]"
+  <template
+    v-for="entry in entries"
+    :key="entry.candidate?.source.id ?? 'none'"
   >
-    <input
-      type="radio"
-      :name="`candidate-${row.index}`"
-      :checked="exportedSourceId === candidate.source.id"
-      title="Select this Source for the row"
-      @click="emit('select-candidate', { index: row.index, candidate })"
-    />
-    <a
-      :href="sourceUrl(candidate.source.id)"
-      target="_blank"
-      v-html="candidate.source.object_label"
-    />
-    <div class="candidate-checks">
-      <VBadge
-        v-if="isAutomaticPick(evaluation, candidate)"
-        class="line-nowrap"
-        :color="STATUS_BADGE_COLORS[evaluation.status]"
-        :title="
-          evaluation.status === STATUS.MATCHED
-            ? 'The automatic match; select it to keep it whatever the options'
-            : 'The best of the candidates that pass; select one to resolve the row'
+    <label
+      v-if="!entry.candidate"
+      class="candidate"
+    >
+      <input
+        type="radio"
+        :name="`candidate-${row.index}`"
+        :checked="isNoneChecked"
+        title="None of these Sources is the row's"
+        @click="emit('select-none', { index: row.index })"
+      />
+      <span>None of these</span>
+    </label>
+    <div
+      v-else
+      :class="[
+        'candidate',
+        { 'candidate-failing': !evaluation.evaluations[entry.i].passes }
+      ]"
+    >
+      <input
+        type="radio"
+        :name="`candidate-${row.index}`"
+        :checked="exportedSourceId === entry.candidate.source.id"
+        title="Select this Source for the row"
+        @click="
+          emit('select-candidate', {
+            index: row.index,
+            candidate: entry.candidate
+          })
         "
-      >
-        {{ evaluation.status === STATUS.MATCHED ? 'Match' : 'Best guess' }}
-      </VBadge>
-      <VBadge
-        v-if="!candidate.in_project"
-        class="line-nowrap"
-        color="default"
-      >
-        {{ NOT_IN_PROJECT_LABEL }}
-      </VBadge>
-      <CheckChips :evaluation="evaluation.evaluations[i]" />
+      />
+      <a
+        :href="sourceUrl(entry.candidate.source.id)"
+        target="_blank"
+        v-html="entry.candidate.source.object_label"
+      />
+      <div class="candidate-checks">
+        <VBadge
+          v-if="isAutomaticPick(evaluation, entry.candidate)"
+          class="line-nowrap"
+          :color="STATUS_BADGE_COLORS[evaluation.status]"
+          :title="
+            evaluation.status === STATUS.MATCHED
+              ? 'The automatic match; select it to keep it whatever the options'
+              : 'The best of the candidates that pass; select one to resolve the row'
+          "
+        >
+          {{ evaluation.status === STATUS.MATCHED ? 'Match' : 'Best guess' }}
+        </VBadge>
+        <VBadge
+          v-if="!entry.candidate.in_project"
+          class="line-nowrap"
+          color="default"
+        >
+          {{ NOT_IN_PROJECT_LABEL }}
+        </VBadge>
+        <CheckChips :evaluation="evaluation.evaluations[entry.i]" />
+      </div>
     </div>
-  </div>
-  <label class="candidate">
-    <input
-      type="radio"
-      :name="`candidate-${row.index}`"
-      :checked="row.noMatch"
-      title="None of these Sources is the row's"
-      @click="emit('select-none', { index: row.index })"
-    />
-    <span>None of these</span>
-  </label>
+  </template>
   <VBtn
     v-if="hiddenCount"
     class="margin-xsmall-top"
@@ -110,6 +122,26 @@ const listed = computed(() =>
   listedCandidates(props.row, props.evaluation, showAll.value)
 )
 
+// "None of these" leads when no candidate passes, and is checked then unless
+// one is selected (even one set aside by the project scope): the row has no
+// Source, whether or not the user said so.
+const isNonePassing = computed(() => !anyPasses(props.evaluation))
+
+const isNoneChecked = computed(
+  () =>
+    props.row.noMatch ||
+    (isNonePassing.value &&
+      props.exportedSourceId === null &&
+      !props.row.fixedSource)
+)
+
+const entries = computed(() => {
+  const none = { candidate: null }
+  return isNonePassing.value
+    ? [none, ...listed.value]
+    : [...listed.value, none]
+})
+
 const hiddenCount = computed(() => unlistedCount(props.row, props.evaluation))
 
 const hiddenToggleLabel = computed(() => {
@@ -142,11 +174,11 @@ function sourceUrl(id) {
   border-bottom: 1px solid var(--border-color);
 }
 
-.candidate:nth-of-type(odd) {
+.candidate:nth-child(odd) {
   background: var(--table-row-bg-odd);
 }
 
-.candidate:nth-of-type(even) {
+.candidate:nth-child(even) {
   background: var(--table-row-bg-even);
 }
 
