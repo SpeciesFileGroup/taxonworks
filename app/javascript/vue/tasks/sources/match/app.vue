@@ -14,9 +14,8 @@
         v-model:options="options"
         @reset="resetOptions"
       >
-        <template #sources>
+        <template #source-filter>
           <RestrictToField
-            class="margin-small-top"
             :link="restrictTo"
             :is-stored="isRestrictToStored"
             @update:link="setRestrictTo"
@@ -57,9 +56,8 @@
           @reset="resetOptions"
           @refetch="fetchCandidates"
         >
-          <template #sources>
+          <template #source-filter>
             <RestrictToField
-              class="margin-small-top"
               :link="restrictTo"
               :is-stored="isRestrictToStored"
               @update:link="setRestrictTo"

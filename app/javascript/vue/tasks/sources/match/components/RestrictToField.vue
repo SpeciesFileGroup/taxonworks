@@ -1,7 +1,7 @@
 <template>
   <div class="field label-above">
     <label :for="inputId">
-      <span :data-help="HELP">Only match against Sources from the Source filter</span>
+      <span :data-help="HELP">Only match against this filter's Sources</span>
     </label>
     <div class="horizontal-left-content gap-small middle">
       <input

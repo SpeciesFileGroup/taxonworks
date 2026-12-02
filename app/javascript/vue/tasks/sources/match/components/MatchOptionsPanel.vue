@@ -44,7 +44,11 @@
           />
           Prefer Sources in this project
         </label>
-        <slot name="sources" />
+      </fieldset>
+
+      <fieldset>
+        <legend>Source filter</legend>
+        <slot name="source-filter" />
       </fieldset>
 
       <fieldset>
