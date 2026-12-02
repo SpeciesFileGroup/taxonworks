@@ -19,7 +19,7 @@ import { getMapTiles } from './utils/getMapTiles'
 import { addPatternToMap } from './utils/addPatternToMap.js'
 import { setRectangleSelectTool } from './tools/rectangleSelect'
 import L from 'leaflet'
-import { MarkerClusterGroup } from 'leaflet.markercluster'
+import 'leaflet.markercluster/dist/leaflet.markercluster'
 import '@geoman-io/leaflet-geoman-free'
 
 const TILE_MAP_STORAGE_KEY = 'tw::map::tile'
@@ -260,7 +260,7 @@ onMounted(() => {
   mapObject.whenReady(() => addPatternToMap(mapObject.getContainer()))
 
   drawnItems = props.cluster
-    ? new MarkerClusterGroup(makeClusterOptions())
+    ? new L.markerClusterGroup(makeClusterOptions())
     : new L.FeatureGroup()
   drawnItems.addTo(mapObject)
 
