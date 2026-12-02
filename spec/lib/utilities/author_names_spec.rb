@@ -59,6 +59,8 @@ describe Utilities::AuthorNames do
       'Liang, G.-qiu, Chen, Y.-Q., Li, Q. & Chen, Y.-L.' =>
         %w{Liang Chen Li Chen},
       'Akimoto, S.-ichi' => %w{Akimoto},
+      # The hyphenated second initial in lower case, with its period
+      'Zheng, L.-y. & Li, H.-y.' => %w{Zheng Li},
       # A conjunction joining the parts of a compound surname isn't an
       # initial (Spanish y, Portuguese e, Catalan i).
       'Agete y Pinero, F.' => ['Agete y Pinero'],
@@ -93,6 +95,7 @@ describe Utilities::AuthorNames do
       'Y-L' => %w{Y L},
       'Ch.' => %w{C},
       'G.-qiu' => %w{G Q},
+      'L.-y.' => %w{L Y},
       'KB.' => %w{K B},
       'g.' => %w{G},
       'Émile' => %w{E},
@@ -120,6 +123,7 @@ describe Utilities::AuthorNames do
       'Huang, g. et al.' => %w{G},
       'León, J.H.de & Morgan, D.J.W.' => %w{J H},
       'Liang, G.-qiu, Chen, Y.-Q.' => %w{G Q},
+      'Zheng, L.-y. & Li, H.-y.' => %w{L Y},
       'Agete y Pinero, F.' => %w{F},
       'Silva e Souza, A.B. & Smith, J.' => %w{A B},
       # An abbreviated second surname, the initials following it

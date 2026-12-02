@@ -13,12 +13,12 @@ module Utilities::AuthorNames
   AUTHOR_SEPARATOR_PATTERN = /\s*(?:&|;|\band\b|\bund\b|\bet\b)\s*/i
 
   # `R`, `g.`, `R.`, `C.M.`, `F.G.A.M.`, `J.-P.`, `J-M.`, `Y-L`, `Ch.`,
-  # `KB.`, `G.-qiu`
+  # `KB.`, `G.-qiu`, `L.-y.`
   INITIALS_PATTERN = /\A(?:
     [[:alpha:]](?:-[[:upper:]])*\.*|
     (?:[[:upper:]][[:lower:]]?\.-?)+\.*|
     [[:upper:]]{2}\.|
-    [[:upper:]]\.-[[:lower:]]+
+    [[:upper:]]\.-[[:lower:]]+\.?
   )\z/x
 
   NAME_SUFFIX_PATTERN = /\A(?:jr|sr|ii|iii|iv)\.?\z/i
