@@ -29,6 +29,7 @@
 #         {
 #           source: <Source>,
 #           in_project: true,
+#           project_source_id: 12, # nil when not in the project
 #           year_difference: 0, # nil when either year is missing
 #           year_suffix_match: nil, # nil when either suffix is missing
 #           first_author_exact: true, # identical as written
@@ -158,10 +159,11 @@ module Match
         sources = ::Source
           .where(id: all_ids)
           .index_by(&:id)
-        in_project = ::ProjectSource
+        # source id => its ProjectSource's id
+        project_sources = ::ProjectSource
           .where(project_id:, source_id: all_ids)
-          .pluck(:source_id)
-          .to_set
+          .pluck(:source_id, :id)
+          .to_h
 
         # row => [Source, ...]
         sources_by_row = rows.each_with_index.to_h { |row, index|
@@ -181,7 +183,8 @@ module Match
             c = compare(row, source, fields)
             c[:title_required] = title_required?(row, c)
             c.merge(
-              in_project: in_project.include?(source.id),
+              in_project: project_sources.key?(source.id),
+              project_source_id: project_sources[source.id],
               corroborated: alone.any? { |f| f.agrees?(c) } ||
                 together.count { |f| f.agrees?(c) } >= CORROBORATING_COUNT
             )

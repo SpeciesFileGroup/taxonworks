@@ -54,7 +54,7 @@
           {{ evaluation.status === STATUS.MATCHED ? 'Match' : 'Best guess' }}
         </VBadge>
         <VBadge
-          v-if="!entry.candidate.in_project"
+          v-if="!isInProject(sourceOf(entry.candidate), projectChanges)"
           class="line-nowrap"
           color="default"
         >
@@ -81,6 +81,8 @@ import VBtn from '@/components/ui/VBtn/index.vue'
 import VBadge from '@/components/ui/VBadge/VBadge.vue'
 import { pluralize } from '@/helpers/strings.js'
 import CheckChips from './CheckChips.vue'
+import { isInProject } from '../utils/projectChanges.js'
+import { sourceOf } from '../utils/evaluate.js'
 import {
   anyPasses,
   isAutomaticPick,
@@ -113,6 +115,12 @@ const props = defineProps({
   exportedSourceId: {
     type: Number,
     default: null
+  },
+
+  // see utils/projectChanges.js
+  projectChanges: {
+    type: Map,
+    required: true
   }
 })
 

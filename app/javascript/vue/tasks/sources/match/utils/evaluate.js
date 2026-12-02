@@ -6,6 +6,7 @@ import {
   STATUS
 } from '../constants.js'
 import { pluralize } from '../../../../helpers/strings.js'
+import { isInProject } from './projectChanges.js'
 
 // The server (Match::Source::Candidates) gathers candidates, measures how
 // each compares to its row, and judges what doesn't depend on the options
@@ -117,10 +118,12 @@ export function evaluateCandidate(candidate, parsed, options) {
 // "None of these" (row.noMatch) is a selection too, and never set aside.
 //
 // @param row - { parsed, candidates, fixedSource, noMatch, isEmpty }
+// @param projectChanges - see utils/projectChanges.js: Sources added to or
+//   removed from the project count as such
 // @return { status, source, evaluations, selectionOutOfScope } - source is
 //   the chosen candidate's `source` (or the user's pick), evaluations
 //   parallel row.candidates
-export function evaluateRow(row, options) {
+export function evaluateRow(row, options, projectChanges = new Map()) {
   if (row.isEmpty) {
     return { status: STATUS.EMPTY, source: null, evaluations: [] }
   }
@@ -136,19 +139,30 @@ export function evaluateRow(row, options) {
   const selectionOutOfScope =
     !!row.fixedSource &&
     options.limitToProject &&
-    row.fixedSource.in_project === false
+    !isInProject(row.fixedSource, projectChanges)
 
   if (row.fixedSource && !selectionOutOfScope) {
     return { status: STATUS.SELECTED, source: row.fixedSource, evaluations }
   }
 
-  return { ...automaticResult(row, evaluations, options), selectionOutOfScope }
+  return {
+    ...automaticResult(row, evaluations, options, projectChanges),
+    selectionOutOfScope
+  }
 }
 
-function automaticResult(row, evaluations, options) {
-  const passing = row.candidates.filter((_, i) => evaluations[i].passes)
+function automaticResult(row, evaluations, options, projectChanges) {
+  // The server gathers only the project's Sources when limitToProject is on;
+  // one removed from the project here since is out of scope too.
+  const inScope = (candidate) =>
+    !options.limitToProject ||
+    isInProject(sourceOf(candidate), projectChanges)
+
+  const passing = row.candidates.filter(
+    (c, i) => evaluations[i].passes && inScope(c)
+  )
   const byDoi = row.candidates.filter(
-    (_, i) => evaluations[i].checks.doi === CHECK.PASS
+    (c, i) => evaluations[i].checks.doi === CHECK.PASS && inScope(c)
   )
 
   if (byDoi.length === 1) {
@@ -160,7 +174,9 @@ function automaticResult(row, evaluations, options) {
   }
 
   if (passing.length > 1) {
-    const inProject = passing.filter((c) => c.in_project)
+    const inProject = passing.filter((c) =>
+      isInProject(sourceOf(c), projectChanges)
+    )
     if (options.preferProjectSources && inProject.length === 1) {
       return { status: STATUS.MATCHED, source: sourceOf(inProject[0]), evaluations }
     }
@@ -178,7 +194,11 @@ function automaticResult(row, evaluations, options) {
 
 // The candidate's Source, with whether it is in the project.
 export function sourceOf(candidate) {
-  return { ...candidate.source, in_project: candidate.in_project }
+  return {
+    ...candidate.source,
+    in_project: candidate.in_project,
+    project_source_id: candidate.project_source_id
+  }
 }
 
 function doiCheck(candidate) {

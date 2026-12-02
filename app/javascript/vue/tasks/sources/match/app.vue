@@ -87,11 +87,14 @@
           :evaluations="evaluations"
           :exported-source-ids="exportedSourceIds"
           :column-texts="columnTexts"
+          :project-changes="projectChanges"
           v-model:filter="filter"
           @select-candidate="selectCandidate"
           @select-source="selectSource"
           @select-none="selectNone"
           @clear-selection="clearSelection"
+          @project-change="setProjectChange"
+          @project-lookup="lookUpProjectChange"
         />
       </div>
     </div>
@@ -119,6 +122,7 @@ import RestrictToField from './components/RestrictToField.vue'
 import { useRestrictTo } from './composables/useRestrictTo.js'
 import { useHeightToWindowBottom } from './composables/useHeightToWindowBottom.js'
 import { evaluateRow, sourceOf } from './utils/evaluate.js'
+import { isInProject } from './utils/projectChanges.js'
 import {
   OPTIONS_PREFERENCE_KEY,
   sameOptions,
@@ -145,6 +149,8 @@ const progressLegend = ref('')
 const rows = ref([])
 const options = ref(defaultOptions())
 const stickyOptionsPanel = useTemplateRef('stickyOptionsPanel')
+// see utils/projectChanges.js
+const projectChanges = ref(new Map())
 
 const fieldKeys = Object.values(FIELD)
 
@@ -174,9 +180,12 @@ const rememberOptions = useDebounce(
 watch(options, (value) => rememberOptions({ ...value }))
 
 // Parallel to rows. Options apply as they change: every row is judged again
-// in the browser (see evaluate.js), without matching again.
+// in the browser (see evaluate.js), without matching again; so do Sources
+// added to or removed from the project here.
 const evaluations = computed(() =>
-  rows.value.map((row) => evaluateRow(row, options.value))
+  rows.value.map((row) =>
+    evaluateRow(row, options.value, projectChanges.value)
+  )
 )
 
 function matchesFilter(row, filterValue) {
@@ -185,7 +194,7 @@ function matchesFilter(row, filterValue) {
   // As notInProjectCount: only a Source the row resolves to for export, not
   // an ambiguous row's best guess.
   if (filterValue === ROW_FILTER.NOT_IN_PROJECT) {
-    return exportedSource(row)?.in_project === false
+    return isOutsideProject(exportedSource(row))
   }
   return evaluation.status === filterValue
 }
@@ -264,6 +273,9 @@ async function fetchCandidates() {
     }
 
     await refreshSelectionsInProject()
+
+    // The server's answer has every change made here (and elsewhere) since.
+    projectChanges.value = new Map()
   } catch {
     TW.workbench.alert.create(
       'Matching failed; results may be out of date. Please try again.',
@@ -275,27 +287,61 @@ async function fetchCandidates() {
   }
 }
 
-// Whether a selected Source is in the project is recorded when it's
-// selected; it may have been added (e.g. from the Source filter) since, and
-// the project scope sets aside selections that aren't.
-async function refreshSelectionsInProject() {
-  const ids = [
-    ...new Set(rows.value.map((row) => row.fixedSource?.id).filter(Boolean))
-  ]
+// Whether a selected Source is in the project (and its ProjectSource, to
+// remove it) is recorded when it's selected; it may have been added (e.g.
+// from the Source filter) since, and the project scope sets aside selections
+// that aren't.
+//
+// @param ids - the selected Sources to look up, by default all of them
+async function refreshSelectionsInProject(ids = selectedSourceIds()) {
   if (!ids.length) return
 
-  const inProject = await Source.filter({ source_id: ids, per: ids.length })
-    .then(({ body }) =>
-      new Map(body.map((source) => [source.id, source.source_in_project]))
-    )
+  const found = await Source.filter({ source_id: ids, per: ids.length })
+    .then(({ body }) => new Map(body.map((source) => [source.id, source])))
     .catch(() => null)
-  if (!inProject) return
+  if (!found) return
 
   rows.value.forEach((row) => {
-    if (row.fixedSource && inProject.has(row.fixedSource.id)) {
-      row.fixedSource.in_project = inProject.get(row.fixedSource.id)
+    const source = row.fixedSource && found.get(row.fixedSource.id)
+    if (source) {
+      row.fixedSource.in_project = source.source_in_project
+      row.fixedSource.project_source_id = source.project_source_id ?? undefined
     }
   })
+}
+
+function selectedSourceIds() {
+  return [
+    ...new Set(rows.value.map((row) => row.fixedSource?.id).filter(Boolean))
+  ]
+}
+
+function setProjectChange({ sourceId, inProject, projectSourceId }) {
+  projectChanges.value = new Map(projectChanges.value).set(sourceId, {
+    inProject,
+    projectSourceId
+  })
+}
+
+// Records whether a Source is in the project, as the server has it now: after
+// an add or remove was refused, e.g. because it was done elsewhere since
+// matching.
+async function lookUpProjectChange({ sourceId }) {
+  const source = await Source.filter({ source_id: [sourceId], per: 1 })
+    .then(({ body }) => body[0])
+    .catch(() => null)
+  if (!source) return
+
+  setProjectChange({
+    sourceId,
+    inProject: !!source.source_in_project,
+    projectSourceId: source.project_source_id ?? undefined
+  })
+}
+
+// Whether a Source is outside the project now, changes here included.
+function isOutsideProject(source) {
+  return !!source && !isInProject(source, projectChanges.value)
 }
 
 // Changing the Sources matched against matches again.
@@ -324,6 +370,8 @@ function selectSource({ index, item }) {
     object_label: item.label,
     in_project: item.is_in_project
   }
+  // The autocomplete doesn't give the ProjectSource.
+  if (item.is_in_project) refreshSelectionsInProject([item.id])
 }
 
 function clearSelection({ index }) {
@@ -373,7 +421,7 @@ const notInProjectCount = computed(() => {
   const ids = new Set()
   visibleItems.value.forEach((row) => {
     const source = exportedSource(row)
-    if (source?.in_project === false) ids.add(source.id)
+    if (isOutsideProject(source)) ids.add(source.id)
   })
   return ids.size
 })

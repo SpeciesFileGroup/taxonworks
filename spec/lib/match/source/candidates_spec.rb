@@ -784,6 +784,13 @@ describe Match::Source::Candidates, type: :model do
       expect(candidate_for(r, other_source)[:in_project]).to be false
     end
 
+    specify 'the ProjectSource of those in the project, to remove them' do
+      r = candidates([{ authors: 'Müller', year: '1990' }]).first
+      expect(candidate_for(r, source)[:project_source_id])
+        .to eq(source.project_sources.find_by(project_id:).id)
+      expect(candidate_for(r, other_source)[:project_source_id]).to be_nil
+    end
+
     specify 'limit_to_project' do
       r = candidates(
         [{ authors: 'Müller', year: '1990' }], limit_to_project: true

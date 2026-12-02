@@ -32,6 +32,15 @@
           </div>
         </th>
         <th
+          class="project-cell"
+          data-help="Add the row's Source (matched, selected, or the best guess) to this project, or remove it."
+        >
+          <VIcon
+            x-small
+            name="folderArrowDown"
+          />
+        </th>
+        <th
           data-help="The matched (or, when ambiguous, best) Source. Chips compare it to the row: green agrees, yellow differs but is not required to agree, red fails a requirement. Hover a chip for details."
         >
           <div class="horizontal-left-content middle gap-small">
@@ -133,6 +142,45 @@
             </div>
           </td>
 
+          <td class="project-cell">
+            <ButtonAddToProjectSource
+              v-if="canChangeProject(row)"
+              :id="evaluations[row.index].source.id"
+              :project-source-id="
+                projectSourceIdOf(evaluations[row.index].source, projectChanges)
+              "
+              @added="
+                ({ sourceId, projectSourceId }) =>
+                  emit('project-change', {
+                    sourceId,
+                    inProject: true,
+                    projectSourceId
+                  })
+              "
+              @removed="
+                ({ sourceId }) =>
+                  emit('project-change', { sourceId, inProject: false })
+              "
+              @failed="({ sourceId }) => emit('project-lookup', { sourceId })"
+            />
+            <VBtn
+              v-else
+              circle
+              color="create"
+              disabled
+              :title="
+                evaluations[row.index].source
+                  ? 'In this project; it can\'t be removed from here'
+                  : 'No Source to add'
+              "
+            >
+              <VIcon
+                x-small
+                name="folderArrowDown"
+              />
+            </VBtn>
+          </td>
+
           <td class="source-cell">
             <template v-if="evaluations[row.index].source">
               <a
@@ -142,7 +190,9 @@
               />
               <div class="horizontal-left-content gap-small margin-xsmall-top">
                 <VBadge
-                  v-if="evaluations[row.index].source.in_project === false"
+                  v-if="
+                    !isInProject(evaluations[row.index].source, projectChanges)
+                  "
                   class="line-nowrap"
                   color="default"
                 >
@@ -205,11 +255,12 @@
           class="candidates-row"
         >
           <td />
-          <td colspan="6">
+          <td colspan="7">
             <CandidateList
               :row="row"
               :evaluation="evaluations[row.index]"
               :exported-source-id="exportedSourceIds[row.index]"
+              :project-changes="projectChanges"
               @select-candidate="emit('select-candidate', $event)"
               @select-none="emit('select-none', $event)"
             />
@@ -230,6 +281,8 @@ import Autocomplete from '@/components/ui/Autocomplete.vue'
 import ButtonClipboard from '@/components/ui/Button/ButtonClipboard.vue'
 import CandidateList from './CandidateList.vue'
 import CheckChips from './CheckChips.vue'
+import ButtonAddToProjectSource from '@/components/ui/Button/ButtonAddToProjectSource.vue'
+import { isInProject, projectSourceIdOf } from '../utils/projectChanges.js'
 import {
   FIELD,
   NOT_FOUND_STATUSES,
@@ -274,6 +327,12 @@ const props = defineProps({
   filter: {
     type: String,
     default: FILTER_ALL
+  },
+
+  // see utils/projectChanges.js
+  projectChanges: {
+    type: Map,
+    required: true
   }
 })
 
@@ -282,7 +341,9 @@ const emit = defineEmits([
   'select-source',
   'select-none',
   'clear-selection',
-  'update:filter'
+  'update:filter',
+  'project-change',
+  'project-lookup'
 ])
 
 const filterValues = Object.values(ROW_FILTER)
@@ -328,6 +389,19 @@ function sourceUrl(id) {
   return `/sources/${id}`
 }
 
+// The row has a Source to add, or one to remove: a Source in the project
+// whose ProjectSource isn't known yet (e.g. picked in Refine, and still being
+// looked up) can't be removed, and adding it again would fail.
+function canChangeProject(row) {
+  const source = props.evaluations[row.index].source
+  if (!source) return false
+
+  return (
+    !isInProject(source, props.projectChanges) ||
+    projectSourceIdOf(source, props.projectChanges) !== undefined
+  )
+}
+
 function openNewSource(row) {
   const citation = crossRefQuery(row.input, row.parsed, fieldKeys)
   const params = new URLSearchParams({ citation })
@@ -344,6 +418,11 @@ thead th {
 
 .input-cell {
   max-width: 360px;
+}
+
+.project-cell {
+  width: 1%;
+  text-align: center;
 }
 
 .source-cell {
