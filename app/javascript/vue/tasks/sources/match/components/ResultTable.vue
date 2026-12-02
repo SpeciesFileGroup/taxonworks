@@ -154,6 +154,21 @@
                 />
               </div>
             </template>
+            <VBtn
+              v-else-if="
+                !row.isEmpty &&
+                NOT_FOUND_STATUSES.includes(evaluations[row.index].status)
+              "
+              circle
+              color="primary"
+              title="Create a Source: open New source in a new tab and search CrossRef for the row's DOI, or else its citation"
+              @click="openNewSource(row)"
+            >
+              <VIcon
+                x-small
+                name="plus"
+              />
+            </VBtn>
           </td>
 
           <td>
@@ -217,13 +232,19 @@ import CandidateList from './CandidateList.vue'
 import CheckChips from './CheckChips.vue'
 import {
   FIELD,
+  NOT_FOUND_STATUSES,
   NOT_IN_PROJECT_LABEL,
   ROW_FILTER,
   ROW_FILTER_LABELS,
   STATUS_BADGE_COLORS,
   STATUS_LABELS
 } from '../constants.js'
-import { inputSummary, parsedSummary } from '../utils/summaries.js'
+import {
+  crossRefQuery,
+  inputSummary,
+  parsedSummary
+} from '../utils/summaries.js'
+import { RouteNames } from '@/routes/routes.js'
 import { FILTER_ALL } from '@/composables/usePagedList.js'
 
 const props = defineProps({
@@ -305,6 +326,12 @@ function expandAll() {
 
 function sourceUrl(id) {
   return `/sources/${id}`
+}
+
+function openNewSource(row) {
+  const citation = crossRefQuery(row.input, row.parsed, fieldKeys)
+  const params = new URLSearchParams({ citation })
+  window.open(`${RouteNames.NewSource}?${params}`, '_blank')
 }
 </script>
 

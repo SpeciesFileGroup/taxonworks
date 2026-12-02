@@ -14,9 +14,32 @@ function decapitalize(str = '') {
   return str.charAt(0).toLowerCase() + str.substring(1)
 }
 
-function shorten(str, maxLen, separator = ' ') {
+// The first half of a character, at the end of a string. JavaScript strings
+// are UTF-16: a character outside the Basic Multilingual Plane (an emoji,
+// say, or a rare CJK character) is two code units, a "high surrogate" in
+// \uD800-\uDBFF followed by a "low surrogate". `slice` counts code units, so
+// it can cut between the two, leaving half a character that shows as �.
+const TRAILING_HALF_CHARACTER = /[\uD800-\uDBFF]$/
+
+// `str` cut to at most `maxLen` characters, then `ellipsis` (not counted in
+// maxLen). It's cut at the last `separator` if one is within `within`
+// characters of maxLen, else at maxLen (never through a character outside
+// the Basic Multilingual Plane, which counts as two).
+function shorten(
+  str,
+  maxLen,
+  separator = ' ',
+  { ellipsis = ' ...', within = Infinity } = {}
+) {
   if (str.length <= maxLen) return str
-  return `${str.substr(0, str.lastIndexOf(separator, maxLen))} ...`
+
+  const separatorIndex = str.lastIndexOf(separator, maxLen)
+  const head =
+    separatorIndex > 0 && maxLen - separatorIndex <= within
+      ? str.slice(0, separatorIndex)
+      : str.slice(0, maxLen).replace(TRAILING_HALF_CHARACTER, '')
+
+  return `${head}${ellipsis}`
 }
 
 function toSnakeCase(string) {
