@@ -17,7 +17,7 @@
       <label>
         <input
           type="checkbox"
-          v-model="params.match_identifiers_caseless"
+          v-model="matchCase"
         />
         Match case
       </label>
@@ -110,7 +110,7 @@
           <label>
             <input
               type="checkbox"
-              v-model="params.match_identifiers_caseless"
+              v-model="matchCase"
             />
             Match case
           </label>
@@ -230,6 +230,8 @@ const emit = defineEmits(['update:modelValue'])
 const type = ref()
 const delimiter = ref()
 const isPartial = ref(false)
+// The server ignores case unless match_identifiers_caseless is false
+const matchCase = ref(false)
 const isSortedByMatch = ref(true)
 const isModalVisible = ref(false)
 const shortcuts = ref([
@@ -285,6 +287,7 @@ const matchIdentifiers = computed({
           .replace(/\\n/g, '\n')
           .replace(/\\t/g, '\t'),
         match_identifiers_partial: partialParam(),
+        match_identifiers_caseless: matchCase.value ? false : undefined,
         order_by: isSortedByMatch.value ? SORT_BY_VALUE : undefined
       })
     } else {
@@ -293,6 +296,7 @@ const matchIdentifiers = computed({
         match_identifiers_type: undefined,
         match_identifiers_delimiter: undefined,
         match_identifiers_partial: undefined,
+        match_identifiers_caseless: undefined,
         order_by: undefined
       })
     }
@@ -326,6 +330,11 @@ watch([isPartial, type], () => {
     : undefined
 })
 
+watch(matchCase, (newVal) => {
+  params.value.match_identifiers_caseless =
+    matchIdentifiers.value && newVal ? false : undefined
+})
+
 onBeforeMount(() => {
   const delimiterValue = params.value.match_identifiers_delimiter
 
@@ -333,6 +342,7 @@ onBeforeMount(() => {
   delimiter.value = SPECIAL_CHAR[delimiterValue] || delimiterValue || '\\n'
   // Booleans restored from the URL arrive as strings
   isPartial.value = String(params.value.match_identifiers_partial) === 'true'
+  matchCase.value = String(params.value.match_identifiers_caseless) === 'false'
 })
 
 TW.workbench.keyboard.createLegend(
