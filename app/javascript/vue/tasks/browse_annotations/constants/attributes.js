@@ -56,7 +56,7 @@ export const ATTRIBUTES_BY_TYPE = {
     'annotated_object.object_tag': 'Object',
     type: 'Subtype',
     value: 'Value',
-    alternate_value_object_attribute: 'Attribute',
+    alternate_value_object_attribute: 'Field',
     created_by: 'Created by',
     created_at: 'Created at'
   },

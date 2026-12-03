@@ -28,7 +28,7 @@
     </div>
 
     <div>
-      <label class="d-block">Attribute</label>
+      <label class="d-block">Field</label>
       <select
         v-model="parameters.attribute"
         class="full_width"

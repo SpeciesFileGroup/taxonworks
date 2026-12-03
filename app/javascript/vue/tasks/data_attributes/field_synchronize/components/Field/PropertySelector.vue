@@ -1,6 +1,6 @@
 <template>
   <div>
-    <label class="d-block">Attribute</label>
+    <label class="d-block">Field</label>
     <select v-model="selected">
       <option
         selected

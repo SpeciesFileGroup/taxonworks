@@ -1,7 +1,7 @@
 <template>
   <BlockLayout>
     <template #header>
-      <h3>Fields</h3>
+      <h3>Fields and predicates</h3>
     </template>
     <template #body>
       <PropertySelector
