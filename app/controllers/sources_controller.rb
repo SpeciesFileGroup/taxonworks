@@ -5,8 +5,12 @@ class SourcesController < ApplicationController
   # inputs in chunks). Not the API's: api_match takes a single citation.
   MATCH_ROWS_LIMIT = 500
 
-  # Candidates returned by api_match.
+  # Candidates returned by api_match, per citation.
   API_MATCH_CANDIDATES_LIMIT = 5
+
+  # Citations api_match takes at once (`citations[]`). A GET's query string
+  # is also capped, at 10 KB by Puma, which most often comes first.
+  API_MATCH_CITATIONS_LIMIT = 100
 
   before_action :set_source, only: [:show, :edit, :update, :destroy, :clone, :api_show]
   after_action -> { set_pagination_headers(:sources) }, only: [:index, :api_index, :api_bibliography], if: :json_request?
@@ -357,27 +361,35 @@ class SourcesController < ApplicationController
   #   citation - a citation string; the fields of `match` (authors, year,
   #     ...) may be given as well, or instead, and win over what's parsed
   #     out of the citation
+  #   citations[] - instead of citation (and fields): up to
+  #     API_MATCH_CITATIONS_LIMIT citation strings, matched at once
   #   limit_to_project - 'true' to only consider the project's Sources,
   #     requires a project_token
   # The match if there is one, and the best API_MATCH_CANDIDATES_LIMIT
   # candidates worth showing, each with how its fields compare; judged under
   # Match::Source::Options::API_PRESET (see Match::Source::Evaluation). With a
   # project_token, of several that pass the project's is the match, and
-  # `in_project` is reported.
+  # `in_project` is reported. For citations[], a list of these, in order,
+  # each with its `index`.
   def api_match
     if (error = api_match_error)
       render json: { error: }, status: :unprocessable_content
       return
     end
 
-    result = Match::Source::Candidates.new(
-      rows: [api_match_row],
+    results = Match::Source::Candidates.new(
+      rows: api_match_rows,
       project_id: sessions_current_project_id,
       limit_to_project: api_match_limit_to_project?
-    ).call.first
+    ).call
 
-    @evaluation = Match::Source::Evaluation.new(result, Match::Source::Options.api)
-    @candidates = @evaluation.listed.first(API_MATCH_CANDIDATES_LIMIT)
+    options = Match::Source::Options.api
+    # [[Evaluation, the candidates listed], ...], one per row
+    @results = results.map { |result|
+      evaluation = Match::Source::Evaluation.new(result, options)
+      [evaluation, evaluation.listed.first(API_MATCH_CANDIDATES_LIMIT)]
+    }
+    @several = api_match_several?
     @in_project = sessions_current_project_id.present?
     render '/sources/api/v1/match'
   rescue ActiveRecord::QueryCanceled
@@ -435,8 +447,24 @@ class SourcesController < ApplicationController
     filter.all
   end
 
-  # @return [Hash] api_match's row, as Match::Source::Candidates takes it: the
-  #   `citation` param is the row's `verbatim`
+  # @return [Array<Hash>] api_match's rows, as Match::Source::Candidates takes
+  #   them: one per `citations[]` entry, else the one api_match_row
+  def api_match_rows
+    @api_match_rows ||=
+      if api_match_several?
+        params[:citations].map { |citation| { verbatim: citation } }
+      else
+        [api_match_row]
+      end
+  end
+
+  def api_match_several?
+    params.key?(:citations)
+  end
+
+  # @return [Hash] api_match's row from `citation` and fields, as
+  #   Match::Source::Candidates takes it: the `citation` param is the row's
+  #   `verbatim`
   def api_match_row
     @api_match_row ||= begin
       row = params.permit(
@@ -462,9 +490,21 @@ class SourcesController < ApplicationController
   def api_match_error
     if api_match_limit_to_project? && sessions_current_project_id.nil?
       'limit_to_project requires a project_token.'
-    elsif Match::Source::InputRow.too_long?(api_match_row)
+    elsif api_match_several? && !api_match_citation_list?
+      'citations is a list of citation strings; send it as ' \
+        'citations[]=...&citations[]=...'
+    elsif api_match_several? && api_match_row.compact.any?
+      'citations[] is used instead of citation and fields; send it without them.'
+    elsif api_match_rows.size > API_MATCH_CITATIONS_LIMIT
+      "At most #{API_MATCH_CITATIONS_LIMIT} citations per request."
+    elsif api_match_rows.any? { |row| Match::Source::InputRow.too_long?(row) }
       "citation and fields are at most #{Match::Source::InputRow::MAX_LENGTH} characters."
     end
+  end
+
+  def api_match_citation_list?
+    citations = params[:citations]
+    citations.is_a?(Array) && citations.all?(String)
   end
 
   def autocomplete_params

@@ -185,6 +185,66 @@ describe 'Api::V1::Sources match', type: :request do
     expect(json['error']).to be_present
   end
 
+  context 'several citations (citations[])' do
+    let(:unmatched) do
+      'Ritzi & Whitaker 2003. Mites of Ohio. J. Parasitology 99: 149.'
+    end
+
+    specify 'one result per citation, in order' do
+      get path, params: { citations: [citation, unmatched, ' '] }
+      expect(response).to have_http_status(:ok)
+      expect(json.map { |r| [r['index'], r['status']] })
+        .to eq([[0, 'matched'], [1, 'unmatched'], [2, 'empty']])
+      expect(json.first['match']['id']).to eq(source.id)
+      expect(json.first['parsed']).to include('year' => 2003)
+      expect(json.second['candidates'].map { |c| c['id'] })
+        .to contain_exactly(source.id, other_volume.id)
+    end
+
+    specify 'a single one is still a list' do
+      get path, params: { citations: [citation] }
+      expect(json.map { |r| r['status'] }).to eq(['matched'])
+    end
+
+    specify 'reports in_project with a project token' do
+      get path, params: {
+        citations: [citation], project_token: project.api_access_token
+      }
+      expect(json.first['candidates'].first['in_project']).to be false
+    end
+
+    specify "at most #{SourcesController::API_MATCH_CITATIONS_LIMIT}" do
+      limit = SourcesController::API_MATCH_CITATIONS_LIMIT
+      get path, params: { citations: Array.new(limit, ' ') }
+      expect(json.size).to eq(limit)
+
+      get path, params: { citations: Array.new(limit + 1, ' ') }
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(json['error']).to include(limit.to_s)
+    end
+
+    specify 'not with citation' do
+      get path, params: { citations: [citation], citation: }
+      expect(response).to have_http_status(:unprocessable_content)
+    end
+
+    specify 'not with fields' do
+      get path, params: { citations: [citation], year: '2003' }
+      expect(response).to have_http_status(:unprocessable_content)
+    end
+
+    specify 'only as a list' do
+      get path, params: { citations: citation }
+      expect(response).to have_http_status(:unprocessable_content)
+    end
+
+    specify 'each longer than InputRow::MAX_LENGTH is refused' do
+      too_long = 'x' * (Match::Source::InputRow::MAX_LENGTH + 1)
+      get path, params: { citations: [citation, too_long] }
+      expect(response).to have_http_status(:unprocessable_content)
+    end
+  end
+
   context 'input longer than InputRow::MAX_LENGTH' do
     let(:too_long) { 'x' * (Match::Source::InputRow::MAX_LENGTH + 1) }
 

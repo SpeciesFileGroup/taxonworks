@@ -142,7 +142,8 @@ async function parseCSV(text, fileName) {
   }
 
   // A name is one line: a line break inside its (quoted) cell would put the
-  // rows after it out of line with their own.
+  // rows after it out of line with their own (we could actually support it, but
+  // don't).
   loadedText.value = csvRows
     .map((row) => row[scientificNameHeader].replace(/\s*\n\s*/g, ' '))
     .join('\n')

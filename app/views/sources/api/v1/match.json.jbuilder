@@ -1,23 +1,11 @@
-json.status @evaluation.status
-
-if (match = @evaluation.match)
-  json.match do
-    json.id match[:source].id
-    json.cached match[:source].cached
+if @several
+  json.array! @results.each_with_index.to_a do |(evaluation, candidates), index|
+    json.index index
+    json.partial! '/sources/api/v1/match_result',
+      evaluation:, candidates:, in_project: @in_project
   end
 else
-  json.match nil
-end
-
-json.parsed do
-  json.extract! @evaluation.input, :surnames, :first_author_initials, :year,
-    :year_suffix, :volume, :first_page, :doi
-end
-
-json.candidates(@candidates) do |c|
-  json.id c[:source].id
-  json.cached c[:source].cached
-  json.checks @evaluation.evaluation_of(c)[:checks]
-  json.passes @evaluation.passes?(c)
-  json.in_project c[:in_project] if @in_project
+  evaluation, candidates = @results.first
+  json.partial! '/sources/api/v1/match_result',
+    evaluation:, candidates:, in_project: @in_project
 end
