@@ -58,6 +58,11 @@ describe Identifier::Global::Doi, type: :model, group: :identifiers do
         expect(id.identifier).to eq('10.2105/AJPH.2009.160184')
       end
 
+      specify 'in brackets, then punctuation, is invalid' do
+        id.identifier = '(doi:10.2105/AJPH.2009.160184).'
+        expect(id.valid?).to be_falsey
+      end
+
       specify 'with doi: and a space' do
         id.identifier = 'doi: 10.2105/AJPH.2009.160184'
         expect(id.valid?).to be_truthy
@@ -80,7 +85,12 @@ describe Identifier::Global::Doi, type: :model, group: :identifiers do
         '10.1002/(SICI)1097-4636(199706)35:4<513::AID-JBM12>3.0.CO;2-B' =>
           '10.1002/(SICI)1097-4636(199706)35:4<513::AID-JBM12>3.0.CO;2-B',
         '' => '',
-        nil => nil
+        nil => nil,
+        # Brackets that don't pair up stay, and fail validation.
+        '(doi:10.2105/AJPH.2009.160184).' => '(doi:10.2105/AJPH.2009.160184).',
+        '<10.2105/AJPH.2009.160184>.' => '<10.2105/AJPH.2009.160184>.',
+        '[doi:10.2105/AJPH.2009.160184],' => '[doi:10.2105/AJPH.2009.160184],',
+        'doi:10.2105/AJPH.2009.160184).' => '10.2105/AJPH.2009.160184).'
       }.each do |raw, normalized|
         specify raw.inspect do
           expect(Identifier::Global::Doi.normalize(raw)).to eq(normalized)

@@ -59,13 +59,23 @@ class Identifier::Global::Doi < Identifier::Global
     while (close = BRACKETS.keys.find { |c| unbalanced_at_end?(doi, c) })
       doi = doi.delete_suffix(close)
     end
+
+    # Brackets that still don't pair up weren't written around the DOI
+    # (`(doi:10.1645/GE-2251.1).`): it's left as written, to fail validation,
+    # not stored as `10.1645/GE-2251.1).`.
+    return raw.strip.gsub(DOI_MATCH, '') if unbalanced?(doi)
+
     doi
   end
 
   def self.unbalanced_at_end?(doi, close)
     doi.end_with?(close) && doi.count(close) > doi.count(BRACKETS[close])
   end
-  private_class_method :unbalanced_at_end?
+
+  def self.unbalanced?(doi)
+    BRACKETS.any? { |close, open| doi.count(close) > doi.count(open) }
+  end
+  private_class_method :unbalanced_at_end?, :unbalanced?
 
   protected
 
