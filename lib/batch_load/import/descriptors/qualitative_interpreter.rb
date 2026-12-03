@@ -46,15 +46,17 @@ module BatchLoad
         parse_result.objects[:character_states] = []
 
         descriptor = nil
+
         descriptor_attributes = {
           name: row.shift,
           project_id: project_id,
           by: user_id
         }
 
-        # THere are no validatinos on duplicate Descriptor::Qualitative yet
+        # There are no validations on duplicate Descriptor::Qualitative yet
         # descriptor_match = Digest::SHA256.digest(descriptor_attributes.to_s)
-        # descriptor = Descriptor::Qualitative.new(descriptor_attributes) # if descriptor.blank?
+
+        descriptor = Descriptor::Qualitative.new(descriptor_attributes) # if descriptor.blank?
 
         parse_result.objects[:descriptor].push(descriptor)
 
