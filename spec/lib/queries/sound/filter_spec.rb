@@ -43,4 +43,37 @@ describe Queries::Sound::Filter, type: :model, group: [:sounds, :filter] do
     end
   end
 
+  context 'attributions' do
+    let(:s1) { FactoryBot.create(:valid_sound) }
+    let(:s2) { FactoryBot.create(:valid_sound) }
+    let!(:attribution1) { FactoryBot.create(:valid_attribution, attribution_object: s1) }
+    let(:p1) { FactoryBot.create(:valid_person) }
+
+    specify '#attribution true' do
+      s2
+      q.attribution = true
+      expect(q.all.pluck(:id)).to contain_exactly(s1.id)
+    end
+
+    specify '#attribution false' do
+      s2
+      q.attribution = false
+      expect(q.all.pluck(:id)).to contain_exactly(s2.id)
+    end
+
+    specify '#creator_id' do
+      Role.create!(person: p1, type: 'AttributionCreator', role_object: attribution1)
+      s2
+      q.creator_id = p1.id
+      expect(q.all.pluck(:id)).to contain_exactly(s1.id)
+    end
+
+    specify '#license' do
+      attribution1.update!(license: 'Attribution-NoDerivs')
+      s2
+      q.license = 'Attribution-NoDerivs'
+      expect(q.all.pluck(:id)).to contain_exactly(s1.id)
+    end
+  end
+
 end
