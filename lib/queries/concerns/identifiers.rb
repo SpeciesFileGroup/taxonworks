@@ -25,6 +25,7 @@ module Queries::Concerns::Identifiers
       :match_identifiers,
       :match_identifiers_caseless,
       :match_identifiers_delimiter,
+      :match_identifiers_partial,
       :match_identifiers_type,
       :namespace_id,
       identifier_type: [],
@@ -90,6 +91,13 @@ module Queries::Concerns::Identifiers
     # '\n' is translated to "\n"
     attr_accessor :match_identifiers_delimiter
 
+    # @param match_identifiers_partial [Boolean]
+    # @return [Boolean, nil] default nil (exact)
+    #   if true then each value matches any identifier whose cached
+    #   contains it (wildcards both ends), e.g. 'ABC 12' matches 'ABC 123'.
+    #   Only applies when match_identifiers_type is 'identifier'.
+    attr_accessor :match_identifiers_partial
+
     # @return [String, nil]
     #  one of 'internal' or 'identifier'
     # if 'internal' then references the internal id of the object
@@ -153,6 +161,7 @@ module Queries::Concerns::Identifiers
     @match_identifiers_delimiter = params[:match_identifiers_delimiter]
     @match_identifiers_type = params[:match_identifiers_type]
     @match_identifiers_caseless = boolean_param(params, :match_identifiers_caseless)
+    @match_identifiers_partial = boolean_param(params, :match_identifiers_partial)
     @namespace_id = params[:namespace_id]
   end
 
@@ -186,11 +195,48 @@ module Queries::Concerns::Identifiers
 
   # @return [Array]
   def identifiers_to_match
-    ids = match_identifiers.strip.split(match_identifiers_delimiter).flatten.map(&:strip).uniq
+    ids = match_identifiers.strip.split(match_identifiers_delimiter).flatten.map(&:strip).reject(&:blank?).uniq
     if match_identifiers_type == 'internal'
       ids = ids.select{|i| i =~ /^\d+$/}
     end
     ids
+  end
+
+  # @return [Boolean]
+  #   partial matching only applies to match_identifiers_type 'identifier'
+  def match_identifiers_partial?
+    match_identifiers_partial == true && match_identifiers_type == 'identifier'
+  end
+
+  # @return [Boolean]
+  def match_identifiers_caseless?
+    match_identifiers_caseless != false # nil or true
+  end
+
+  # @return [Array]
+  #   the values that identifiers.cached is compared to:
+  #   downcased when caseless, wrapped in wildcards when partial
+  def match_identifiers_patterns
+    ids = identifiers_to_match
+    ids = ids.map(&:downcase) if match_identifiers_caseless?
+    # Values are matched literally, `_` and `%` are not wildcards
+    ids = ids.map { |i| "%#{ApplicationRecord.sanitize_sql_like(i)}%" } if match_identifiers_partial?
+    ids
+  end
+
+  # @return [Arel::Nodes::Node]
+  #   the identifiers.cached condition for match_identifiers_type 'identifier'
+  def match_identifiers_cached_condition
+    patterns = match_identifiers_patterns
+    cached = identifier_table[:cached]
+
+    if match_identifiers_partial?
+      cached.matches_any(patterns, nil, !match_identifiers_caseless?)
+    elsif match_identifiers_caseless?
+      Arel::Nodes::NamedFunction.new('LOWER', [cached]).in(patterns)
+    else
+      cached.in(patterns)
+    end
   end
 
   def match_identifiers_facet
@@ -205,11 +251,7 @@ module Queries::Concerns::Identifiers
     when 'internal'
       a = referenced_klass.where(id: ids)
     when 'identifier'
-      if match_identifiers_caseless != false # nil or true
-        a = referenced_klass.joins(:identifiers).where('LOWER(identifiers.cached) IN (?)', ids.map(&:downcase)).distinct
-      else
-        a = referenced_klass.joins(:identifiers).where(identifiers: {cached: ids}).distinct
-      end
+      a = referenced_klass.joins(:identifiers).where(match_identifiers_cached_condition).distinct
     when 'dwc_occurrence_id'
       a = referenced_klass.joins(:identifiers).where(identifiers: {cached: ids, type: 'Identifier::Global::Uuid::TaxonworksDwcOccurrence' }).distinct
     else
@@ -447,12 +489,7 @@ module Queries::Concerns::Identifiers
     when :match_identifiers
       if match_identifiers.present?
 
-        ids = if match_identifiers_caseless != false # nil or true
-                identifiers_to_match.map(&:downcase)
-              else
-                identifiers_to_match
-              end
-
+        ids = identifiers_to_match
         return target_query if ids.empty?
 
         case match_identifiers_type # rubocop:disable Metrics/BlockNesting
@@ -460,36 +497,26 @@ module Queries::Concerns::Identifiers
           o = "array_position(ARRAY[#{ids.join(',')}], #{table.name}.id)"
           target_query = target_query.order(Arel.sql(o))
         else
+          # Position of the first listed value each object's identifiers
+          # match, one row per object.
+          patterns = match_identifiers_patterns
+            .collect { |i| ApplicationRecord.connection.quote(i) }.join(',')
 
-          if match_identifiers_caseless != false # nil or true
-            # caseless
+          cached = match_identifiers_caseless? ? 'LOWER(sid.cached)' : 'sid.cached'
+          comparison = match_identifiers_partial? ? 'LIKE' : '='
 
-            # TODO: optimize, this was done hastily
-            o = "array_position(ARRAY[#{ids.collect{|i| ApplicationRecord.connection.quote(i)}.join(',')}], LOWER(sid.cached)) s"
+          i = ::Identifier
+            .from('identifiers sid')
+            .joins("JOIN unnest(ARRAY[#{patterns}]::text[]) WITH ORDINALITY AS p(pattern, position) ON #{cached} #{comparison} p.pattern")
+            .where(sid: { identifier_object_type: referenced_klass.base_class.name })
+            .group('sid.identifier_object_id')
+            .select('sid.identifier_object_id, MIN(p.position) AS s')
 
-            i = ::Identifier
-              .from('identifiers sid')
-              .where('LOWER(sid.cached) IN (?)', ids) # This is required to de-duplicate for some reason ?!
-              .select("sid.*, #{o}")
+          i = i.where(sid: { project_id: }) if project_id.present?
 
-            target_query = target_query.with(sid: i)
-              .joins("JOIN sid on sid.identifier_object_id = #{table.name}.id AND sid.identifier_object_type = '#{referenced_klass.base_class.name}'")
-              .order('sid.s')
-
-          else
-
-            # TODO: optimize, this was done hastily
-            o = "array_position(ARRAY[#{ids.collect{|i| ApplicationRecord.connection.quote(i)}.join(',')}], sid.cached) s"
-
-            i = ::Identifier
-              .from('identifiers sid')
-              .where(sid: {cached: ids}) # This is required to de-duplicate for some reason ?!
-              .select("sid.*, #{o}")
-
-            target_query = target_query.with(sid: i)
-              .joins("JOIN sid on sid.identifier_object_id = #{table.name}.id AND sid.identifier_object_type = '#{referenced_klass.base_class.name}'")
-              .order('sid.s')
-          end
+          target_query = target_query.with(sid: i)
+            .joins("JOIN sid on sid.identifier_object_id = #{table.name}.id")
+            .order('sid.s', "#{table.name}.id") # id breaks ties so pages are stable
         end
       end
     end

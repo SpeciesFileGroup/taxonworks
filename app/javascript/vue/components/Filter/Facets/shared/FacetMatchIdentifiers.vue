@@ -22,6 +22,24 @@
         Match case
       </label>
     </div>
+    <div class="field">
+      <ul class="no_bullets">
+        <li
+          v-for="item in MATCH_OPTIONS"
+          :key="item.label"
+        >
+          <label>
+            <input
+              type="radio"
+              :value="item.value"
+              :disabled="type !== TYPE_PARAMETERS.Identifier"
+              v-model="isPartial"
+            />
+            {{ item.label }}
+          </label>
+        </li>
+      </ul>
+    </div>
 
     <div class="field label-above">
       <label><b>Delimiter</b></label>
@@ -97,6 +115,24 @@
             Match case
           </label>
         </div>
+        <div class="field">
+          <ul class="no_bullets">
+            <li
+              v-for="item in MATCH_OPTIONS"
+              :key="item.label"
+            >
+              <label>
+                <input
+                  type="radio"
+                  :value="item.value"
+                  :disabled="type !== TYPE_PARAMETERS.Identifier"
+                  v-model="isPartial"
+                />
+                {{ item.label }}
+              </label>
+            </li>
+          </ul>
+        </div>
 
         <div class="field label-above">
           <label><b>Delimiter</b></label>
@@ -161,6 +197,17 @@ const TYPE_PARAMETERS = {
   Identifier: 'identifier'
 }
 
+const MATCH_OPTIONS = [
+  {
+    label: 'Exact',
+    value: false
+  },
+  {
+    label: 'Partial',
+    value: true
+  }
+]
+
 const TYPE_HELP = {
   internal: 'Internal identifiers are TaxonWorks record IDs, e.g. collecting_events.id values like 123.',
   identifier: undefined
@@ -182,6 +229,7 @@ const emit = defineEmits(['update:modelValue'])
 
 const type = ref()
 const delimiter = ref()
+const isPartial = ref(false)
 const isSortedByMatch = ref(true)
 const isModalVisible = ref(false)
 const shortcuts = ref([
@@ -202,6 +250,11 @@ const identifiersCount = computed(
       delimiter.value.replace(/\\n/g, '\n').replace(/\\t/g, '\t')
     ).length
 )
+
+// Partial only applies to identifier matching
+function partialParam() {
+  return (isPartial.value && type.value === TYPE_PARAMETERS.Identifier) || undefined
+}
 
 const params = computed({
   get: () => props.modelValue,
@@ -231,6 +284,7 @@ const matchIdentifiers = computed({
         match_identifiers_delimiter: delimiter.value
           .replace(/\\n/g, '\n')
           .replace(/\\t/g, '\t'),
+        match_identifiers_partial: partialParam(),
         order_by: isSortedByMatch.value ? SORT_BY_VALUE : undefined
       })
     } else {
@@ -238,6 +292,7 @@ const matchIdentifiers = computed({
         match_identifiers: undefined,
         match_identifiers_type: undefined,
         match_identifiers_delimiter: undefined,
+        match_identifiers_partial: undefined,
         order_by: undefined
       })
     }
@@ -265,11 +320,19 @@ watch(type, (newVal) => {
   }
 })
 
+watch([isPartial, type], () => {
+  params.value.match_identifiers_partial = matchIdentifiers.value
+    ? partialParam()
+    : undefined
+})
+
 onBeforeMount(() => {
   const delimiterValue = params.value.match_identifiers_delimiter
 
   type.value = params.value.match_identifiers_type || TYPE_PARAMETERS.Identifier
   delimiter.value = SPECIAL_CHAR[delimiterValue] || delimiterValue || '\\n'
+  // Booleans restored from the URL arrive as strings
+  isPartial.value = String(params.value.match_identifiers_partial) === 'true'
 })
 
 TW.workbench.keyboard.createLegend(

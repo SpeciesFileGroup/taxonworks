@@ -85,6 +85,62 @@ describe Queries::Concerns::Identifiers, type: :model, group: [:identifiers, :fi
     expect(query.all.pluck(:id)).to contain_exactly(co1.id)
   end
 
+  context '#match_identifiers_partial' do
+    before { query.match_identifiers_type = 'identifier' }
+
+    specify 'exact by default, substrings do not match' do
+      query.match_identifiers = '12'
+      expect(query.all).to contain_exactly()
+    end
+
+    specify 'matches substrings of cached' do
+      query.match_identifiers = "12\n45"
+      query.match_identifiers_delimiter = '\n'
+      query.match_identifiers_partial = true
+      expect(query.all).to contain_exactly(co1, co2)
+    end
+
+    specify 'is caseless by default' do
+      query.match_identifiers = 'SECOND 12'
+      query.match_identifiers_partial = true
+      expect(query.all).to contain_exactly(co1)
+    end
+
+    specify 'respects match_identifiers_caseless false' do
+      query.match_identifiers = 'SECOND 12'
+      query.match_identifiers_partial = true
+      query.match_identifiers_caseless = false
+      expect(query.all).to contain_exactly()
+    end
+
+    specify 'is ignored for internal ids' do
+      query.match_identifiers = co1.id.to_s
+      query.match_identifiers_type = 'internal'
+      query.match_identifiers_partial = true
+      expect(query.all).to contain_exactly(co1)
+    end
+
+    specify 'ignores blank entries' do
+      query.match_identifiers = "second 12\n\n   \nsecond 99"
+      query.match_identifiers_delimiter = '\n'
+      query.match_identifiers_partial = true
+      expect(query.all).to contain_exactly(co1)
+    end
+
+    specify 'matches LIKE wildcard characters literally' do
+      query.match_identifiers = 'second 1_3'
+      query.match_identifiers_partial = true
+      expect(query.all).to contain_exactly()
+    end
+
+    specify 'is ignored for dwc_occurrence_id' do
+      query.match_identifiers = 'abc'
+      query.match_identifiers_type = 'dwc_occurrence_id'
+      query.match_identifiers_partial = true
+      expect(query.match_identifiers_patterns).to eq(['abc'])
+    end
+  end
+
   specify '#identifiers' do
     s = FactoryBot.create(:valid_specimen)
     d = FactoryBot.create(:valid_identifier, identifier_object: s)

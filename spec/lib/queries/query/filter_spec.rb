@@ -140,6 +140,56 @@ describe Queries::Query::Filter, type: [:model] do
       specify 'can be counted without raising (regression check)' do
         expect(query.all.count).to eq 3
       end
+
+      specify 'orders results with match_identifiers_caseless false' do
+        id1.update!(identifier: 'A111')
+        query.match_identifiers = [
+          "#{namespace.short_name} 333",
+          "#{namespace.short_name.upcase} 222", # wrong case, not matched
+          "#{namespace.short_name} A111"
+        ].join(',')
+        query.match_identifiers_caseless = false
+
+        expect(query.all.to_a).to eq [co3, co1]
+      end
+
+      context 'with match_identifiers_partial' do
+        before do
+          query.match_identifiers = [
+            "#{namespace.short_name} 22",
+            'not this one',
+            "#{namespace.short_name} 11",
+            "#{namespace.short_name} 33"
+          ].join(',')
+          query.match_identifiers_partial = true
+        end
+
+        specify 'orders results by the first listed value each matches' do
+          expect(query.all.to_a).to eq [co2, co1, co3]
+        end
+
+        specify 'returns an object matching several values once' do
+          Identifier::Local::RecordNumber.create!(
+            namespace: namespace,
+            identifier: '3311',
+            identifier_object: co1
+          )
+          expect(query.all.to_a).to eq [co2, co1, co3]
+        end
+
+        specify 'orders objects matching the same value by id' do
+          co4 = Specimen.create!
+          Identifier::Local::CatalogNumber.create!(
+            namespace: namespace,
+            identifier: '2222',
+            identifier_object: co4
+          )
+          # Updating co2's identifier moves its row after co4's on disk
+          id2.update!(identifier: '2220')
+
+          expect(query.all.to_a).to eq [co2, co4, co1, co3]
+        end
+      end
     end
   end
 
