@@ -97,4 +97,39 @@ describe BiologicalAssociationsHelper, type: :helper do
     end
   end
 
+  context '#simple_hash' do
+    let(:biological_relationship) {
+      FactoryBot.create(:valid_biological_relationship)
+    }
+    let(:otu) { FactoryBot.create(:valid_otu) }
+    let(:other_otu) { FactoryBot.create(:valid_otu) }
+
+    specify 'reads labels, relationship and properties from the index' do
+      %w{adult female}.each do |name|
+        FactoryBot.create(
+          :valid_biological_relationship_subject_type,
+          biological_relationship:,
+          biological_property: FactoryBot.create(
+            :valid_biological_property, name:
+          )
+        )
+      end
+
+      ba = BiologicalAssociation.create!(
+        biological_relationship:,
+        biological_association_subject: otu,
+        biological_association_object: other_otu
+      )
+
+      r = helper.simple_hash(BiologicalAssociation.where(id: ba.id)).first
+      expect(r[:subject]).to eq(helper.label_for(otu))
+      expect(r[:object]).to eq(helper.label_for(other_otu))
+      expect(r[:biological_relationships]).to eq(biological_relationship.name)
+      expect(r[:subject_properties].split(Export::Dwca::DELIMITER))
+        .to contain_exactly('adult', 'female')
+      expect(r[:object_properties]).to be_nil
+      expect(r[:subject_genus]).to eq('')
+    end
+  end
+
 end

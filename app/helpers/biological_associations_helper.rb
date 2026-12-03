@@ -64,26 +64,29 @@ module BiologicalAssociationsHelper
   end
 
   def simple_hash(biological_associations)
-    h = []
+    biological_associations = biological_associations.to_a
+    ActiveRecord::Associations::Preloader.new(
+      records: biological_associations,
+      associations: :biological_association_index
+    ).call
 
-    biological_associations.each do |b|
-      types = biological_relationship_types(b.biological_relationship)
+    biological_associations.map do |b|
+      i = b.biological_association_index
 
-      r = %I{order family genus}.inject({}) { |hsh, r| hsh[('subject_' + r.to_s).to_sym] = [b.biological_association_subject.taxonomy[r.to_s]].flatten.compact.join(' '); hsh }
-       r.merge!(
-        # types: biological_relationship_types(b.biological_relationship),
-        subject: label_for(b.biological_association_subject),
-        subject_properties: types[:subject].join('|').presence,
-        biological_relationships: label_for(b.biological_relationship),
-        object_properties: types[:object].join('|').presence,
-        object: label_for(b.biological_association_object),
-      )
-
-       r.merge! %I{order family genus}.inject({}) { |hsh, r| hsh[('object_' + r.to_s).to_sym] = [b.biological_association_object.taxonomy[r.to_s]].flatten.compact.join(' '); hsh }
-     h.push r
+      {
+        subject_order: i&.subject_order.to_s,
+        subject_family: i&.subject_family.to_s,
+        subject_genus: i&.subject_genus.to_s,
+        subject: i&.subject_label,
+        subject_properties: i&.subject_properties,
+        biological_relationships: i&.relationship_name,
+        object_properties: i&.object_properties,
+        object: i&.object_label,
+        object_order: i&.object_order.to_s,
+        object_family: i&.object_family.to_s,
+        object_genus: i&.object_genus.to_s
+      }
     end
-
-    h
   end
 
   def extended_hash(biological_associations)
