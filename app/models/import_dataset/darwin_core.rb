@@ -235,8 +235,10 @@ class ImportDataset::DarwinCore < ImportDataset
     self.metadata.dig('import_settings', 'nomenclatural_code')&.downcase&.to_sym || :iczn
   end
 
+  # Memoized; records loaded through core_records share this instance (inverse_of),
+  # so this runs once per request/job rather than once per record.
   def dwc_data_attributes
-    project.preferences['model_predicate_sets'].map do |model, predicate_ids|
+    @dwc_data_attributes ||= project.preferences['model_predicate_sets'].map do |model, predicate_ids|
       [model, Hash[
         *Predicate.where(id: predicate_ids)
           .select { |p| /^http:\/\/rs\.tdwg\.org\/dwc\/terms\/.*/ =~ p.uri }
