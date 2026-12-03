@@ -4,83 +4,88 @@
       Matching identifiers
       <template v-if="identifiersCount"> ({{ identifiersCount }}) </template>
     </h3>
-    <div class="label-above">
-      <textarea
-        v-tabkey
-        v-model="matchIdentifiers"
-        class="full_width"
-        placeholder="Paste or type identifiers..."
-        :rows="rows"
-      />
-    </div>
-    <div class="field">
-      <label>
-        <input
-          type="checkbox"
-          v-model="matchCase"
+    <!-- One set of fields, moved into the modal while it is open -->
+    <Teleport
+      :to="modalBody"
+      :disabled="!modalBody"
+    >
+      <div class="label-above">
+        <textarea
+          v-tabkey
+          v-model="matchIdentifiers"
+          class="full_width"
+          placeholder="Paste or type identifiers..."
+          :rows="modalBody ? 30 : rows"
         />
-        Match case
-      </label>
-    </div>
-    <div class="field">
-      <ul class="no_bullets">
-        <li
-          v-for="item in MATCH_OPTIONS"
-          :key="item.label"
-        >
-          <label>
-            <input
-              type="radio"
-              :value="item.value"
-              :disabled="type !== TYPE_PARAMETERS.Identifier"
-              v-model="isPartial"
-            />
-            {{ item.label }}
-          </label>
-        </li>
-      </ul>
-    </div>
+      </div>
+      <div class="field">
+        <label>
+          <input
+            type="checkbox"
+            v-model="matchCase"
+          />
+          Match case
+        </label>
+      </div>
+      <div class="field">
+        <ul class="no_bullets">
+          <li
+            v-for="item in MATCH_OPTIONS"
+            :key="item.label"
+          >
+            <label>
+              <input
+                type="radio"
+                :value="item.value"
+                :disabled="type !== TYPE_PARAMETERS.Identifier"
+                v-model="isPartial"
+              />
+              {{ item.label }}
+            </label>
+          </li>
+        </ul>
+      </div>
 
-    <div class="field label-above">
-      <label><b>Delimiter</b></label>
-      <span class="display-block">
-        <i>Use </i>\n<i> for newlines, </i>\t<i> for tabs.</i>
-      </span>
-      <input
-        v-model="delimiterIdentifier"
-        type="text"
-        class="full_width"
-      />
-    </div>
-
-    <div class="field">
-      <b>Type</b>
-      <ul class="no_bullets">
-        <li
-          v-for="(value, key) in TYPE_PARAMETERS"
-          :key="key"
-        >
-          <label :data-help="TYPE_HELP[value]">
-            <input
-              type="radio"
-              :value="value"
-              v-model="type"
-            />
-            {{ key }}
-          </label>
-        </li>
-      </ul>
-    </div>
-    <div class="field">
-      <label>
+      <div class="field label-above">
+        <label><b>Delimiter</b></label>
+        <span class="display-block">
+          <i>Use </i>\n<i> for newlines, </i>\t<i> for tabs.</i>
+        </span>
         <input
-          type="checkbox"
-          :value="SORT_BY_VALUE"
-          v-model="sortBy"
+          v-model="delimiterIdentifier"
+          type="text"
+          class="full_width"
         />
-        Sort as listed
-      </label>
-    </div>
+      </div>
+
+      <div class="field">
+        <b>Type</b>
+        <ul class="no_bullets">
+          <li
+            v-for="(value, key) in TYPE_PARAMETERS"
+            :key="key"
+          >
+            <label :data-help="TYPE_HELP[value]">
+              <input
+                type="radio"
+                :value="value"
+                v-model="type"
+              />
+              {{ key }}
+            </label>
+          </li>
+        </ul>
+      </div>
+      <div class="field">
+        <label>
+          <input
+            type="checkbox"
+            v-model="sortBy"
+          />
+          Sort as listed
+        </label>
+      </div>
+    </Teleport>
     <VModal
       v-if="isModalVisible"
       @close="() => (isModalVisible = false)"
@@ -97,89 +102,14 @@
         </h3>
       </template>
       <template #body>
-        <div class="label-above">
-          <textarea
-            v-tabkey
-            class="full_width"
-            v-model="matchIdentifiers"
-            placeholder="Paste or type identifiers..."
-            rows="30"
-          />
-        </div>
-        <div class="field">
-          <label>
-            <input
-              type="checkbox"
-              v-model="matchCase"
-            />
-            Match case
-          </label>
-        </div>
-        <div class="field">
-          <ul class="no_bullets">
-            <li
-              v-for="item in MATCH_OPTIONS"
-              :key="item.label"
-            >
-              <label>
-                <input
-                  type="radio"
-                  :value="item.value"
-                  :disabled="type !== TYPE_PARAMETERS.Identifier"
-                  v-model="isPartial"
-                />
-                {{ item.label }}
-              </label>
-            </li>
-          </ul>
-        </div>
-
-        <div class="field label-above">
-          <label><b>Delimiter</b></label>
-          <span class="display-block">
-            <i>Use </i>\n<i> for newlines, </i>\t<i> for tabs.</i>
-          </span>
-          <input
-            v-model="delimiterIdentifier"
-            type="text"
-            class="full_width"
-          />
-        </div>
-
-        <div class="field">
-          <b>Type</b>
-          <ul class="no_bullets">
-            <li
-              v-for="(value, key) in TYPE_PARAMETERS"
-              :key="key"
-            >
-              <label :data-help="TYPE_HELP[value]">
-                <input
-                  type="radio"
-                  :value="value"
-                  v-model="type"
-                />
-                {{ key }}
-              </label>
-            </li>
-          </ul>
-        </div>
-        <div class="field">
-          <label>
-            <input
-              type="checkbox"
-              v-model="sortBy"
-            />
-            Sort as listed
-          </label>
-        </div>
+        <div ref="modalBody" />
       </template>
     </VModal>
   </FacetContainer>
 </template>
 
 <script setup>
-import { computed, ref, onBeforeMount, watch } from 'vue'
+import { computed, ref, useTemplateRef, onBeforeMount, watch } from 'vue'
 import { useHotkey } from '@/composables'
 import { vTabkey } from '@/directives'
 import { getPlatformKey } from '@/helpers'
@@ -234,6 +164,8 @@ const isPartial = ref(false)
 const matchCase = ref(false)
 const isSortedByMatch = ref(true)
 const isModalVisible = ref(false)
+// Set once the modal has rendered its body, the Teleport target
+const modalBody = useTemplateRef('modalBody')
 const shortcuts = ref([
   {
     keys: [getPlatformKey(), 'Shift', 'M'],
