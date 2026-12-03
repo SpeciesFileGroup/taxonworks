@@ -74,13 +74,35 @@ module Vendor
       cjk_font_available? ? [CJK_FONT_FAMILY] : []
     end
 
+    def self.liberation_sans_available?
+      [
+        LIBERATION_SANS_REGULAR,
+        LIBERATION_SANS_BOLD,
+        LIBERATION_SANS_ITALIC,
+        LIBERATION_SANS_BOLD_ITALIC
+      ].all? { |path| File.file?(path) }
+    end
+
     # A new ::Prawn::Document with TW's fonts registered, `string` rendered
     # on it with the CJK fallback font applied whenever it's available.
     def self.text(string, **options)
       pdf = ::Prawn::Document.new
-      pdf.font_families.update(font_families)
-      pdf.font('LiberationSans')
-      pdf.text(string, **options, fallback_fonts: cjk_fallback)
+      if liberation_sans_available?
+        pdf.font_families.update(font_families)
+        pdf.font('LiberationSans')
+        pdf.text(string, **options, fallback_fonts: cjk_fallback)
+      else
+        # Built-in Helvetica only supports Windows-1252.
+        safe_string = string.encode(
+          'Windows-1252', invalid: :replace, undef: :replace, replace: '?'
+        ).encode('UTF-8')
+
+        if safe_string != string
+          Rails.logger.warn('Prawn: unsupported characters replaced because Liberation Sans is unavailable')
+        end
+
+        pdf.text(safe_string, **options, fallback_fonts: [])
+      end
       pdf
     end
 

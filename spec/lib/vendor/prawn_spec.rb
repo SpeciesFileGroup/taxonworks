@@ -50,7 +50,32 @@ describe Vendor::Prawn, type: :model do
       end
     end
 
+    context 'without Liberation Sans installed' do
+      before do
+        allow(described_class).to receive(:liberation_sans_available?).and_return(false)
+      end
+
+      it 'renders ordinary text with a built-in font' do
+        pdf = described_class.text('García, Müller', inline_format: true)
+        expect(pdf.font.family).to eq('Helvetica')
+        expect(pdf.render).to start_with('%PDF-')
+      end
+
+      it 'replaces unsupported characters and preserves inline formatting' do
+        pdf = ::Prawn::Document.new
+        allow(::Prawn::Document).to receive(:new).and_return(pdf)
+
+        expect(pdf).to receive(:text)
+          .with('García, Star?ga, <i>??</i>', inline_format: true, fallback_fonts: [])
+          .and_call_original
+
+        result = described_class.text('García, Staręga, <i>中文</i>', inline_format: true)
+        expect(result.render).to start_with('%PDF-')
+      end
+    end
+
     it 'passes cjk_fallback as fallback_fonts, without the caller specifying it' do
+      allow(described_class).to receive(:liberation_sans_available?).and_return(true)
       allow(described_class)
         .to receive(:cjk_fallback).and_return(['DroidSansFallback'])
       fake_pdf = instance_double(::Prawn::Document, font_families: {}, font: nil)
@@ -63,6 +88,7 @@ describe Vendor::Prawn, type: :model do
     end
 
     it 'passes an empty fallback_fonts when the CJK font is unavailable' do
+      allow(described_class).to receive(:liberation_sans_available?).and_return(true)
       allow(described_class).to receive(:cjk_fallback).and_return([])
       fake_pdf = instance_double(::Prawn::Document, font_families: {}, font: nil)
       allow(::Prawn::Document).to receive(:new).and_return(fake_pdf)
