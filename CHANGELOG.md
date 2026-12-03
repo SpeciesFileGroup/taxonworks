@@ -11,12 +11,14 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 
 - Asserted distribution batch load: `pages` and `is_original` columns, and an option to make the citation of each new asserted distribution original [#5186]
 - Light table task
+- Match Sources task (match citation strings to Sources in TaxonWorks)
 - Filter images: with/without attribution facet
 - Filter sounds: attribution facets (creator, editor, owner, copyright holder, license, copyright year, with/without attribution)
 - Browse OTU: synonyms to descendants panel
 
 ### Changed
 
+- The API endpoints `api/v1/biological_associations/extended` and `api/v1/biological_associations/simple` now separate their `subject_properties` and `object_properties` with ' | ' instead of '|'
 - Replaced the jQuery tablesorter plugin with a native sorter.
 - System news bar: titles are now always underlined and the whole bar is clickable, making it clear that news items are links
 - `/api/v1/otus/:id/taxonomy`: include non-synonym invalid names in OTU taxonomy inventory descendant [#5201]
@@ -32,6 +34,7 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 - Asserted distribution batch load only imported one citation per OTU/area pair [#5131]
 - Asserted distribution batch load: 'Preferred gazetteer' chosen for preview was not kept for create [#5186]
 - Include id of the existing Document when error message "Error uploading document: has already been taken" is shown
+- `api/v1/biological_associations/extended` error when a Biological Association isn't from and to an OTU
 
 [#5131]: https://github.com/SpeciesFileGroup/taxonworks/issues/5131
 [#5167]: https://github.com/SpeciesFileGroup/taxonworks/issues/5167
