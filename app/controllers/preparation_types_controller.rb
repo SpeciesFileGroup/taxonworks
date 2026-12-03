@@ -16,18 +16,6 @@ class PreparationTypesController < ApplicationController
     end
   end
 
-  # GET api/v1/preparation_types.json
-  def api_index
-    respond_to do |format|
-      @preparation_types = PreparationType.all
-      format.html do
-        @recent_objects =
-        render '/shared/data/all/index'
-      end
-      format.json {}
-    end
-  end
-
   # GET /api/v1/preparation_types.csv
   # GET /api/v1/preparation_types
   def api_index
@@ -44,7 +32,6 @@ class PreparationTypesController < ApplicationController
       }
     end
   end
-
 
   # GET /preparation_types/1
   # GET /preparation_types/1.json
