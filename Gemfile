@@ -2,7 +2,7 @@ source 'https://rubygems.org'
 
 gem 'rack-cors', '~> 3.0', require: 'rack/cors'
 
-ruby '>= 3.2', '< 4.1.0'
+ruby '>= 3.3', '< 4.1.0'
 
 gem 'rake', '~> 13.0'
 gem 'rails', '~> 8.1.0'
@@ -209,8 +209,8 @@ end
 group :test do
   gem 'capybara', '~> 3.18'
 
-  #gem 'codecov', '~> 0.6.0'
-  # gem 'simplecov', require: false # coming from codecov, do we need this require?
+  gem 'simplecov', '~> 1.3.0', require: false
+  gem 'simplecov-cobertura', '~> 4.0', require: false
 
   gem 'database_cleaner', '~> 2.0'
   gem 'database_cleaner-active_record', '2.2.1' # TODO: Remove when instability issues are solved

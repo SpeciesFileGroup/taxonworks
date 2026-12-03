@@ -701,6 +701,10 @@ GEM
     shellany (0.0.1)
     shortener (1.0.2)
       voight_kampff (~> 2.0)
+    simplecov (1.3.2)
+    simplecov-cobertura (4.0.0)
+      rexml
+      simplecov (~> 1.0)
     singleton (0.3.0)
     spring (4.7.0)
     spring-commands-rspec (1.0.4)
@@ -915,6 +919,8 @@ DEPENDENCIES
   serrano (~> 1.4)
   shakapacker (= 10.3.2)
   shortener (~> 1.0)
+  simplecov (~> 1.3.0)
+  simplecov-cobertura (~> 4.0)
   spring-commands-rspec (~> 1.0.4)
   sprockets (~> 4.2)
   sprockets-es6 (~> 0.9.2)
@@ -1207,6 +1213,8 @@ CHECKSUMS
   shakapacker (10.3.2) sha256=cfc8fa328d39b5321912376faa13710bd1ac10bc3eab3c95e6d71eb28f9ba0e0
   shellany (0.0.1) sha256=0e127a9132698766d7e752e82cdac8250b6adbd09e6c0a7fbbb6f61964fedee7
   shortener (1.0.2) sha256=f26e91c43e8047fe648699c9e73320213f0dfc415ba177e5514c73d6d628134d
+  simplecov (1.3.2) sha256=2a22ec1759f1b8db60881a2e038758956fc69ef93ed669be0bde0678de6d0e85
+  simplecov-cobertura (4.0.0) sha256=e4fb3159b1ecea545b44f5452a8611305323e78ad23eae8aed35924d072e01ea
   singleton (0.3.0) sha256=83ea1bca5f4aa34d00305ab842a7862ea5a8a11c73d362cb52379d94e9615778
   spring (4.7.0) sha256=f81bf6d41f05518ed5d0128ce5c75fb6dd9c6153f158129c8b85c4461ca0b72c
   spring-commands-rspec (1.0.4) sha256=6202e54fa4767452e3641461a83347645af478bf45dddcca9737b43af0dd1a2c
