@@ -9,6 +9,9 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 
 ### Added
 
+- Require type and description to initiate DwC Importer [#5198]
+- `api/v1/preparation_types.json|csv`
+- Occurrences importer: Cite imported Otu, TaxonName, CollectionObject, FieldOccurrence, CollectingEvent, and TypeMaterial records via `TW:<Model>:source_id`, `TW:<Model>:source_pages`, and `TW:<Model>:source_is_original` (e.g. `TW:TaxonName:source_id`) [#2153]
 - Asserted distribution batch load: `pages` and `is_original` columns, and an option to make the citation of each new asserted distribution original [#5186]
 - Light table task
 - Match Sources task (match citation strings to Sources in TaxonWorks)
@@ -38,6 +41,8 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 - Include id of the existing Document when error message "Error uploading document: has already been taken" is shown
 - `api/v1/biological_associations/extended` error when a Biological Association isn't from and to an OTU
 
+[#2153]: https://github.com/SpeciesFileGroup/taxonworks/issues/2153
+[#5198]: https://github.com/SpeciesFileGroup/taxonworks/issues/5198
 [#5185]: https://github.com/SpeciesFileGroup/taxonworks/issues/5192
 [#5192]: https://github.com/SpeciesFileGroup/taxonworks/issues/5192
 [#5131]: https://github.com/SpeciesFileGroup/taxonworks/issues/5131

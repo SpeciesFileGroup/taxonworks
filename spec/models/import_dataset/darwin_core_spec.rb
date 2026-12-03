@@ -6,18 +6,54 @@ RSpec.describe ImportDataset::DarwinCore, type: :model do
     ["Windsor Castle, 12°13'25\"S 49°10'06\"E", 'Windsor Castle "karst" plateau']
   end
 
-  def detect_dataset(source, settings)
-    described_class.create_with_subtype_detection(
+  # row_type defaults to Occurrences, pass row_type: nil to omit it
+  def build_dataset(source, settings)
+    described_class.new_with_subtype(
       {
         source: source,
         description: 'Literal quotes regression',
-        import_settings: settings
+        import_settings: { row_type: described_class::OCCURRENCES_ROW_TYPE }.merge(settings).compact
       }.with_indifferent_access
     )
   end
 
-  it 'preserves literal quotes through subtype detection, validation, reload, and staging' do
-    dataset = detect_dataset(source, col_sep: "\t", quote_char: 'none')
+  describe '.new_with_subtype' do
+    it 'returns Occurrences for the occurrence row_type' do
+      expect(build_dataset(source, col_sep: "\t", quote_char: 'none')).to be_a(ImportDataset::DarwinCore::Occurrences)
+    end
+
+    it 'returns Checklist for the checklist row_type, regardless of headers' do
+      expect(build_dataset(source, col_sep: "\t", quote_char: 'none', row_type: described_class::CHECKLIST_ROW_TYPE)).to be_a(ImportDataset::DarwinCore::Checklist)
+    end
+
+    it 'does not infer a type when row_type is absent' do
+      dataset = build_dataset(source, col_sep: "\t", quote_char: 'none', row_type: nil)
+      expect(dataset).to be_a(ImportDataset::DarwinCore::Unknown)
+      expect(dataset.valid?).to be_falsey
+      expect(dataset.errors[:source]).to include('dataset type (row_type) must be selected')
+    end
+
+    it 'rejects an unknown row_type' do
+      dataset = build_dataset(source, col_sep: "\t", quote_char: 'none', row_type: 'http://example.org/Foo')
+      expect(dataset).to be_a(ImportDataset::DarwinCore::Unknown)
+      expect(dataset.valid?).to be_falsey
+      expect(dataset.errors[:source]).to include("unknown dataset type 'http://example.org/Foo'")
+    end
+  end
+
+  it 'accepts an occurrence dataset without occurrenceID or basisOfRecord columns' do
+    Tempfile.create(['minimal_occurrences', '.tsv']) do |file|
+      file.write("scientificName\nAus bus\n")
+      file.flush
+      dataset = build_dataset(Rack::Test::UploadedFile.new(file.path, 'text/tab-separated-values'), col_sep: "\t")
+
+      expect(dataset).to be_a(ImportDataset::DarwinCore::Occurrences)
+      expect(dataset.save).to be_truthy
+    end
+  end
+
+  it 'preserves literal quotes through subtype selection, validation, reload, and staging' do
+    dataset = build_dataset(source, col_sep: "\t", quote_char: 'none')
 
     expect(dataset).to be_a(ImportDataset::DarwinCore::Occurrences)
     dataset.save!
@@ -48,7 +84,7 @@ RSpec.describe ImportDataset::DarwinCore, type: :model do
         upload = Rack::Test::UploadedFile.new(file.path, 'text/csv')
         settings = { col_sep: ',' }
         settings[:quote_char] = quote_setting unless quote_setting.nil?
-        dataset = detect_dataset(upload, settings)
+        dataset = build_dataset(upload, settings)
 
         expect(dataset).to be_a(ImportDataset::DarwinCore::Occurrences)
         dataset.save!
@@ -70,7 +106,7 @@ RSpec.describe ImportDataset::DarwinCore, type: :model do
       file.write(Export::Dwca.output_csv(rows))
       file.flush
       upload = Rack::Test::UploadedFile.new(file.path, 'text/tab-separated-values')
-      dataset = detect_dataset(upload, col_sep: "\t")
+      dataset = build_dataset(upload, col_sep: "\t")
 
       expect(dataset).to be_a(ImportDataset::DarwinCore::Occurrences)
       dataset.save!
