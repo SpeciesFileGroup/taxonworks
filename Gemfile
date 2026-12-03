@@ -140,7 +140,7 @@ gem 'ruby-units', '~> 4.1.0', require: 'ruby_units/namespaced'
 gem 'colrapi', '~> 0.1.1'
 gem 'hookkaido', '~> 0.1.1'
 
-#gem 'nasturtium'
+gem 'nasturtium', '>= 0.1.2'
 
 # Nexus
 gem 'nexus_parser', '~> 1.2.2'

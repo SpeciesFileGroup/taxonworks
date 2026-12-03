@@ -386,6 +386,10 @@ GEM
     namae (1.2.0)
       racc (~> 1.7)
     namecase (2.0.0)
+    nasturtium (0.1.2)
+      faraday (~> 2.2)
+      faraday-follow_redirects (>= 0.1, < 0.6)
+      multi_json (~> 1.15)
     nenv (0.3.0)
     net-http (0.10.0)
       net-protocol (>= 0.3.0)
@@ -864,6 +868,7 @@ DEPENDENCIES
   matrix (~> 0.4.2)
   modularity (~> 3.2)
   namecase (~> 2.0)
+  nasturtium (>= 0.1.2)
   net-smtp (~> 0.4)
   nexus_parser (~> 1.2.2)
   os (~> 1.0, >= 1.0.1)
@@ -1085,6 +1090,7 @@ CHECKSUMS
   multi_json (1.21.2) sha256=245531eaf54bdba57aba515ff08b4503505c5e09911daa89c5a561e2f85bea8e
   namae (1.2.0) sha256=3541ce4b086fd4981d2376630c03e284402bfe1cdbab4e50e2222a72aeb9d59d
   namecase (2.0.0) sha256=f4a0e28143a1d2f02f2ee60706eaba21d0811888cea2f18f8ec1e47887011c46
+  nasturtium (0.1.2) sha256=74d16d88b37c31911654d5dfd81552ddf40890825acd6e1db4a26e87817992a8
   nenv (0.3.0) sha256=d9de6d8fb7072228463bf61843159419c969edb34b3cef51832b516ae7972765
   net-http (0.10.0) sha256=1a2ff6e37a05724973c43f2bf7bf105f59c36a4cd0a7e9b1c021a0a566987c27
   net-imap (0.6.8) sha256=eb30bb62227b64a3af6b518b04b2375113d69f68f15de59b0193b07d98acf6d9
