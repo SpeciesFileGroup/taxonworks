@@ -24,6 +24,7 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 
 ### Fixed
 
+- Serial name change doesn't cascaded to Source cached [#5192]
 - Darwin Core Media Extension Preview
 - Browse OTU link in OTU show page (Report) and taxon determination links not loading the OTU in the task
 - Pinboard buttons do not synchronize across browser tabs [#5167]
@@ -33,6 +34,7 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 - Asserted distribution batch load: 'Preferred gazetteer' chosen for preview was not kept for create [#5186]
 - Include id of the existing Document when error message "Error uploading document: has already been taken" is shown
 
+[#5192]: https://github.com/SpeciesFileGroup/taxonworks/issues/5192
 [#5131]: https://github.com/SpeciesFileGroup/taxonworks/issues/5131
 [#5167]: https://github.com/SpeciesFileGroup/taxonworks/issues/5167
 [#5175]: https://github.com/SpeciesFileGroup/taxonworks/issues/5175
