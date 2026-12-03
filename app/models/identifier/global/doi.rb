@@ -35,15 +35,55 @@ class Identifier::Global::Doi < Identifier::Global
 
   before_validation :handle_prefixes
 
-  protected
-
+  # The preambles a DOI may be written with: 'doi:', 'http://dx.doi.org/',
+  # 'https://doi.org/'
   DOI_MATCH = /^(doi:|http(s)?:\/\/(dx\.)?doi\.org\/)/i
 
-  # permit and remove various preambles: 'doi:', 'http://dx.doi.org/', 'https://doi.org/'
+  # Closing bracket => its opening one, for brackets a DOI is written in.
+  BRACKETS = { ')' => '(', ']' => '[', '>' => '<' }.freeze
+
+  # @param raw [String, nil] a DOI as written, e.g.
+  #   'https://doi.org/10.1645/GE-2251.1', ' doi:10.1645/GE-2251.1',
+  #   '(doi:10.1645/GE-2251.1)'
+  # @return [String, nil] the DOI as stored, e.g. '10.1645/GE-2251.1':
+  #   without surrounding whitespace, a preamble, or brackets it was written
+  #   in. A DOI's own brackets stay, '10.1016/0001(99)00012-X'.
+  def self.normalize(raw)
+    return raw if raw.blank?
+
+    # A DOI starts with `10.`, so anything in front is a bracket or preamble.
+    doi = raw.strip.sub(/\A[(\[<]+\s*/, '').gsub(DOI_MATCH, '').strip
+
+    # Closing brackets at the end go while there are more of them than their
+    # opening one.
+    while (close = BRACKETS.keys.find { |c| unbalanced_at_end?(doi, c) })
+      doi = doi.delete_suffix(close)
+    end
+
+    # Brackets that still don't pair up weren't written around the DOI
+    # (`(doi:10.1645/GE-2251.1).`): it's left as written, to fail validation,
+    # not stored as `10.1645/GE-2251.1).`.
+    return raw.strip.gsub(DOI_MATCH, '') if unbalanced?(doi)
+
+    doi
+  end
+
+  def self.unbalanced_at_end?(doi, close)
+    doi.end_with?(close) && doi.count(close) > doi.count(BRACKETS[close])
+  end
+
+  def self.unbalanced?(doi)
+    BRACKETS.any? { |close, open| doi.count(close) > doi.count(open) }
+  end
+  private_class_method :unbalanced_at_end?, :unbalanced?
+
+  protected
+
+  # permit and remove various preambles, see DOI_MATCH
   def handle_prefixes
     return identifier if identifier.blank?
-    identifier.strip!
-    identifier.gsub!(DOI_MATCH, '') if identifier
+
+    self.identifier = self.class.normalize(identifier)
   end
 
   def self.preface_doi(raw)

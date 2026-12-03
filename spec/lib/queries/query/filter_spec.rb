@@ -70,6 +70,12 @@ describe Queries::Query::Filter, type: [:model] do
       expect(a.all).to contain_exactly(o1, o3)
     end
 
+    specify '#apply_venn with a partial link' do
+      v = "otu_id[]=#{o2.id}&otu_id[]=#{o3.id}"
+      a = ::Queries::Otu::Filter.new(otu_id: [o1.id, o2.id], venn: v, venn_mode: :ab)
+      expect(a.all).to contain_exactly(o2)
+    end
+
     specify '#venn_query #venn_ignore_pagination' do
       v = "http://127.0.0.1:3000/otus/filter.json?otu_id[]=#{o1.id}&otu_id[]=#{o2.id}&paginate=true&page=2&per=1"
 
@@ -134,6 +140,75 @@ describe Queries::Query::Filter, type: [:model] do
       specify 'can be counted without raising (regression check)' do
         expect(query.all.count).to eq 3
       end
+    end
+  end
+
+  context '.params_from_link' do
+    {
+      'http://127.0.0.1:3000/tasks/sources/filter?author=Smith&year_start=1990' =>
+        { 'author' => 'Smith', 'year_start' => '1990' },
+      '/sources.json?author=Smith' => { 'author' => 'Smith' },
+      '?author=Smith' => { 'author' => 'Smith' },
+      'author=Smith' => { 'author' => 'Smith' },
+      '  author=Smith  ' => { 'author' => 'Smith' },
+      'source_id[]=1&source_id[]=2' => { 'source_id' => ['1', '2'] },
+      'source_id%5B%5D=1&source_id%5B%5D=2' => { 'source_id' => ['1', '2'] },
+      'source_id%25255B%25255D=1' => { 'source_id' => ['1'] },
+      'otu_query[name]=Aus' => { 'otu_query' => { 'name' => 'Aus' } },
+      # a value's own escapes are decoded once
+      'title=Fleas%20%26%20Ticks' => { 'title' => 'Fleas & Ticks' },
+      'title=100%25&author=Smith%20J' => { 'title' => '100%', 'author' => 'Smith J' },
+      'x=100%25' => { 'x' => '100%' },
+      'identifier=AB%25CD' => { 'identifier' => 'AB%CD' },
+      # multi-encoded brackets beside a value's own escapes
+      'source_id%25255B%25255D=3&title=Aus%20bus' => { 'source_id' => ['3'], 'title' => 'Aus bus' },
+      '/tasks/sources/filter?author=Smith#results' => { 'author' => 'Smith' },
+      'https://example.org/tasks/sources/filter' => {},
+      'tasks/sources/filter' => {},
+      '' => {},
+      nil => {}
+    }.each do |link, params|
+      specify link.inspect do
+        expect(::Queries::Query::Filter.params_from_link(link)).to eq(params)
+      end
+    end
+  end
+
+  # As the filter's diff mode sends it: the pasted link through encodeURI.
+  specify '#venn_query reads a link encoded once more' do
+    pasted = '/tasks/sources/filter?title=Aus%20bus&source_id[]=3'
+    venn = ::Queries::Source::Filter.new(venn: ERB::Util.url_encode(pasted)).send(:venn_query)
+    expect([venn.title, venn.source_id]).to eq(['Aus bus', ['3']])
+  end
+
+  context '.from_link' do
+    let!(:s1) { FactoryBot.create(:valid_source_bibtex, title: 'Fleas of Indiana') }
+    let!(:s2) { FactoryBot.create(:valid_source_bibtex, title: 'Mites of Ohio') }
+
+    specify 'a filter of the link\'s params' do
+      f = ::Queries::Source::Filter.from_link("/tasks/sources/filter?source_id[]=#{s1.id}")
+      expect(f.all).to contain_exactly(s1)
+    end
+
+    specify 'pagination is ignored by default' do
+      f = ::Queries::Source::Filter.from_link(
+        "source_id[]=#{s1.id}&source_id[]=#{s2.id}&paginate=true&per=1&page=2"
+      )
+      expect(f.all).to contain_exactly(s1, s2)
+    end
+
+    specify 'pagination can be kept' do
+      f = ::Queries::Source::Filter.from_link(
+        "source_id[]=#{s1.id}&source_id[]=#{s2.id}&paginate=true&per=1&page=2",
+        ignore_pagination: false
+      )
+      expect(f.all.count).to eq(1)
+    end
+
+    specify 'nil without parameters for the filter' do
+      expect(::Queries::Source::Filter.from_link('/tasks/sources/filter')).to be_nil
+      expect(::Queries::Source::Filter.from_link('per=50&page=2')).to be_nil
+      expect(::Queries::Source::Filter.from_link('collecting_event_id=3')).to be_nil
     end
   end
 

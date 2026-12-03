@@ -1,6 +1,17 @@
 class SourcesController < ApplicationController
   include DataControllerConfiguration::SharedDataControllerConfiguration
 
+  # Rows per `match` request, the Match sources task's (it sends larger
+  # inputs in chunks). Not the API's: api_match takes a single citation.
+  MATCH_ROWS_LIMIT = 500
+
+  # Candidates returned by api_match, per citation.
+  API_MATCH_CANDIDATES_LIMIT = 5
+
+  # Citations api_match takes at once (`citations[]`). A GET's query string
+  # is also capped, at 10 KB by Puma, which most often comes first.
+  API_MATCH_CITATIONS_LIMIT = 100
+
   before_action :set_source, only: [:show, :edit, :update, :destroy, :clone, :api_show]
   after_action -> { set_pagination_headers(:sources) }, only: [:index, :api_index, :api_bibliography], if: :json_request?
 
@@ -299,6 +310,92 @@ class SourcesController < ApplicationController
     render json: @sources
   end
 
+  # POST /sources/match.json
+  #   rows - [{authors:, year:, title:, journal:, volume:, pages:, doi:,
+  #     verbatim:}, ...], at most MATCH_ROWS_LIMIT, each value at most
+  #     Match::Source::InputRow::MAX_LENGTH characters
+  #   limit_to_project - 'true' to only consider Sources in the project
+  #   year_window - gather Sources up to this many years from a row's year
+  #   restrict_to - only consider the Sources of this Source filter link
+  #     (see Queries::Query::Filter.params_from_link), all of its results
+  # Each row's candidates, best first, each with how its fields compare (see
+  # Match::Source::Candidates). The Match sources task judges them under the
+  # user's options in the browser, so that changing an option doesn't match
+  # again.
+  #
+  # TODO: once the app has a bounded cache store (Solid Cache), cache each
+  # chunk's Candidates output here and judge it with Match::Source::Evaluation
+  # under the task's options, as the API does, re-judging the cached
+  # candidates when they change; then the task's evaluate.js can go.
+  def match
+    rows = match_params[:rows] || []
+
+    if rows.size > MATCH_ROWS_LIMIT
+      render json: { error: "At most #{MATCH_ROWS_LIMIT} rows per request." },
+        status: :unprocessable_content
+      return
+    end
+
+    if rows.any? { |row| Match::Source::InputRow.too_long?(row.to_h) }
+      render json: {
+        error: "Row values are at most #{Match::Source::InputRow::MAX_LENGTH} characters."
+      }, status: :unprocessable_content
+      return
+    end
+
+    restrict_to = match_restrict_to
+    return if performed?
+
+    @result = Match::Source::Candidates.new(
+      rows: rows.map(&:to_h),
+      project_id: sessions_current_project_id,
+      limit_to_project: match_params[:limit_to_project] == 'true',
+      year_window: (match_params[:year_window] || 2).to_i.clamp(0, 5),
+      restrict_to:
+    ).call
+  rescue ActiveRecord::QueryCanceled
+    render_match_timeout
+  end
+
+  # GET /api/v1/sources/match
+  #   citation - a citation string; the fields of `match` (authors, year,
+  #     ...) may be given as well, or instead, and win over what's parsed
+  #     out of the citation
+  #   citations[] - instead of citation (and fields): up to
+  #     API_MATCH_CITATIONS_LIMIT citation strings, matched at once
+  #   limit_to_project - 'true' to only consider the project's Sources,
+  #     requires a project_token
+  # The match if there is one, and the best API_MATCH_CANDIDATES_LIMIT
+  # candidates worth showing, each with how its fields compare; judged under
+  # Match::Source::Options::API_PRESET (see Match::Source::Evaluation). With a
+  # project_token, of several that pass the project's is the match, and
+  # `in_project` is reported. For citations[], a list of these, in order,
+  # each with its `index`.
+  def api_match
+    if (error = api_match_error)
+      render json: { error: }, status: :unprocessable_content
+      return
+    end
+
+    results = Match::Source::Candidates.new(
+      rows: api_match_rows,
+      project_id: sessions_current_project_id,
+      limit_to_project: api_match_limit_to_project?
+    ).call
+
+    options = Match::Source::Options.api
+    # [[Evaluation, the candidates listed], ...], one per row
+    @results = results.map { |result|
+      evaluation = Match::Source::Evaluation.new(result, options)
+      [evaluation, evaluation.listed.first(API_MATCH_CANDIDATES_LIMIT)]
+    }
+    @several = api_match_several?
+    @in_project = sessions_current_project_id.present?
+    render '/sources/api/v1/match'
+  rescue ActiveRecord::QueryCanceled
+    render_match_timeout
+  end
+
   # GET /api/v1/sources/:id
   def api_show
     render '/sources/api/v1/show'
@@ -312,6 +409,102 @@ class SourcesController < ApplicationController
     else
       Source::Bibtex.new_from_bibtex_text(params[:bibtex_input], sessions_current_project_id)
     end
+  end
+
+  def match_params
+    params.permit(
+      :limit_to_project,
+      :year_window,
+      :restrict_to,
+      rows: Match::Source::Candidates::INPUT_KEYS
+    )
+  end
+
+  # @return [ActiveRecord::Relation, nil] the Sources match's `restrict_to`
+  #   filter link selects, nil when there's no link; renders an error, and
+  #   returns nil, when the link can't be used
+  def match_restrict_to
+    return nil if match_params[:restrict_to].blank?
+
+    filter =
+      begin
+        Queries::Source::Filter.from_link(match_params[:restrict_to])
+      rescue Rack::QueryParser::QueryLimitError,
+        Rack::QueryParser::ParameterTypeError,
+        Rack::QueryParser::InvalidParameterError => e
+        render json: { error: "The restrict to link can't be read: #{e.message}" },
+          status: :unprocessable_content
+        return nil
+      end
+
+    if filter.nil?
+      render json: {
+        error: 'The restrict to link has no Source filter parameters.'
+      }, status: :unprocessable_content
+      return nil
+    end
+
+    filter.all
+  end
+
+  # @return [Array<Hash>] api_match's rows, as Match::Source::Candidates takes
+  #   them: one per `citations[]` entry, else the one api_match_row
+  def api_match_rows
+    @api_match_rows ||=
+      if api_match_several?
+        params[:citations].map { |citation| { verbatim: citation } }
+      else
+        [api_match_row]
+      end
+  end
+
+  def api_match_several?
+    params.key?(:citations)
+  end
+
+  # @return [Hash] api_match's row from `citation` and fields, as
+  #   Match::Source::Candidates takes it: the `citation` param is the row's
+  #   `verbatim`
+  def api_match_row
+    @api_match_row ||= begin
+      row = params.permit(
+        *(Match::Source::Candidates::INPUT_KEYS - [:verbatim]), :citation
+      ).to_h.symbolize_keys
+      row[:verbatim] = row.delete(:citation)
+      row
+    end
+  end
+
+  def api_match_limit_to_project?
+    params[:limit_to_project] == 'true'
+  end
+
+  # A gathering query ran past its statement_timeout (see
+  # Match::Source::Gather::STATEMENT_TIMEOUT_MS).
+  def render_match_timeout
+    render json: { error: 'Matching took too long; try again, or with fewer rows.' },
+      status: :service_unavailable
+  end
+
+  # @return [String, nil] why api_match's params can't be matched
+  def api_match_error
+    if api_match_limit_to_project? && sessions_current_project_id.nil?
+      'limit_to_project requires a project_token.'
+    elsif api_match_several? && !api_match_citation_list?
+      'citations is a list of citation strings; send it as ' \
+        'citations[]=...&citations[]=...'
+    elsif api_match_several? && api_match_row.compact.any?
+      'citations[] is used instead of citation and fields; send it without them.'
+    elsif api_match_rows.size > API_MATCH_CITATIONS_LIMIT
+      "At most #{API_MATCH_CITATIONS_LIMIT} citations per request."
+    elsif api_match_rows.any? { |row| Match::Source::InputRow.too_long?(row) }
+      "citation and fields are at most #{Match::Source::InputRow::MAX_LENGTH} characters."
+    end
+  end
+
+  def api_match_citation_list?
+    citations = params[:citations]
+    citations.is_a?(Array) && citations.all?(String)
   end
 
   def autocomplete_params
