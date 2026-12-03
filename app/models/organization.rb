@@ -44,8 +44,10 @@ class Organization < ApplicationRecord
   include Housekeeping::Timestamps
   include Shared::Depictions
   include Shared::Notes
+  include Shared::Tags
   include Shared::Identifiers
   include Shared::SharedAcrossProjects
+  include Shared::IsData::HasRoles # Community data with roles includes here
   include Shared::IsData
 
   belongs_to :parent_organization, class_name: 'Organization'

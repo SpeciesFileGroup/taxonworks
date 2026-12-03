@@ -9,6 +9,7 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 
 ### Added
 
+- Organizations can be tagged
 - Require type and description to initiate DwC Importer [#5198]
 - `api/v1/preparation_types.json|csv`
 - Occurrences importer: Cite imported Otu, TaxonName, CollectionObject, FieldOccurrence, CollectingEvent, and TypeMaterial records via `TW:<Model>:source_id`, `TW:<Model>:source_pages`, and `TW:<Model>:source_is_original` (e.g. `TW:TaxonName:source_id`) [#2153]
@@ -29,6 +30,7 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 
 ### Fixed
 
+- Fixed some annotor scoping issues (e.g. Verifiers showing up on Community data)
 - Restore Batch Descriptor preview functionality [#5185]
 - Serial name change doesn't cascaded to Source cached [#5192]
 - Darwin Core Media Extension Preview

@@ -110,7 +110,6 @@ describe 'Annotation', type: :model do
   specify '#annotation_metadata' do
     expect(test_is_data_annotation_subclass_instance.annotation_metadata).to eq({tags: {total: 0}})
   end
-
 end
 
 class TestIsDataAnnotation < ApplicationRecord
@@ -121,4 +120,3 @@ end
 class TestIsDataAnnotationSubclass < TestIsDataAnnotation
   include Shared::Tags
 end
-

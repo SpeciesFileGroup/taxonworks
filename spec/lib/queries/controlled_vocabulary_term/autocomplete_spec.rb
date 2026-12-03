@@ -1,6 +1,6 @@
 require 'rails_helper'
 
-describe Queries::ControlledVocabularyTerm::Autocomplete, type: :model, group: [:annotations] do
+describe Queries::ControlledVocabularyTerm::Autocomplete, type: :model, group: [:annotators] do
 
   let!(:cvt1) { FactoryBot.create(:valid_keyword, name: 'Word 1') }
   let!(:cvt2) { FactoryBot.create(:valid_keyword, name: 'Wurd') }
@@ -18,13 +18,13 @@ describe Queries::ControlledVocabularyTerm::Autocomplete, type: :model, group: [
 
   specify '#of_type' do
     q.controlled_vocabulary_term_type = ['Keyword']
-    expect( q.all.to_a ).to contain_exactly(cvt1, cvt2) 
+    expect( q.all.to_a ).to contain_exactly(cvt1, cvt2)
   end
 
   specify '#project_id' do
     q.controlled_vocabulary_term_type = ['Keyword']
     q.project_id = 99
-    expect( q.all.to_a ).to contain_exactly() 
+    expect( q.all.to_a ).to contain_exactly()
   end
 
 end

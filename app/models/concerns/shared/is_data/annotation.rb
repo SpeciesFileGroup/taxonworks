@@ -1,13 +1,12 @@
 
 module Shared::IsData::Annotation
-
   extend ActiveSupport::Concern
 
   # This is indirectly responsible for
   # visual position placement in radial annotator
   # middle is left, top/bottom right
 
-  # see config/initializes/constanst/model/annotations for types
+  # see config/initializes/constanst/model/annotations.rb for types
   #
   included do
 
@@ -17,7 +16,7 @@ module Shared::IsData::Annotation
       respond_to?(:annotated_object)
     end
 
-    # TODO: consider implications of allowing cloning from any objet
+    # TODO: consider implications of allowing cloning from any object
     # to any object
     # This should be wrapped in a larger transction
     def clone_annotations(to_object: nil, except: [], only: [])
@@ -63,7 +62,6 @@ module Shared::IsData::Annotation
     errors
   end
 
-
   module ClassMethods
 
     def annotates?
@@ -84,6 +82,7 @@ module Shared::IsData::Annotation
         self.send("has_#{a}?") ? a.to_s.classify : nil
       end.compact
     end
+
   end
 
   # Determines whether the instance can be annotated
@@ -116,23 +115,18 @@ module Shared::IsData::Annotation
   def annotation_metadata(project_id = nil)
     h = {}
 
-    # Use a fixed order for UI stability
-    ANNOTATION_TYPES.each do |t|
-      next unless available_annotation_types.include?(t)
+    available_annotation_types.each do |t|
       case t
 
       when :documentation
-
         if project_id
           h[:documentation] = {total: documentation.where(documentation: {project_id:}).count}
         else
           h[:documentation] = {total: ( send(:documentation).count) }
         end
-
       when :attribution
         h[:attribution] = {total: (send(:attribution).present? ? 1 : 0)}
       when :identifiers
-
         if project_id
           h[:identifiers] = {total: ( send(:identifiers).visible(project_id).count)}
         else
@@ -142,29 +136,32 @@ module Shared::IsData::Annotation
         h[t] = { total: send(t).count }
       end
     end
-    h
+
+    # For display consistency
+    h.sort_by { |key, _value| ANNOTATION_TYPES.index(key) }.to_h
   end
 
-  protected
+protected
 
-  # @return [Hash]
-  # Contains all "annotations" for this instance
-  def annotations_hash
-    result = {}
-    result['citations'] = citations if has_citations? && citations.load.any? # Use load since we nearly always are going ot reference the result
-    result['data attributes'] = data_attributes if has_data_attributes? && data_attributes.load.any?
-    result['identifiers'] = identifiers if has_identifiers? && identifiers.load.any? # !! TODO:  Load is broken here.
-    result['notes'] = notes if has_notes? && notes.load.any?
-    result['tags'] = tags if has_tags? && tags.load.any?
-    result['depictions'] = depictions.order('depictions.position') if has_depictions? && depictions.load.any?
-    result['conveyances'] = conveyances.order('conveyances.position') if has_conveyances? && conveyances.load.any?
-    result['confidences'] = confidences if has_confidences? && confidences.load.any?
-    result['protocol relationships'] = protocols if has_protocol_relationships? && protocolled?
-    result['alternate values'] = alternate_values if has_alternate_values? && alternate_values.load.any?
-    result['attribution'] = attribution if has_attribution? && attribution.load.any?
+# @return [Hash]
+# Contains all "annotations" for this instance
+def annotations_hash
+  result = {}
 
-    result['verifiers'] = verifiers if has_verifiers? && verifiers.load.any?
-    result
-  end
+  result['citations'] = citations if has_citations? && citations.load.any? # Use load since we nearly always are going ot reference the result
+  result['data attributes'] = data_attributes if has_data_attributes? && data_attributes.load.any?
+  result['identifiers'] = identifiers if has_identifiers? && identifiers.load.any? # !! TODO:  Load is broken here.
+  result['notes'] = notes if has_notes? && notes.load.any?
+  result['tags'] = tags if has_tags? && tags.load.any?
+  result['depictions'] = depictions.order('depictions.position') if has_depictions? && depictions.load.any?
+  result['conveyances'] = conveyances.order('conveyances.position') if has_conveyances? && conveyances.load.any?
+  result['confidences'] = confidences if has_confidences? && confidences.load.any?
+  result['protocol relationships'] = protocols if has_protocol_relationships? && protocolled?
+  result['alternate values'] = alternate_values if has_alternate_values? && alternate_values.load.any?
+  result['attribution'] = attribution if has_attribution? && attribution.load.any?
+  result['verifiers'] = verifiers if has_verifiers? && verifiers.load.any?
+
+  result
+end
 
 end
