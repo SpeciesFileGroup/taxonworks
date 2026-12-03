@@ -29,6 +29,7 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 
 ### Fixed
 
+- Restore Batch Descriptor preview functionality [#5185]
 - Serial name change doesn't cascaded to Source cached [#5192]
 - Darwin Core Media Extension Preview
 - Browse OTU link in OTU show page (Report) and taxon determination links not loading the OTU in the task
@@ -42,6 +43,7 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 
 [#2153]: https://github.com/SpeciesFileGroup/taxonworks/issues/2153
 [#5198]: https://github.com/SpeciesFileGroup/taxonworks/issues/5198
+[#5185]: https://github.com/SpeciesFileGroup/taxonworks/issues/5192
 [#5192]: https://github.com/SpeciesFileGroup/taxonworks/issues/5192
 [#5131]: https://github.com/SpeciesFileGroup/taxonworks/issues/5131
 [#5167]: https://github.com/SpeciesFileGroup/taxonworks/issues/5167
