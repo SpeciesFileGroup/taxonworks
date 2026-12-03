@@ -86,8 +86,6 @@ module BiologicalAssociationsHelper
     h
   end
 
-  # Built from BiologicalAssociationIndex; a missing or stale index is a bug
-  # in index maintenance, not something to work around here.
   def extended_hash(biological_associations)
     biological_associations = biological_associations.to_a
     ActiveRecord::Associations::Preloader.new(
@@ -108,10 +106,10 @@ module BiologicalAssociationsHelper
         subject_taxon_name_id: i&.subject_otu&.taxon_name_id,
         subject_type: b.biological_association_subject_type,
         subject: i&.subject_label,
-        subject_properties: extended_hash_properties(i&.subject_properties),
+        subject_properties: i&.subject_properties,
         biological_relationship_id: b.biological_relationship_id,
         biological_relationships: i&.relationship_name,
-        object_properties: extended_hash_properties(i&.object_properties),
+        object_properties: i&.object_properties,
         object_id: b.biological_association_object_id,
         object_otu_id: i&.object_otu_id,
         object_taxon_name_id: i&.object_otu&.taxon_name_id,
@@ -122,12 +120,6 @@ module BiologicalAssociationsHelper
         object_genus: i&.object_genus.to_s
       }
     end
-  end
-
-  # The index joins properties with Export::Dwca::DELIMITER; this endpoint has
-  # always used '|'.
-  def extended_hash_properties(index_properties)
-    index_properties&.split(Export::Dwca::DELIMITER)&.join('|')
   end
 
 end
