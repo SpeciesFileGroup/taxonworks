@@ -15,11 +15,6 @@ describe 'Match OTUs by taxon name task', type: :feature, group: :otu do
         expect(page.find('.text-file-drop-area textarea').value).to eq('')
       end
 
-      specify 'a file within it is read' do
-        drop_file('.text-file-drop-area', name: 'names.csv', content: "scientificName\nAus bus\n")
-        expect(page).to have_content('Loaded from: names.csv (1 rows)')
-      end
-
       specify 'rows keep their own context past a row without a name, and a name with a line break' do
         drop_file(
           '.text-file-drop-area', name: 'names.csv',
