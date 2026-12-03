@@ -4,7 +4,34 @@
 #
 module BatchLoad::ColumnResolver
 
+  BOOLEAN_TRUE_VALUES = %w{t true 1}.freeze
+  BOOLEAN_FALSE_VALUES = %w{f false 0}.freeze
+
   class << self
+
+    # Case insensitive t/true/1 or f/false/0. Blank isn't an error, it
+    # resolves to nil: callers decide what blank means.
+    # @param [Hash] columns
+    # @param [String] column the column name
+    # @return [BatchLoad::ColumnResolver::Result]
+    #   `item` is true, false, or nil (blank). A bad value shows up only in
+    #   `error_messages`; don't use `resolvable?` here, it needs a truthy
+    #   `item`, so it's false for a valid false or blank.
+    def boolean(columns, column)
+      r = BatchLoad::ColumnResolver::Result.new
+      value = columns[column]&.strip
+      return r if value.blank?
+
+      case value.downcase
+      when *BOOLEAN_TRUE_VALUES
+        r.assign true
+      when *BOOLEAN_FALSE_VALUES
+        r.assign false
+      else
+        r.error_messages << "Unrecognized #{column} value '#{value}'."
+      end
+      r
+    end
 
     # @param [Hash] columns
     # @param [String] type of DataAttribute
