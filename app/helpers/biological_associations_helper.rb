@@ -86,44 +86,48 @@ module BiologicalAssociationsHelper
     h
   end
 
+  # Built from BiologicalAssociationIndex; a missing or stale index is a bug
+  # in index maintenance, not something to work around here.
   def extended_hash(biological_associations)
-    h = []
-
     biological_associations = biological_associations.to_a
     ActiveRecord::Associations::Preloader.new(
       records: biological_associations,
       associations: { biological_association_index: [:subject_otu, :object_otu] }
     ).call
 
-    biological_associations.each do |b|
-      types = biological_relationship_types(b.biological_relationship)
+    biological_associations.map do |b|
+      i = b.biological_association_index
 
-      index = b.biological_association_index
-
-      r = %I{order family genus}.inject({}) { |hsh, r| hsh[('subject_' + r.to_s).to_sym] = [b.biological_association_subject.taxonomy[r.to_s]].flatten.compact.join(' '); hsh }
-       r.merge!(
+      {
+        subject_order: i&.subject_order.to_s,
+        subject_family: i&.subject_family.to_s,
+        subject_genus: i&.subject_genus.to_s,
         id: b.id,
         subject_id: b.biological_association_subject_id,
-        subject_otu_id: index&.subject_otu_id,
-        subject_taxon_name_id: index&.subject_otu&.taxon_name_id,
+        subject_otu_id: i&.subject_otu_id,
+        subject_taxon_name_id: i&.subject_otu&.taxon_name_id,
         subject_type: b.biological_association_subject_type,
-        subject: label_for(b.biological_association_subject),
-        subject_properties: types[:subject].join('|').presence,
+        subject: i&.subject_label,
+        subject_properties: extended_hash_properties(i&.subject_properties),
         biological_relationship_id: b.biological_relationship_id,
-        biological_relationships: label_for(b.biological_relationship),
-        object_properties: types[:object].join('|').presence,
+        biological_relationships: i&.relationship_name,
+        object_properties: extended_hash_properties(i&.object_properties),
         object_id: b.biological_association_object_id,
-        object_otu_id: index&.object_otu_id,
-        object_taxon_name_id: index&.object_otu&.taxon_name_id,
+        object_otu_id: i&.object_otu_id,
+        object_taxon_name_id: i&.object_otu&.taxon_name_id,
         object_type: b.biological_association_object_type,
-        object: label_for(b.biological_association_object),
-      )
-
-       r.merge! %I{order family genus}.inject({}) { |hsh, r| hsh[('object_' + r.to_s).to_sym] = [b.biological_association_object.taxonomy[r.to_s]].flatten.compact.join(' '); hsh }
-     h.push r
+        object: i&.object_label,
+        object_order: i&.object_order.to_s,
+        object_family: i&.object_family.to_s,
+        object_genus: i&.object_genus.to_s
+      }
     end
+  end
 
-    h
+  # The index joins properties with Export::Dwca::DELIMITER; this endpoint has
+  # always used '|'.
+  def extended_hash_properties(index_properties)
+    index_properties&.split(Export::Dwca::DELIMITER)&.join('|')
   end
 
 end
