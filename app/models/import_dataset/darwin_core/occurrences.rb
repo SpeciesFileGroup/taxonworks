@@ -1,13 +1,32 @@
 class ImportDataset::DarwinCore::Occurrences < ImportDataset::DarwinCore
   is_origin_for Person::Unvetted.to_s
 
-  has_many :core_records, foreign_key: 'import_dataset_id', class_name: 'DatasetRecord::DarwinCore::Occurrence'
+  # inverse_of so records loaded in an import batch share this instance (and its memoized lookups, e.g. #citation_source)
+  has_many :core_records, foreign_key: 'import_dataset_id', class_name: 'DatasetRecord::DarwinCore::Occurrence', inverse_of: :import_dataset
   has_many :extension_records, foreign_key: 'import_dataset_id', class_name: 'DatasetRecord::DarwinCore::Extension'
 
-  # TODO: Can occurrenceID requirement be dropped? Should other fields be added here?
+  # At upload a dataset must include every column (header) of at least one set.
+  # Each set is also the minimum that must be *populated* (non-empty) for a record to import.
+  # The first two sets are sufficient for the header check, the rest are redundant but document
+  # what is needed per resulting model.
+  #  * Any other column, including occurrenceID, may be absent or empty.
+  #  * Blank basisOfRecord imports as a CollectionObject.
+  #  * FieldOccurrence requires basisOfRecord to be 'HumanObservation' (or 'HUMAN_OBSERVATION').
+  #  * When TW:TaxonDetermination:otu_id is populated scientificName, taxonRank, etc. are ignored.
+  #  * A scientificName of one word (uninomial) that is not yet in the project requires taxonRank,
+  #    its rank can not be predicted beneath Root. Previously imported records (e.g. 'Aus bus' creating
+  #    'Aus') can make it "exist", but this depends on import order, so do not rely on it.
+  #  * With 'restrict_to_existing_nomenclature' enabled every name in scientificName must already exist.
   MINIMUM_FIELD_SETS = [
-      ['occurrenceID', 'scientificName', 'basisOfRecord'],
-      ['occurrenceID', 'TW:TaxonDetermination:otu_id', 'basisOfRecord']
+    # CollectionObject
+    ['scientificName'],                                # binomial/trinomial, or a uninomial already in the project
+    ['TW:TaxonDetermination:otu_id'],
+    ['scientificName', 'taxonRank'],                   # new uninomial
+
+    # FieldOccurrence
+    ['basisOfRecord', 'scientificName'],               # binomial/trinomial, or a uninomial already in the project
+    ['basisOfRecord', 'TW:TaxonDetermination:otu_id'],
+    ['basisOfRecord', 'scientificName', 'taxonRank']   # new uninomial
   ].freeze
 
   validate :source, :check_field_set
@@ -40,6 +59,29 @@ class ImportDataset::DarwinCore::Occurrences < ImportDataset::DarwinCore
     end
 
     @event_id_identifier_namespace
+  end
+
+  # @return [Hash{String => Hash{String => Integer}}]
+  #   citation (TW:<Model>:source_*) column indexes by model, see DatasetRecord::DarwinCore::Occurrence::CitationColumns
+  def citation_columns
+    @citation_columns ||= core_records_class.citation_columns(metadata['core_headers'])
+  end
+
+  # Pre-assesses all distinct values in TW:<Model>:source_id columns once (per instance), then serves lookups from that.
+  # Values not seen (e.g. records edited since) are resolved individually.
+  # @param value [String] a normalized source_id cell value
+  # @return [Source, String] the Source, or an error message
+  def citation_source(value)
+    @citation_sources ||= begin
+      positions = citation_columns.values.filter_map { |c| c['source_id'] }
+      values = positions.empty? ? [] : core_records_fields.where(position: positions).distinct.pluck(:value)
+      core_records_class.resolve_citation_sources(values)
+    end
+
+    @citation_sources.fetch(value) do
+      @citation_sources.merge!(core_records_class.resolve_citation_sources([value]))
+      @citation_sources[value]
+    end
   end
 
   # Stages core (Occurrence) records and all extension records.

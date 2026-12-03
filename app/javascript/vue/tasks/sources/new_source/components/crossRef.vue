@@ -118,6 +118,14 @@ import { Serial } from '@/routes/endpoints'
 import { useSourceStore } from '../store'
 import { SOURCE_VERBATIM } from '@/constants'
 
+const props = defineProps({
+  // Searched for as soon as the form opens
+  initialCitation: {
+    type: String,
+    default: ''
+  }
+})
+
 const emit = defineEmits(['close'])
 
 const store = useSourceStore()
@@ -133,6 +141,11 @@ onMounted(() => {
   nextTick(() => {
     textareaRef.value.focus()
   })
+
+  if (props.initialCitation) {
+    citation.value = props.initialCitation
+    getSource()
+  }
 })
 
 function getSource() {

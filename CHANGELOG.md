@@ -7,20 +7,50 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 
 ## [unreleased]
 
+### Added
+
+- Require type and description to initiate DwC Importer [#5198]
+- `api/v1/preparation_types.json|csv`
+- Occurrences importer: Cite imported Otu, TaxonName, CollectionObject, FieldOccurrence, CollectingEvent, and TypeMaterial records via `TW:<Model>:source_id`, `TW:<Model>:source_pages`, and `TW:<Model>:source_is_original` (e.g. `TW:TaxonName:source_id`) [#2153]
+- Asserted distribution batch load: `pages` and `is_original` columns, and an option to make the citation of each new asserted distribution original [#5186]
+- Light table task
+- Match Sources task (match citation strings to Sources in TaxonWorks)
+- Filter images: with/without attribution facet
+- Filter sounds: attribution facets (creator, editor, owner, copyright holder, license, copyright year, with/without attribution)
+- Browse OTU: synonyms to descendants panel
+
 ### Changed
 
+- The API endpoints `api/v1/biological_associations/extended` and `api/v1/biological_associations/simple` now separate their `subject_properties` and `object_properties` with ' | ' instead of '|'
 - Replaced the jQuery tablesorter plugin with a native sorter.
+- System news bar: titles are now always underlined and the whole bar is clickable, making it clear that news items are links
+- `/api/v1/otus/:id/taxonomy`: include non-synonym invalid names in OTU taxonomy inventory descendant [#5201]
+- Updated Ruby gems
 
 ### Fixed
 
+- Restore Batch Descriptor preview functionality [#5185]
+- Serial name change doesn't cascaded to Source cached [#5192]
 - Darwin Core Media Extension Preview
 - Browse OTU link in OTU show page (Report) and taxon determination links not loading the OTU in the task
 - Pinboard buttons do not synchronize across browser tabs [#5167]
 - Fix some table columns sorting by text rather than number (Project page's 'last seen', 'time in project'; Data tab list tables' 'last updated'; Downloads list table's 'expires') [#5175]
+- Keyboard shortcuts: Alt key stays active after typing a character with an Alt + number [#5181]
+- Asserted distribution batch load only imported one citation per OTU/area pair [#5131]
+- Asserted distribution batch load: 'Preferred gazetteer' chosen for preview was not kept for create [#5186]
+- Include id of the existing Document when error message "Error uploading document: has already been taken" is shown
+- `api/v1/biological_associations/extended` error when a Biological Association isn't from and to an OTU
 
-
+[#2153]: https://github.com/SpeciesFileGroup/taxonworks/issues/2153
+[#5198]: https://github.com/SpeciesFileGroup/taxonworks/issues/5198
+[#5185]: https://github.com/SpeciesFileGroup/taxonworks/issues/5192
+[#5192]: https://github.com/SpeciesFileGroup/taxonworks/issues/5192
+[#5131]: https://github.com/SpeciesFileGroup/taxonworks/issues/5131
 [#5167]: https://github.com/SpeciesFileGroup/taxonworks/issues/5167
 [#5175]: https://github.com/SpeciesFileGroup/taxonworks/issues/5175
+[#5181]: https://github.com/SpeciesFileGroup/taxonworks/issues/5181
+[#5186]: https://github.com/SpeciesFileGroup/taxonworks/issues/5186
+[#5201]: https://github.com/SpeciesFileGroup/taxonworks/issues/5201
 
 ## [0.67.0] - 2026-11-4
 
@@ -56,7 +86,7 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 
 ### Fixed
 
-- Batch update of Data Attributes - from filters *other than* Collection Objects, Collecting Events, Field Occurrences, OTUs, or Taxon Names - updated Data Attributes on every record in the project, not just the filtered ones [#5163]
+- Batch update of Data Attributes - from filters _other than_ Collection Objects, Collecting Events, Field Occurrences, OTUs, or Taxon Names - updated Data Attributes on every record in the project, not just the filtered ones [#5163]
 - Batch remove protocol in filters removed all protocols from the selected records instead of just the selected protocol [#5163]
 - Batch remove source from project removed sources from a project even when they were cited in that project [#5163]
 - Batch add sources to a project used to stop at the first source already in the project [#5163]

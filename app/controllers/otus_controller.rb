@@ -242,12 +242,6 @@ class OtusController < ApplicationController
       filename: "otus_#{DateTime.now}.tsv"
   end
 
-  # GET api/v1/otus/by_name/:name?token=:token&project_id=:id
-  def by_name
-    @otu_name = params.require(:name)
-    @otu_ids = ::Queries::Otu::Autocomplete.new(@otu_name, project_id: params.require(:project_id)).all.pluck(:id)
-  end
-
   # GET /otus/select_options?target=TaxonDetermination
   def select_options
     @otus = Otu.select_optimized(sessions_current_user_id, sessions_current_project_id, params.require(:target), params['ba_target'])

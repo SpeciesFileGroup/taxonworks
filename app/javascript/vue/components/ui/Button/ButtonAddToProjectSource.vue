@@ -43,32 +43,46 @@ const props = defineProps({
   }
 })
 
+// failed: the add or remove was refused (AjaxCall shows why); the Source may
+// be in, or out of, the project already
+const emit = defineEmits(['added', 'removed', 'failed'])
+
 const createdSourceID = ref(undefined)
 
+// The Source is read when the button is clicked: `id` may change (the
+// button reused for another Source) before the request returns.
 const addToProject = () => {
+  const sourceId = props.id
   const payload = {
     project_source: {
-      source_id: props.id
+      source_id: sourceId
     }
   }
 
-  ProjectSource.create(payload).then(({ body }) => {
-    createdSourceID.value = body.id
-    TW.workbench.alert.create(
-      'Source was added to project successfully',
-      'notice'
-    )
-  })
+  ProjectSource.create(payload)
+    .then(({ body }) => {
+      if (props.id === sourceId) createdSourceID.value = body.id
+      emit('added', { sourceId, projectSourceId: body.id })
+      TW.workbench.alert.create(
+        'Source was added to project successfully',
+        'notice'
+      )
+    })
+    .catch(() => emit('failed', { sourceId }))
 }
 
 const removeFromProject = () => {
-  ProjectSource.destroy(createdSourceID.value).then((_) => {
-    createdSourceID.value = undefined
-    TW.workbench.alert.create(
-      'Source was removed from project successfully',
-      'notice'
-    )
-  })
+  const sourceId = props.id
+  ProjectSource.destroy(createdSourceID.value)
+    .then((_) => {
+      if (props.id === sourceId) createdSourceID.value = undefined
+      emit('removed', { sourceId })
+      TW.workbench.alert.create(
+        'Source was removed from project successfully',
+        'notice'
+      )
+    })
+    .catch(() => emit('failed', { sourceId }))
 }
 
 watch(
