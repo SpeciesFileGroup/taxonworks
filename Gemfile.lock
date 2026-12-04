@@ -231,6 +231,7 @@ GEM
       activerecord (>= 3.0, < 9.0)
       delayed_job (>= 3.0, < 5)
     diff-lcs (1.6.2)
+    domain_name (0.7.20261117)
     drb (2.2.3)
     dropzonejs-rails (0.8.5)
       rails (> 3.1)
@@ -278,6 +279,9 @@ GEM
     forwardable (1.4.0)
     globalid (1.5.0)
       activesupport (>= 6.1)
+    gnfinder (1.4.0)
+      ostruct (~> 0.6)
+      rest-client (~> 2.1)
     gpx (1.2.2)
       csv
       nokogiri (~> 1.7)
@@ -307,6 +311,9 @@ GEM
       faraday (~> 2.2)
       faraday-follow_redirects (>= 0.1, < 0.6)
       multi_json (~> 1.15)
+    http-accept (1.7.0)
+    http-cookie (1.1.6)
+      domain_name (~> 0.5)
     i18n (1.15.2)
       concurrent-ruby (~> 1.0)
     indefinite_article (0.2.5)
@@ -403,6 +410,7 @@ GEM
       timeout
     net-smtp (0.5.2)
       net-protocol
+    netrc (0.11.0)
     nexus_parser (1.2.3)
     nio4r (2.7.5)
     nokogiri (1.19.7-aarch64-linux-gnu)
@@ -577,6 +585,11 @@ GEM
     responders (3.2.1)
       actionpack (>= 7.0)
       railties (>= 7.0)
+    rest-client (2.1.0)
+      http-accept (>= 1.7.0, < 2.0)
+      http-cookie (>= 1.0.2, < 2.0)
+      mime-types (>= 1.16, < 4.0)
+      netrc (~> 0.8)
     rexml (3.4.4)
     rgb (0.1.2)
     rgeo (3.1.0)
@@ -850,6 +863,7 @@ DEPENDENCIES
   factory_bot_rails (~> 6.5)
   faker (~> 3.2)
   ffi-geos (~> 2.5.0)
+  gnfinder (>= 1.0.4)
   gpx (~> 1.2)
   groupdate (~> 6.4)
   guard-rspec (~> 4.7.3)
@@ -1016,6 +1030,7 @@ CHECKSUMS
   delayed_job (4.2.0) sha256=51dc1f68bb9084398317884c2178debd38c13a7eb48d8aa4ff4775465d7713ef
   delayed_job_active_record (4.1.11) sha256=64f34a6d50316dd7a7df1daf7c6e04ad888c0e86938762318f6f52522b7c1ba8
   diff-lcs (1.6.2) sha256=9ae0d2cba7d4df3075fe8cd8602a8604993efc0dfa934cff568969efb1909962
+  domain_name (0.7.20261117) sha256=13f6a6cc6190892a75041b606d90bfb358ecbd869c1099fdd57b83b11d79269e
   drb (2.2.3) sha256=0b00d6fdb50995fe4a45dea13663493c841112e4068656854646f418fda13373
   dropzonejs-rails (0.8.5) sha256=62c612f09d1a456bc05ee23ab128460d27efca96023f01aefdbf33818521986c
   dwc-archive (1.1.4)
@@ -1044,6 +1059,7 @@ CHECKSUMS
   formatador (1.2.3) sha256=19fa898133c2c26cdbb5d09f6998c1e137ad9427a046663e55adfe18b950d894
   forwardable (1.4.0) sha256=f1cd40cc9812937980e1c76f1aa053660990a7c9b6a98fc37d945468afcce838
   globalid (1.5.0) sha256=2b38ddb12f0765feba4a38b71032d8917ee341aaec0931f5d362eb5b192de4a3
+  gnfinder (1.4.0) sha256=8bd3a49b05fa770770a3a625b480b3da10baf3bedc7a535b5e0e7db8673e7d5e
   gpx (1.2.2) sha256=78a1766381c9a6286b83495ecf08bb7362d4990c4f88fd7500925123fde4e51a
   groupdate (6.8.0) sha256=16f90ea18ca981c38e41e592416480b28353aa5e5cc3e7cb13a68b8fb5d40510
   guard (2.21.0) sha256=60d815d294753d16a07fd70e57eb21f884a4aada51ddde05dbce9c2b71d246cd
@@ -1053,6 +1069,8 @@ CHECKSUMS
   hashery (2.2.2) sha256=786b64d98ecb889caa854c7dc916ee016a87c817a7af0dd8d0df66bb585f19e5
   hashie (5.2.0) sha256=357a22635195c2e3911fbbc3de9a7d528843d1f42ab0aae02171048f16332d72
   hookkaido (0.1.1) sha256=07affbb6308782473e8de7bbc0bfc86de2bfe31ecc9ec9fcd373c50009eb69a6
+  http-accept (1.7.0) sha256=c626860682bfbb3b46462f8c39cd470fd7b0584f61b3cc9df5b2e9eb9972a126
+  http-cookie (1.1.6) sha256=ba4b82be64de61dc281243dac70e3c382c45142f20268ed9276a3670c93feaa9
   i18n (1.15.2) sha256=00f9eb62412fe593b2a65a97daa75300d37abb8f7202ec748e94b6d46a9dd1b5
   indefinite_article (0.2.5) sha256=6d8199c4970ef9c439678de2e7eb201dbae375bb52eba99a65646603f8b7902f
   io-console (0.9.5) sha256=83dd9bbf4c4680416629245b39cd4212eb5f4d9a4ea91804870c1f6b846414d5
@@ -1097,6 +1115,7 @@ CHECKSUMS
   net-pop (0.1.2) sha256=848b4e982013c15b2f0382792268763b748cce91c9e91e36b0f27ed26420dff3
   net-protocol (0.4.0) sha256=f9f90c8c6f64794a45160bf422177a336db12809de3beeeaa26b88fcd2e8c853
   net-smtp (0.5.2) sha256=35103cc04d6b2d94632f9928ede07483c24b70b9c0db1f231fea43909b678f3c
+  netrc (0.11.0) sha256=de1ce33da8c99ab1d97871726cba75151113f117146becbe45aa85cb3dabee3f
   nexus_parser (1.2.3) sha256=dd659596691cc037ff04cee0da1be322e261aaa389f6f9be801df863fb913281
   nio4r (2.7.5) sha256=6c90168e48fb5f8e768419c93abb94ba2b892a1d0602cb06eef16d8b7df1dca1
   nokogiri (1.19.7-aarch64-linux-gnu) sha256=8f5e15d299602456406e1f03a9f3456cceb33a0722811e818d2ee2214eb4c84a
@@ -1176,6 +1195,7 @@ CHECKSUMS
   request_store (1.7.0) sha256=e1b75d5346a315f452242a68c937ef8e48b215b9453a77a6c0acdca2934c88cb
   require_all (3.0.0) sha256=937853faa2833388eab551107bf7bf87c6bba6b4800bac5ce469eda7b6a9fed0
   responders (3.2.1) sha256=c2772970cbda654c0e772d852e5a851e82cd8e96f5fa958650861ba75b8ffa84
+  rest-client (2.1.0) sha256=35a6400bdb14fae28596618e312776c158f7ebbb0ccad752ff4fa142bf2747e3
   rexml (3.4.4) sha256=19e0a2c3425dfbf2d4fc1189747bdb2f849b6c5e74180401b15734bc97b5d142
   rgb (0.1.2) sha256=16c6b9760044e66278a2c30e2345e396aa85f153e80a56f28484b2c66e8fcbc0
   rgeo (3.1.0) sha256=89c1804894b35acf65891e1f24e15bbf2fbd972d4183e63c444bb97c1ccaf5d5

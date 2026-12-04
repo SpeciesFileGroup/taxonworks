@@ -146,7 +146,7 @@ gem 'nasturtium', '>= 0.1.2'
 gem 'nexus_parser', '~> 1.2.2'
 
 # Global Names
-# gem 'gnfinder', '~> 1.0'
+gem 'gnfinder', '>= 1.0.4'
 
 # Minor Utils/helpers
 gem 'amazing_print', '~> 2.0'
