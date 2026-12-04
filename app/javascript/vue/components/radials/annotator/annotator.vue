@@ -104,6 +104,7 @@ import { useShortcuts } from '@/components/radials/composables/useShortcuts'
 import { Tag } from '@/routes/endpoints'
 import { RadialAnnotatorEventEmitter } from '@/utils/index.js'
 import { SLICE } from './constants/slices.js'
+import { SHARED_SCOPES } from './constants/sharedScopes.js'
 import RadialMenu from '@/components/radials/RadialMenu.vue'
 import VModal from '@/components/ui/Modal.vue'
 import VSpinner from '@/components/ui/VSpinner.vue'
@@ -204,7 +205,7 @@ const menuOptions = computed(() => {
     svgAttributes: {
       class: [
         'slice',
-        isSharedScope(scope) && 'slice-shared',
+        Object.hasOwn(SHARED_SCOPES, scope) && 'slice-shared',
         currentAnnotator.value === annotator && 'active'
       ]
         .filter(Boolean)
@@ -246,19 +247,6 @@ const menuOptions = computed(() => {
     slices
   }
 })
-
-const SHARED_SCOPES = {
-  community: {
-    label: 'Shared across projects',
-    tooltip:
-      'These annotations are shared with all projects. Anything added, edited or deleted here is seen by every project.'
-  },
-  mixed: {
-    label: 'Partially shared',
-    tooltip:
-      'Some types of these annotations are shared with all projects. Anything shared that is added, edited or deleted here is seen by every project.'
-  }
-}
 
 const sharedScope = computed(
   () =>
@@ -330,10 +318,6 @@ onBeforeMount(() => {
 onBeforeUnmount(() => {
   RadialAnnotatorEventEmitter.removeListener('reset', resetAnnotator)
 })
-
-function isSharedScope(scope) {
-  return scope === 'community' || scope === 'mixed'
-}
 
 function isComponentExist(componentName) {
   return SLICE[componentName]

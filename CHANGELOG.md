@@ -76,6 +76,7 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 - New source: Italic button to Abstract field
 - Taxon name pills to OTU tags
 - `/taxon_names/<id>/inventory/catalog` includes `nomenclatural_synonyms_otu_id`
+- Radial annotator: highlight annotations shared across projects on community data
 
 ### Changed
 
