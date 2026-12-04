@@ -124,6 +124,13 @@ module Shared::IsData::Annotation
         else
           h[:documentation] = {total: ( send(:documentation).count) }
         end
+      when :data_attributes
+        # Project scoped, including on community data, see Queries::DataAttribute::Filter
+        if project_id
+          h[:data_attributes] = {total: data_attributes.where(project_id:).count}
+        else
+          h[:data_attributes] = {total: data_attributes.count}
+        end
       when :attribution
         h[:attribution] = {total: (send(:attribution).present? ? 1 : 0)}
       when :identifiers

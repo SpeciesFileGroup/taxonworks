@@ -110,6 +110,24 @@ describe 'Annotation', type: :model do
   specify '#annotation_metadata' do
     expect(test_is_data_annotation_subclass_instance.annotation_metadata).to eq({tags: {total: 0}})
   end
+
+  context '#annotation_metadata data_attributes on community data' do
+    let(:source) { FactoryBot.create(:valid_source_bibtex) }
+    let(:other_project) { FactoryBot.create(:valid_project, by: Current.user_id) }
+
+    before do
+      FactoryBot.create(:valid_data_attribute, attribute_subject: source)
+      FactoryBot.create(:valid_data_attribute, attribute_subject: source, project: other_project)
+    end
+
+    specify 'with project_id counts only that project' do
+      expect(source.annotation_metadata(Current.project_id)[:data_attributes][:total]).to eq(1)
+    end
+
+    specify 'without project_id counts all' do
+      expect(source.annotation_metadata[:data_attributes][:total]).to eq(2)
+    end
+  end
 end
 
 class TestIsDataAnnotation < ApplicationRecord
