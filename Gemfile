@@ -2,7 +2,7 @@ source 'https://rubygems.org'
 
 gem 'rack-cors', '~> 3.0', require: 'rack/cors'
 
-ruby '>= 3.2', '< 3.5.0'
+ruby '>= 3.3', '< 4.1.0'
 
 gem 'rake', '~> 13.0'
 gem 'rails', '~> 8.1.0'
@@ -37,9 +37,9 @@ gem 'json', '>= 2.21.2', '< 3.0' # TODO: Remove this line when compatibility is 
 
 # Geo
 gem 'ffi-geos', '~> 2.5.0'
-gem 'rgeo', '~> 3.0'
+gem 'rgeo', '~> 3.1'
 gem 'rgeo-geojson', '~> 2.1', '>= 2.1.1'
-gem 'rgeo-proj4', '~> 4.0'
+gem 'rgeo-proj4', '~> 5.0'
 gem 'rgeo-shapefile', '~> 3.0'
 
 gem 'postgresql_cursor', '~> 0.6.1'
@@ -140,13 +140,13 @@ gem 'ruby-units', '~> 4.1.0', require: 'ruby_units/namespaced'
 gem 'colrapi', '~> 0.1.1'
 gem 'hookkaido', '~> 0.1.1'
 
-gem 'nasturtium'
+gem 'nasturtium', '>= 0.1.2'
 
 # Nexus
 gem 'nexus_parser', '~> 1.2.2'
 
 # Global Names
-gem 'gnfinder', '~> 1.0'
+gem 'gnfinder', '>= 1.0.4'
 
 # Minor Utils/helpers
 gem 'amazing_print', '~> 2.0'
@@ -209,8 +209,8 @@ end
 group :test do
   gem 'capybara', '~> 3.18'
 
-  gem 'codecov', '~> 0.6.0'
-  # gem 'simplecov', require: false # coming from codecov, do we need this require?
+  gem 'simplecov', '~> 1.3.0', require: false
+  gem 'simplecov-cobertura', '~> 4.0', require: false
 
   gem 'database_cleaner', '~> 2.0'
   gem 'database_cleaner-active_record', '2.2.1' # TODO: Remove when instability issues are solved
