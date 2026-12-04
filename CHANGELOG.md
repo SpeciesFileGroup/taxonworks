@@ -26,6 +26,7 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 - Replaced the jQuery tablesorter plugin with a native sorter.
 - System news bar: titles are now always underlined and the whole bar is clickable, making it clear that news items are links
 - `/api/v1/otus/:id/taxonomy`: include non-synonym invalid names in OTU taxonomy inventory descendant [#5201]
+- Uniformized some UI labels: always use the full "Data Attributes" when referring to a model's user-created Data Attributes, use just "Attributes" when referring to non-DataAttribute/built-in model values [#4974]
 - Updated Ruby gems
 
 ### Fixed
@@ -44,6 +45,7 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 - `api/v1/biological_associations/extended` error when a Biological Association isn't from and to an OTU
 
 [#2153]: https://github.com/SpeciesFileGroup/taxonworks/issues/2153
+[#4974]: https://github.com/SpeciesFileGroup/taxonworks/issues/4974
 [#5198]: https://github.com/SpeciesFileGroup/taxonworks/issues/5198
 [#5185]: https://github.com/SpeciesFileGroup/taxonworks/issues/5192
 [#5192]: https://github.com/SpeciesFileGroup/taxonworks/issues/5192

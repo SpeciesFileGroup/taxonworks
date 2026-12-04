@@ -240,5 +240,6 @@ Use the same label for the same concept in every task. In particular, never labe
 | **Predicate** | The controlled vocabulary term (CVT) used as a data attribute's key; use it where the user selects the CVT itself | `BiogeographicRegion` |
 
 - Panels that show or edit predicate/value pairs on a record are labeled "Data attributes", not "Custom attributes" or "Attributes".
+- Choose between "Data attributes" and "Predicate" by what the user is doing: entering, viewing or filtering on values is "Data attributes" (Comprehensive digitization panel, Filter facet); choosing which CVT(s) to work with is "Predicate" (Multi-update and Field synchronize selectors). A "Data attributes" section may contain a "Predicate" column or selector for its key.
 - Never shorten "Data attribute(s)" to "Attribute(s)", even where space is tight; that label is reserved for model attributes.
 - "Import attribute" (`ImportAttribute`) is a separate concept and keeps its own label.
