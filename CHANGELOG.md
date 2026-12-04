@@ -103,6 +103,7 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 - The PDF toolbar overlaps the scroll button
 - Outdated Names linker task from Filter Collection Objects reported wrong results for invalid names under a subgenus [#5115]
 - Improved coverage at https://rdoc.taxonworks.org/
+- Taxon determinations not consistently returned in position order
 
 [#200]: https://github.com/SpeciesFileGroup/taxonpages/issues/200
 [#5115]: https://github.com/SpeciesFileGroup/taxonworks/issues/5115
