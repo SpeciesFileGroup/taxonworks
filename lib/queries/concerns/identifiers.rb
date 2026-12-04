@@ -231,13 +231,22 @@ module Queries::Concerns::Identifiers
     patterns = match_identifiers_patterns
     cached = identifier_table[:cached]
 
-    if match_identifiers_partial?
-      cached.matches_any(patterns, nil, !match_identifiers_caseless?)
-    elsif match_identifiers_caseless?
-      Arel::Nodes::NamedFunction.new('LOWER', [cached]).in(patterns)
-    else
-      cached.in(patterns)
-    end
+    condition =
+      if match_identifiers_partial?
+        cached.matches_any(patterns, nil, !match_identifiers_caseless?)
+      elsif match_identifiers_caseless?
+        Arel::Nodes::NamedFunction.new('LOWER', [cached]).in(patterns)
+      else
+        cached.in(patterns)
+      end
+
+    return condition if project_id.blank?
+
+    # Limits the scan to the project's identifiers; the outer project
+    # restriction is applied too late to help. Global identifiers on
+    # community objects (e.g. ORCIDs) have no project.
+    project = identifier_table[:project_id]
+    condition.and(project.in([*project_id]).or(project.eq(nil)))
   end
 
   def match_identifiers_facet
