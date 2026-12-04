@@ -203,6 +203,12 @@ module Queries::Concerns::Identifiers
     ids
   end
 
+  # Partial matching skips identifiers whose type matches this (LIKE)
+  # pattern: a fragment of a UUID isn't a meaningful match, and leaving
+  # UUIDs (over half of all identifiers) out keeps the trigram index on
+  # `cached` small. Must stay in step with that index's WHERE clause.
+  MATCH_IDENTIFIERS_PARTIAL_EXCLUDED_TYPES = 'Identifier::Global::Uuid%'.freeze
+
   # @return [Boolean]
   #   partial matching only applies to match_identifiers_type 'identifier'
   def match_identifiers_partial?
@@ -233,7 +239,10 @@ module Queries::Concerns::Identifiers
 
     condition =
       if match_identifiers_partial?
+        # Case sensitive `NOT LIKE`, as in the index's WHERE clause, so the
+        # planner can use the index
         cached.matches_any(patterns, nil, !match_identifiers_caseless?)
+          .and(identifier_table[:type].does_not_match(MATCH_IDENTIFIERS_PARTIAL_EXCLUDED_TYPES, nil, true))
       elsif match_identifiers_caseless?
         Arel::Nodes::NamedFunction.new('LOWER', [cached]).in(patterns)
       else
@@ -530,6 +539,8 @@ module Queries::Concerns::Identifiers
             .where(sid: { identifier_object_type: referenced_klass.base_class.name })
             .group('sid.identifier_object_id')
             .select('sid.identifier_object_id, MIN(p.position) AS s')
+          # As in match_identifiers_cached_condition
+          i = i.where.not('sid.type LIKE ?', MATCH_IDENTIFIERS_PARTIAL_EXCLUDED_TYPES) if match_identifiers_partial?
 
           target_query = referenced_klass
             .with(matched_objects: target_query.select("#{table.name}.id"), sid: i)

@@ -139,7 +139,7 @@ const MATCH_OPTIONS = [
   {
     label: 'Partial',
     value: true,
-    help: "A value matches any identifier containing it, e.g. '1234' matches 'INHS 1234' and 'INHS 12345'."
+    help: "A value matches any identifier containing it, e.g. '1234' matches 'INHS 1234' and 'INHS 12345'. UUIDs are not partially matched."
   }
 ]
 

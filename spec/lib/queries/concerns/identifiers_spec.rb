@@ -186,6 +186,34 @@ describe Queries::Concerns::Identifiers, type: :model, group: [:identifiers, :fi
       expect(query.all).to contain_exactly()
     end
 
+    context 'with UUIDs' do
+      let!(:uuid) { SecureRandom.uuid }
+
+      before do
+        Identifier::Global::Uuid::TaxonworksDwcOccurrence.create!(identifier: uuid, identifier_object: co1)
+      end
+
+      specify 'does not match part of a UUID' do
+        query.match_identifiers = uuid[0..12]
+        query.match_identifiers_partial = true
+        expect(query.all).to contain_exactly()
+      end
+
+      specify 'still matches a whole UUID exactly' do
+        query.match_identifiers = uuid
+        expect(query.all).to contain_exactly(co1)
+      end
+
+      specify 'sort as listed ignores UUIDs' do
+        # '4' is in co2's catalog number; co1 only matches second
+        query.match_identifiers = "4\nsecond 1"
+        query.match_identifiers_delimiter = '\n'
+        query.match_identifiers_partial = true
+        query.order_by = :match_identifiers
+        expect(query.all.to_a).to eq([co2, co1])
+      end
+    end
+
     specify 'is ignored for dwc_occurrence_id' do
       query.match_identifiers = 'abc'
       query.match_identifiers_type = 'dwc_occurrence_id'
