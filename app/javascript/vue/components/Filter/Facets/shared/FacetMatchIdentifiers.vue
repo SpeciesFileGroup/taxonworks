@@ -27,7 +27,10 @@
           Match case
         </label>
       </div>
-      <div class="field">
+      <div
+        v-if="allowPartial"
+        class="field"
+      >
         <ul class="no_bullets">
           <li
             v-for="item in MATCH_OPTIONS"
@@ -141,7 +144,7 @@ const MATCH_OPTIONS = [
 ]
 
 const TYPE_HELP = {
-  internal: 'Internal identifiers are TaxonWorks record IDs, e.g. collecting_events.id values like 123.',
+  internal: 'TaxonWorks record IDs, e.g. 123.',
   identifier: "Identifiers as displayed, e.g. 'INHS 1234'."
 }
 
@@ -157,6 +160,12 @@ const props = defineProps({
   rows: {
     type: Number,
     default: 5
+  },
+
+  // Off where each listed value must pair with a single record
+  allowPartial: {
+    type: Boolean,
+    default: true
   }
 })
 
@@ -185,14 +194,19 @@ useHotkey(shortcuts.value)
 const identifiersCount = computed(
   () =>
     delimiter.value &&
-    matchIdentifiers.value?.split(
-      delimiter.value.replace(/\\n/g, '\n').replace(/\\t/g, '\t')
-    ).length
+    matchIdentifiers.value
+      ?.split(delimiter.value.replace(/\\n/g, '\n').replace(/\\t/g, '\t'))
+      .filter((i) => i.trim()).length
 )
 
 // Partial only applies to identifier matching
 function partialParam() {
-  return (isPartial.value && type.value === TYPE_PARAMETERS.Identifier) || undefined
+  return (
+    (props.allowPartial &&
+      isPartial.value &&
+      type.value === TYPE_PARAMETERS.Identifier) ||
+    undefined
+  )
 }
 
 const params = computed({

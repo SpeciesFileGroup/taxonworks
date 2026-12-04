@@ -127,7 +127,8 @@ module Queries::Concerns::Identifiers
     end
 
     def match_identifiers_delimiter
-      return ',' if @match_identifiers_delimiter.nil?
+      # '' would split the list into single characters
+      return ',' if @match_identifiers_delimiter.nil? || @match_identifiers_delimiter == ''
 
       case @match_identifiers_delimiter
       when '\n', "\n"
@@ -496,14 +497,20 @@ module Queries::Concerns::Identifiers
         when 'internal'
           o = "array_position(ARRAY[#{ids.join(',')}], #{table.name}.id)"
           target_query = target_query.order(Arel.sql(o))
-        else
+        when 'identifier', 'dwc_occurrence_id'
           # Position of the first listed value each object's identifiers
           # match, one row per object.
           patterns = match_identifiers_patterns
             .collect { |i| ApplicationRecord.connection.quote(i) }.join(',')
 
-          cached = match_identifiers_caseless? ? 'LOWER(sid.cached)' : 'sid.cached'
-          comparison = match_identifiers_partial? ? 'LIKE' : '='
+          # As in match_identifiers_cached_condition
+          if match_identifiers_partial?
+            cached = 'sid.cached'
+            comparison = match_identifiers_caseless? ? 'ILIKE' : 'LIKE'
+          else
+            cached = match_identifiers_caseless? ? 'LOWER(sid.cached)' : 'sid.cached'
+            comparison = '='
+          end
 
           i = ::Identifier
             .from('identifiers sid')
@@ -512,7 +519,8 @@ module Queries::Concerns::Identifiers
             .group('sid.identifier_object_id')
             .select('sid.identifier_object_id, MIN(p.position) AS s')
 
-          i = i.where(sid: { project_id: }) if project_id.present?
+          # Global identifiers on community objects (e.g. ORCIDs) have no project
+          i = i.where(sid: { project_id: [*project_id, nil] }) if project_id.present?
 
           target_query = target_query.with(sid: i)
             .joins("JOIN sid on sid.identifier_object_id = #{table.name}.id")

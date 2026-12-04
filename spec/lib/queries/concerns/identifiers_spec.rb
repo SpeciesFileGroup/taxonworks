@@ -93,6 +93,32 @@ describe Queries::Concerns::Identifiers, type: :model, group: [:identifiers, :fi
     expect(query.all.pluck(:id)).to contain_exactly(co2.id)
   end
 
+  specify '#match_identifiers_delimiter blank falls back to the default' do
+    query.match_identifiers = "#{i1.cached}"
+    query.match_identifiers_delimiter = ''
+    query.match_identifiers_type = 'identifier'
+    query.match_identifiers_partial = true
+    expect(query.all.pluck(:id)).to contain_exactly(co1.id)
+  end
+
+  specify 'order_by :match_identifiers without a match_identifiers_type does not narrow results' do
+    query.match_identifiers = i1.cached
+    query.order_by = :match_identifiers
+    expect(query.all.pluck(:id)).to contain_exactly(co1.id, co2.id)
+  end
+
+  specify 'order_by :match_identifiers keeps identifiers outside any project' do
+    person = FactoryBot.create(:valid_person)
+    orcid = FactoryBot.create(:identifier_global_orcid, identifier_object: person, identifier: 'http://orcid.org/0000-0002-1825-0097')
+    expect(orcid.reload.project_id).to be_nil
+
+    q = Queries::Person::Filter.new({})
+    q.match_identifiers = orcid.cached
+    q.match_identifiers_type = 'identifier'
+    q.order_by = :match_identifiers
+    expect(q.all.pluck(:id)).to eq([person.id])
+  end
+
   context "match_identifiers_type 'dwc_occurrence_id'" do
     let!(:uuid) { SecureRandom.uuid }
 
