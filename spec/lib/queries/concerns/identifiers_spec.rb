@@ -79,10 +79,37 @@ describe Queries::Concerns::Identifiers, type: :model, group: [:identifiers, :fi
   end
 
   specify '#match_identifiers 2 #match_identifiers_caseless' do
-    query.match_identifiers = "a,b,  #{n1.short_name.downcase} 123 \n\n,  c, #{co1.id}, 99"
+    i1.update!(identifier: 'A123') # mixed case on both sides
+    query.match_identifiers = "a,b,  #{i1.cached.swapcase} \n\n,  c, #{co1.id}, 99"
     query.match_identifiers_type = 'identifier'
     query.match_identifiers_caseless = true
     expect(query.all.pluck(:id)).to contain_exactly(co1.id)
+  end
+
+  specify '#match_identifiers 2 #match_identifiers_caseless false' do
+    query.match_identifiers = "#{n1.short_name.swapcase} 123, #{n2.short_name} 453"
+    query.match_identifiers_type = 'identifier'
+    query.match_identifiers_caseless = false
+    expect(query.all.pluck(:id)).to contain_exactly(co2.id)
+  end
+
+  context "match_identifiers_type 'dwc_occurrence_id'" do
+    let!(:uuid) { SecureRandom.uuid }
+
+    before do
+      Identifier::Global::Uuid::TaxonworksDwcOccurrence.create!(identifier: uuid, identifier_object: co1)
+      query.match_identifiers_type = 'dwc_occurrence_id'
+    end
+
+    specify 'matches the occurrence UUID' do
+      query.match_identifiers = "#{uuid}, 99"
+      expect(query.all.pluck(:id)).to contain_exactly(co1.id)
+    end
+
+    specify 'does not match other identifier types' do
+      query.match_identifiers = "#{n2.short_name} 453"
+      expect(query.all.pluck(:id)).to contain_exactly()
+    end
   end
 
   context '#match_identifiers_partial' do
