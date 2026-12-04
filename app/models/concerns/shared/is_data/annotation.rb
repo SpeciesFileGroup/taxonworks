@@ -144,8 +144,26 @@ module Shared::IsData::Annotation
       end
     end
 
+    h.each { |t, v| v[:scope] = annotation_scope(t) }
+
     # For display consistency
     h.sort_by { |key, _value| ANNOTATION_TYPES.index(key) }.to_h
+  end
+
+  # @return [String]
+  #   'community' when annotations of this type are shared across projects,
+  #   'mixed' when only some subtypes are (e.g. Identifier::Global), 'project' otherwise
+  def annotation_scope(annotation_type)
+    return 'project' unless ::Shared::DualAnnotator::ALWAYS_COMMUNITY.include?(self.class.base_class.name)
+
+    case annotation_type.to_sym
+    when :alternate_values
+      'community'
+    when :identifiers
+      'mixed'
+    else
+      'project'
+    end
   end
 
 protected

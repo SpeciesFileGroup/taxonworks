@@ -33,9 +33,20 @@
                 class="radial-annotator-template panel"
                 v-if="currentAnnotator"
               >
-                <h2 class="capitalize view-title">
-                  {{ currentAnnotator.replace('_', ' ') }}
-                </h2>
+                <div class="flex-separate middle">
+                  <h2 class="capitalize view-title">
+                    {{ currentAnnotator.replace('_', ' ') }}
+                  </h2>
+                  <VBadge
+                    v-if="sharedScope"
+                    v-tooltip="sharedScope.tooltip"
+                    class="line-nowrap"
+                    color="yellow"
+                    tabindex="0"
+                  >
+                    {{ sharedScope.label }}
+                  </VBadge>
+                </div>
                 <component
                   v-if="isMetadataLoaded"
                   class="radial-annotator-container"
@@ -88,6 +99,7 @@
 <script setup>
 import { ref, computed, watch, onBeforeMount, onBeforeUnmount } from 'vue'
 import { ajaxCall } from '@/helpers'
+import { vTooltip } from '@/directives'
 import { useShortcuts } from '@/components/radials/composables/useShortcuts'
 import { Tag } from '@/routes/endpoints'
 import { RadialAnnotatorEventEmitter } from '@/utils/index.js'
@@ -97,6 +109,7 @@ import VModal from '@/components/ui/Modal.vue'
 import VSpinner from '@/components/ui/VSpinner.vue'
 import VBtn from '@/components/ui/VBtn/index.vue'
 import VIcon from '@/components/ui/VIcon/index.vue'
+import VBadge from '@/components/ui/VBadge/VBadge.vue'
 import Icons from './images/icons.js'
 import ContextMenu from './components/contextMenu'
 import RadialHeader from '../shared/RadialHeader.vue'
@@ -181,7 +194,7 @@ const defaultTag = ref(null)
 const menuOptions = computed(() => {
   const endpoints = metadata.value.endpoints || {}
 
-  const slices = Object.entries(endpoints).map(([annotator, { total }]) => ({
+  const slices = Object.entries(endpoints).map(([annotator, { total, scope }]) => ({
     name: annotator,
     label: (annotator.charAt(0).toUpperCase() + annotator.slice(1)).replace(
       '_',
@@ -189,7 +202,13 @@ const menuOptions = computed(() => {
     ),
     innerPosition: 1.7,
     svgAttributes: {
-      class: currentAnnotator.value === annotator ? 'slice active' : 'slice'
+      class: [
+        'slice',
+        isSharedScope(scope) && 'slice-shared',
+        currentAnnotator.value === annotator && 'active'
+      ]
+        .filter(Boolean)
+        .join(' ')
     },
     slices: total
       ? [
@@ -227,6 +246,24 @@ const menuOptions = computed(() => {
     slices
   }
 })
+
+const SHARED_SCOPES = {
+  community: {
+    label: 'Shared across projects',
+    tooltip:
+      'These annotations are shared with all projects. Anything added, edited or deleted here is seen by every project.'
+  },
+  mixed: {
+    label: 'Partially shared',
+    tooltip:
+      'Some types of these annotations are shared with all projects. Anything shared that is added, edited or deleted here is seen by every project.'
+  }
+}
+
+const sharedScope = computed(
+  () =>
+    SHARED_SCOPES[metadata.value?.endpoints?.[currentAnnotator.value]?.scope]
+)
 
 const metadataCount = computed(() => {
   if (metadata.value) {
@@ -293,6 +330,10 @@ onBeforeMount(() => {
 onBeforeUnmount(() => {
   RadialAnnotatorEventEmitter.removeListener('reset', resetAnnotator)
 })
+
+function isSharedScope(scope) {
+  return scope === 'community' || scope === 'mixed'
+}
 
 function isComponentExist(componentName) {
   return SLICE[componentName]
@@ -457,6 +498,10 @@ defineExpose({ openRadialMenu: displayAnnotator })
     tspan {
       fill: var(--text-color);
     }
+  }
+
+  path.slice-shared {
+    fill: var(--color-shared-bg);
   }
 
   path.active {
