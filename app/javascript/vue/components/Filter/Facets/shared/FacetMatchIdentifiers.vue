@@ -1,6 +1,6 @@
 <template>
   <FacetContainer>
-    <h3>
+    <h3 :data-help="FACET_HELP">
       Matching identifiers
       <template v-if="identifiersCount"> ({{ identifiersCount }}) </template>
     </h3>
@@ -19,7 +19,7 @@
         />
       </div>
       <div class="field">
-        <label>
+        <label data-help="If checked, upper and lower case must match. Otherwise case is ignored.">
           <input
             type="checkbox"
             v-model="matchCase"
@@ -33,7 +33,7 @@
             v-for="item in MATCH_OPTIONS"
             :key="item.label"
           >
-            <label>
+            <label :data-help="item.help">
               <input
                 type="radio"
                 :value="item.value"
@@ -47,7 +47,7 @@
       </div>
 
       <div class="field label-above">
-        <label><b>Delimiter</b></label>
+        <label data-help="The character that separates values in the list."><b>Delimiter</b></label>
         <span class="display-block">
           <i>Use </i>\n<i> for newlines, </i>\t<i> for tabs.</i>
         </span>
@@ -77,7 +77,7 @@
         </ul>
       </div>
       <div class="field">
-        <label>
+        <label data-help="Order results by the position in the list of the first value each record matches.">
           <input
             type="checkbox"
             v-model="sortBy"
@@ -130,18 +130,23 @@ const TYPE_PARAMETERS = {
 const MATCH_OPTIONS = [
   {
     label: 'Exact',
-    value: false
+    value: false,
+    help: "A value must equal the whole identifier as displayed, including any namespace prefix, e.g. 'INHS 1234'."
   },
   {
     label: 'Partial',
-    value: true
+    value: true,
+    help: "A value matches any identifier containing it, e.g. '1234' matches 'INHS 1234' and 'INHS 12345'."
   }
 ]
 
 const TYPE_HELP = {
   internal: 'Internal identifiers are TaxonWorks record IDs, e.g. collecting_events.id values like 123.',
-  identifier: undefined
+  identifier: "Identifiers as displayed, e.g. 'INHS 1234'."
 }
+
+const FACET_HELP =
+  'Records with an identifier matching any value in the list. Blank lines are ignored. Collection objects and extracts also match through the identifiers of containers holding them.'
 
 const props = defineProps({
   modelValue: {
