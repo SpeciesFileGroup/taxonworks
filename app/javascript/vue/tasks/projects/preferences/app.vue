@@ -1,7 +1,7 @@
 <template>
   <div>
     <VSpinner v-if="isLoading" />
-    <h1>Project - Customize attributes.</h1>
+    <h1>Project - Customize data attributes.</h1>
     <a
       class="cursor-pointer"
       @click="goBack"
