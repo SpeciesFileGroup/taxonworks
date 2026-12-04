@@ -59,7 +59,7 @@
               name="attention"
               color="attention"
               small
-              title="This field is not editable"
+              title="This attribute is not editable"
             />
             <a
               :href="`${RouteNames.ProjectVocabulary}?limit=100&model=${model}&attribute=${attr}`"

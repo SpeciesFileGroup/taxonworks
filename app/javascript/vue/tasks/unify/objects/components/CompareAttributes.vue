@@ -20,7 +20,7 @@
       <table class="table-striped table-cells-border full_width">
         <thead>
           <tr>
-            <th class="font-bold">Field</th>
+            <th class="font-bold">Attribute</th>
             <th class="font-bold">Keep</th>
             <th class="font-bold">Destroy</th>
           </tr>

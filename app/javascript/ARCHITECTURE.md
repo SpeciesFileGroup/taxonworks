@@ -231,14 +231,14 @@ import VModal from '@/components/ui/Modal.vue'
 
 ## 13. UI Terminology
 
-Use the same label for the same concept in every task. In particular, never label a model column "Attribute": "Attribute" may only ever mean a data attribute.
+Use the same label for the same concept in every task. In particular, never label a data attribute bare "Attribute": always "Data attribute".
 
 | Label | Means | Example |
 | --- | --- | --- |
-| **Field** | A built-in column on a model, defined in TaxonWorks source | `verbatim_habitat`, `start_date_year` |
+| **Attribute** | A built-in attribute (column) of any model, defined in TaxonWorks source | `verbatim_habitat`, `start_date_year` |
 | **Data attribute** | A value attached to an object, keyed by a Predicate (`InternalAttribute`) | `BiogeographicRegion = "Malagasy"` |
 | **Predicate** | The controlled vocabulary term (CVT) used as a data attribute's key; use it where the user selects the CVT itself | `BiogeographicRegion` |
 
-- Panels that show or edit predicate/value pairs on a record are labeled "Data attributes", not "Custom attributes".
-- "Attribute(s)" alone is acceptable shorthand for data attributes where space is tight and the context is unambiguous (e.g. a table column next to "Value"), but prefer "Data attribute(s)" in panel and section titles.
+- Panels that show or edit predicate/value pairs on a record are labeled "Data attributes", not "Custom attributes" or "Attributes".
+- Never shorten "Data attribute(s)" to "Attribute(s)", even where space is tight; that label is reserved for model attributes.
 - "Import attribute" (`ImportAttribute`) is a separate concept and keeps its own label.
