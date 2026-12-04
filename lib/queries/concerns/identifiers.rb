@@ -521,17 +521,18 @@ module Queries::Concerns::Identifiers
             comparison = '='
           end
 
+          # Only the identifiers of objects the filter matched are compared,
+          # not every identifier of the type.
           i = ::Identifier
             .from('identifiers sid')
+            .joins('JOIN matched_objects ON matched_objects.id = sid.identifier_object_id')
             .joins("JOIN unnest(ARRAY[#{patterns}]::text[]) WITH ORDINALITY AS p(pattern, position) ON #{cached} #{comparison} p.pattern")
             .where(sid: { identifier_object_type: referenced_klass.base_class.name })
             .group('sid.identifier_object_id')
             .select('sid.identifier_object_id, MIN(p.position) AS s')
 
-          # Global identifiers on community objects (e.g. ORCIDs) have no project
-          i = i.where(sid: { project_id: [*project_id, nil] }) if project_id.present?
-
-          target_query = target_query.with(sid: i)
+          target_query = referenced_klass
+            .with(matched_objects: target_query.select("#{table.name}.id"), sid: i)
             .joins("JOIN sid on sid.identifier_object_id = #{table.name}.id")
             .order('sid.s', "#{table.name}.id") # id breaks ties so pages are stable
         end
