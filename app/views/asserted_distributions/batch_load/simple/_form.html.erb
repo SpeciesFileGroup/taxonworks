@@ -4,7 +4,18 @@
   <div class="field margin-small-top">
     <%= label_tag :data_origin, 'Preferred gazetteer', title: 'When a name matches multiple gazetteer records, choose the record from this gazetteer if possible.' -%>
     <br>
-    <%= geographic_area_data_origin_select_tag -%>
+    <%= geographic_area_data_origin_select_tag(params[:data_origin]) -%>
+  </div>
+
+  <div class="field margin-small-top">
+    <%= hidden_field_tag :is_original_default, '0', id: nil -%>
+    <%= check_box_tag :is_original_default, '1', params[:is_original_default] == '1' -%>
+    <%= label_tag :is_original_default, 'Make citations original' -%>
+    <div class="subtle fixed_width_third_viewport">
+      A line's citation is made original unless its asserted distribution
+      already has an original citation. An is_original value (true or false)
+      on a line overrides this.
+    </div>
   </div>
 
     <%= content_for :warn_level -%>

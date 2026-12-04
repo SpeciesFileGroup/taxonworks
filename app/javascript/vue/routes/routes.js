@@ -64,12 +64,14 @@ const RouteNames = {
   ImageMatrix: '/tasks/observation_matrices/image_matrix',
   InteractiveKeys: '/tasks/observation_matrices/interactive_key',
   LeadsHub: '/tasks/leads/hub',
+  LightTable: '/tasks/images/light_table',
   ManageBiocurationTask:
     '/tasks/controlled_vocabularies/biocuration/build_collection',
   ManageControlledVocabularyTask: '/tasks/controlled_vocabularies/manage',
   MatchCollectionObject: '/tasks/collection_objects/match',
   MaterialExamined: '/tasks/otus/material_examined',
   MatchOtuByTaxonName: '/tasks/otus/match_by_taxon_name',
+  MatchSources: '/tasks/sources/match',
   MatrixRowCoder: '/tasks/observation_matrices/row_coder/index',
   NewAssertedDistribution:
     '/tasks/asserted_distributions/new_asserted_distribution',

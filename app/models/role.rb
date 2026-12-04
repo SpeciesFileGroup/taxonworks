@@ -44,8 +44,6 @@ class Role < ApplicationRecord
   polymorphic_annotates(:role_object, presence_validate: false)
   acts_as_list scope: [:type, :role_object_type, :role_object_id]
 
-  # !! Has to be after after_save to not interfer with initial calls
-  # !! TODO: revist
   after_commit :set_cached
 
   belongs_to :organization, inverse_of: :roles

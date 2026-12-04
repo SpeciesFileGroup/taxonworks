@@ -67,6 +67,7 @@
           :target="objectType"
           :add-tabs="['upload', 'filter']"
           pin-section="Images"
+          pin-type="Image"
           @selected="createDepiction"
         >
           <template #upload>

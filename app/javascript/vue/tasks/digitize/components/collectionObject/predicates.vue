@@ -4,6 +4,7 @@
     :object-id="collectionObject.id"
     :object-type="COLLECTION_OBJECT"
     :model="COLLECTION_OBJECT"
+    legend=""
     @on-update="setAttributes"
   />
 </template>

@@ -1,0 +1,7 @@
+otu_id	geographic_area_id	source_id	pages	is_original
+100	110	120	12	
+100	110	121	13-14	T
+100	111	120		false
+100	112	120		yes
+100	113	120		TRUE
+100	113	120	5	

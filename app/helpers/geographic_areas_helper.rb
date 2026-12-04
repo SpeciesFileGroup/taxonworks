@@ -44,8 +44,16 @@ module GeographicAreasHelper
     end
   end
 
-  def geographic_area_data_origin_select_tag
-    select_tag(:data_origin, options_for_select(GeographicArea.pluck(:data_origin).uniq), include_blank: true)
+  # @param selected [String, nil] the data_origin to preselect
+  def geographic_area_data_origin_select_tag(selected = nil)
+    select_tag(
+      :data_origin,
+      options_for_select(
+        GeographicArea.distinct.order(:data_origin).pluck(:data_origin),
+        selected
+      ),
+      include_blank: true
+    )
   end
 
 end

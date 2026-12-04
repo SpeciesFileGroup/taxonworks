@@ -242,12 +242,6 @@ class OtusController < ApplicationController
       filename: "otus_#{DateTime.now}.tsv"
   end
 
-  # GET api/v1/otus/by_name/:name?token=:token&project_id=:id
-  def by_name
-    @otu_name = params.require(:name)
-    @otu_ids = ::Queries::Otu::Autocomplete.new(@otu_name, project_id: params.require(:project_id)).all.pluck(:id)
-  end
-
   # GET /otus/select_options?target=TaxonDetermination
   def select_options
     @otus = Otu.select_optimized(sessions_current_user_id, sessions_current_project_id, params.require(:target), params['ba_target'])
@@ -421,8 +415,8 @@ class OtusController < ApplicationController
   # GET /api/v1/otus/:id/inventory/type_material
   def api_type_material_inventory
     @type_materials = TypeMaterial.where(protonym_id: @otu.taxon_name&.valid_taxon_name&.historical_taxon_names&.select(:id))
-      .eager_load(:protonym)
-      .includes(collection_object: [:collecting_event, :repository, :dwc_occurrence, :biocuration_classes, :identifiers])
+      .joins(:protonym)
+      .preload(:protonym, collection_object: [:collecting_event, :repository, :dwc_occurrence, :biocuration_classes, :identifiers])
       .order('taxon_names.cached_is_valid DESC, taxon_names.cached_nomenclature_date, type_materials.id')
 
     render '/otus/api/v1/inventory/type_material'
@@ -524,10 +518,10 @@ class OtusController < ApplicationController
     tn_result = nil
     otu = nil
 
-    # ColCreator's own transaction joins this one, so an ambiguous OTU rolls
-    # back the TaxonNames too.
+    # CatalogueOfLifeCreator's own transaction joins this one, so an ambiguous
+    # OTU rolls back the TaxonNames too.
     ::ActiveRecord::Base.transaction do
-      tn_result = ::Autoselect::TaxonName::ColCreator.new(
+      tn_result = ::Autoselect::TaxonName::CatalogueOfLifeCreator.new(
         rows:     autoselect_col_create_params,
         col_code: params[:col_code],
         project_id: sessions_current_project_id,
@@ -546,7 +540,7 @@ class OtusController < ApplicationController
       taxon_name_id: tn_result[:taxon_name_id],
       global_id: otu.to_global_id.to_s
     }
-  rescue ::Autoselect::TaxonName::ColCreator::CreationError => e
+  rescue ::Autoselect::TaxonName::CatalogueOfLifeCreator::CreationError => e
     render json: {
       error:           e.message,
       failed_col_name: e.col_name,
