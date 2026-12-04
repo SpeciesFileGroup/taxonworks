@@ -68,6 +68,7 @@ import {
   nextTick
 } from 'vue'
 import { useEventListener } from '@/composables'
+import { isMac } from '@/helpers/os'
 import { useLightTable } from './composables/useLightTable.js'
 import LightTableCanvas from './components/LightTableCanvas.vue'
 import LightTableToolbar from './components/LightTableToolbar.vue'
@@ -194,8 +195,11 @@ function onKeyDown(e) {
     }
   } else if (e.key === 'Escape') {
     lightTable.clearSelection()
-  } else if (e.key === 'a' && (e.ctrlKey || e.metaKey)) {
+  } else if (e.code === 'KeyA' && (isMac() ? e.ctrlKey : e.altKey)) {
     lightTable.selectOnly(lightTable.items.map((it) => it.id))
+    e.preventDefault()
+  } else if (e.code === 'KeyI' && (isMac() ? e.ctrlKey : e.altKey)) {
+    lightTable.invertSelection()
     e.preventDefault()
   }
 }
@@ -243,6 +247,7 @@ defineExpose({
   getRegionOfItem: lightTable.getRegionOfItem,
   selectOnly: lightTable.selectOnly,
   clearSelection: lightTable.clearSelection,
+  invertSelection: lightTable.invertSelection,
   exportLayout: lightTable.exportLayout,
   fitAll: lightTable.fitAll,
   fitSelection: lightTable.fitSelection,
