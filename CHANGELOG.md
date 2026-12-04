@@ -14,8 +14,8 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 - `api/v1/preparation_types.json|csv`
 - Occurrences importer: Cite imported Otu, TaxonName, CollectionObject, FieldOccurrence, CollectingEvent, and TypeMaterial records via `TW:<Model>:source_id`, `TW:<Model>:source_pages`, and `TW:<Model>:source_is_original` (e.g. `TW:TaxonName:source_id`) [#2153]
 - Asserted distribution batch load: `pages` and `is_original` columns, and an option to make the citation of each new asserted distribution original [#5186]
-- Light table task
-- Match Sources task (match citation strings to Sources in TaxonWorks)
+- Light table task [#42]
+- Match Sources task (match citation strings to Sources in TaxonWorks) [#5002]
 - Filter images: with/without attribution facet
 - Filter sounds: attribution facets (creator, editor, owner, copyright holder, license, copyright year, with/without attribution)
 - Browse OTU: synonyms to descendants panel
@@ -31,21 +31,23 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 
 ### Fixed
 
-- Fixed some annotor scoping issues (e.g. Verifiers showing up on Community data)
+- Fixed some annotator scoping issues (e.g. Verifiers showing up on Community data)
 - Restore Batch Descriptor preview functionality [#5185]
-- Serial name change doesn't cascaded to Source cached [#5192]
+- Serial name change doesn't cascade to Source cached [#5192]
 - Darwin Core Media Extension Preview
 - Browse OTU link in OTU show page (Report) and taxon determination links not loading the OTU in the task
 - Pinboard buttons do not synchronize across browser tabs [#5167]
 - Fix some table columns sorting by text rather than number (Project page's 'last seen', 'time in project'; Data tab list tables' 'last updated'; Downloads list table's 'expires') [#5175]
 - Keyboard shortcuts: Alt key stays active after typing a character with an Alt + number [#5181]
-- Asserted distribution batch load only imported one citation per OTU/area pair [#5131]
+- Asserted distribution batch load could only import one citation per OTU/area pair [#5131]
 - Asserted distribution batch load: 'Preferred gazetteer' chosen for preview was not kept for create [#5186]
 - Include id of the existing Document when error message "Error uploading document: has already been taken" is shown
 - `api/v1/biological_associations/extended` error when a Biological Association isn't from and to an OTU
 
+[#42]: https://github.com/SpeciesFileGroup/taxonworks/issues/42
 [#2153]: https://github.com/SpeciesFileGroup/taxonworks/issues/2153
 [#4974]: https://github.com/SpeciesFileGroup/taxonworks/issues/4974
+[#5002]: https://github.com/SpeciesFileGroup/taxonworks/issues/5002
 [#5198]: https://github.com/SpeciesFileGroup/taxonworks/issues/5198
 [#5185]: https://github.com/SpeciesFileGroup/taxonworks/issues/5192
 [#5192]: https://github.com/SpeciesFileGroup/taxonworks/issues/5192
