@@ -102,20 +102,6 @@ describe DataAttribute, type: :model, group: :annotators do
       end
     end
 
-    context 'attached to community data is always community' do
-      let(:s) { FactoryBot.create(:valid_serial) }
-
-      specify 'for an import attribute' do
-        att = ImportAttribute.create!(import_predicate: 'foo', value: '6', attribute_subject: s)
-        expect(att.project_id).to eq(nil)
-      end
-
-      specify 'for an internal attribute' do
-        att = InternalAttribute.create!(predicate: p, value: '6', attribute_subject: s)
-        expect(att.project_id).to eq(nil)
-      end
-    end
-
     context 'attached to community data with is_community_annotation == true does not set project_id, ' do
       let(:s) { FactoryBot.create(:valid_serial) }
 
