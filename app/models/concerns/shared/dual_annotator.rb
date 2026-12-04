@@ -6,7 +6,7 @@
 # To enumerate in IRB:
 #  ObjectSpace.each_object(Class).select { |c| c.ancestors.include?(Shared::DualAnnotator) }
 #
-#  Identifier (all), AlternateValue, DataAttribute (InternalAttribute, ImportAttribute) are always project
+#  AlternateValue, DataAttribute (InternalAttribute, ImportAttribute) and Identifier::Global on ALWAYS_COMMUNITY objects are always community
 #
 module Shared::DualAnnotator
   extend ActiveSupport::Concern
@@ -30,6 +30,10 @@ module Shared::DualAnnotator
       case self.class.base_class.name
       when 'AlternateValue'
         if self.alternate_value_object_type =~ /#{self.class::ALWAYS_COMMUNITY.join('|')}/
+          return true
+        end
+      when 'DataAttribute'
+        if self.attribute_subject_type =~ /#{self.class::ALWAYS_COMMUNITY.join('|')}/
           return true
         end
       when 'Identifier'

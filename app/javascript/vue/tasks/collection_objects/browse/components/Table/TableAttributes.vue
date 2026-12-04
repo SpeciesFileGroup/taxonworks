@@ -38,7 +38,7 @@ const props = defineProps({
 
   header: {
     type: Array,
-    default: () => ['Field', 'Value']
+    default: () => ['Attribute', 'Value']
   },
 
   filterAttributes: {

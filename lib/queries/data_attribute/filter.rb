@@ -105,6 +105,21 @@ module Queries
         controlled_vocabulary_term_id.empty? ? nil : table[:controlled_vocabulary_term_id].in(controlled_vocabulary_term_id)
       end
 
+      def ignores_project?
+        ::DataAttribute::ALWAYS_COMMUNITY.include?(polymorphic_type) ||
+          (attribute_subject_type.size == 1 && ::DataAttribute::ALWAYS_COMMUNITY.include?(attribute_subject_type.first)) ||
+          community_subqueries_only?
+      end
+
+      def community_subqueries_only?
+        queries = ::Queries::Query::Filter::SUBQUERIES[:data_attribute].filter_map { |m| send("#{m}_query") }
+        queries.any? && queries.all? { |q| ::DataAttribute::ALWAYS_COMMUNITY.include?(q.referenced_klass.base_class.name) }
+      end
+
+      def project_id_facet
+        ignores_project? ? nil : super
+      end
+
       # Replaces things like `otu_query_facet`
       def from_filter_facet(query, project_ids = [])
         return nil if query.nil?

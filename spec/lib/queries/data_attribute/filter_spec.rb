@@ -84,4 +84,24 @@ describe Queries::DataAttribute::Filter, type: :model do
     expect(query.all).to contain_exactly(i1)
   end
 
+  context 'community subjects' do
+    let(:serial) { FactoryBot.create(:valid_serial) }
+    let(:other_project) { FactoryBot.create(:valid_project) }
+    let!(:community_attribute) { ::ImportAttribute.create!(attribute_subject: serial, import_predicate: 'foo', value: 'a') }
+
+    specify 'attribute_subject_type ignores project' do
+      q = Queries::DataAttribute::Filter.new(attribute_subject_type: 'Serial', attribute_subject_id: serial.id, project_id: other_project.id)
+      expect(q.all).to contain_exactly(community_attribute)
+    end
+
+    specify 'polymorphic id ignores project' do
+      q = Queries::DataAttribute::Filter.new(serial_id: serial.id, project_id: other_project.id)
+      expect(q.all).to contain_exactly(community_attribute)
+    end
+
+    specify 'project subjects remain project scoped' do
+      expect(Queries::DataAttribute::Filter.new(attribute_subject_type: 'Otu').all).to contain_exactly(i1)
+    end
+  end
+
 end
