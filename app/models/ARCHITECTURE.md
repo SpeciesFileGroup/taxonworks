@@ -13,8 +13,8 @@ Our general approach to AR based models uses the pattern below.  Please use it.
     acts_as_nested_set
 
     # If there are cached values to set they
-    # must be set *after* save.
-    after_save :set_cached
+    # must be set *after* commit (see "Cached values" below).
+    after_commit :set_cached
 
     # Aliases
 
@@ -106,6 +106,14 @@ Our general approach to AR based models uses the pattern below.  Please use it.
 
   end
 ```
+
+# Cached values
+* Set cached values (`set_cached`, `cached_*` and cascades to other records) in `after_commit`, never in `after_save`.
+  * `after_save` cascades run inside the open transaction. They re-run and repeat work when saves are nested or batched.
+  * `after_destroy` may be required when the data needed is gone by commit. Treat each use as a candidate for a more refined path, and document why it is needed.
+  * Legacy `after_save` cached callbacks exist (e.g. Source, Person, Citation). Migrate them when touching that code; do not add new ones.
+* Specs that assert computed `cached_*` values are the correctness oracle and must not be edited to make a change pass. A change that alters a cached value is a bug unless the change to that value is the explicit intent of the work.
+  * Specs that do not compare computed cached values (e.g. those asserting reload order, query counts or other incidental behavior) may be edited.
 
 # Naming methods and variables
 * See `[/ARCHITECTURE.md](/ARCHITECTURE.md)`
