@@ -41,7 +41,7 @@ import VPopup from '@/components/ui/Popup/Popup.vue'
 
 const DATE_BUTTONS = {
   Today: [0, 0, 0],
-  Yesterday: [0, 0, 1],
+  "Since yesterday": [0, 0, 1],
   Week: [0, 0, 7],
   Month: [0, 1, 0],
   Year: [1, 0, 0]
