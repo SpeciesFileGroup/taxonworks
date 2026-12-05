@@ -186,6 +186,7 @@ class TaxonName < ApplicationRecord
   include TaxonName::OtuSyncronization
   include TaxonName::Hierarchy
   include TaxonName::TextTree
+  include TaxonName::Taxonomy
 
   include Shared::MatrixHooks::Member
   include Shared::MatrixHooks::Dynamic
@@ -697,10 +698,17 @@ class TaxonName < ApplicationRecord
     if target_code = (is_combination? ? combination_taxon_names.first.nomenclatural_code : nomenclatural_code)
       r = Ranks.lookup(target_code, rank)
       return self if include_self && (rank_class.to_s == r)
-      ancestors
-        .unscope(:order) # 24s to 14 savings
-        .with_rank_class( r )
-        .first
+
+      if taxonomy_store_complete?
+        taxonomy_store.self_and_ancestors(id)
+          .select { |a| a.id != id && a.rank_string == r }
+          .min_by(&:id)
+      else
+        ancestors
+          .unscope(:order) # 24s to 14 savings
+          .with_rank_class( r )
+          .first
+      end
     else
       # Root has no nomenclature code
       return nil
@@ -752,6 +760,16 @@ class TaxonName < ApplicationRecord
   #       Source Verbatim authors
   def author_string
     return verbatim_author if !verbatim_author.nil?
+
+    if taxonomy_store_complete?
+      a = taxonomy_store.author_last_names(id)
+      return Utilities::Strings.authorship_sentence(a) if a.any?
+      return nil if source.nil? # preloaded by the store
+
+      # Source#authority_name is expensive, and the same for every name citing the source
+      return taxonomy_store.memo("Source/#{source.id}", :authority_name) { source.authority_name }
+    end
+
     if taxon_name_authors.any?
       return Utilities::Strings.authorship_sentence( taxon_name_authors.pluck(:last_name) )
     end
@@ -1013,18 +1031,27 @@ class TaxonName < ApplicationRecord
   # @return [Boolean]
   #  true if this name has any classification asserting that it is valid
   def classification_valid?
+    if (t = taxonomy_classification_types)
+      return t.any? { |c| TAXON_NAME_CLASS_NAMES_VALID.include?(c) }
+    end
     taxon_name_classifications.with_type_array(TAXON_NAME_CLASS_NAMES_VALID).any?
   end
 
   # @return [Boolean]
   #  whether this name has any classification asserting that this the name is NOT valid or that it is unavailable
   def classification_invalid_or_unavailable?
+    if (t = taxonomy_classification_types)
+      return t.any? { |c| TAXON_NAME_CLASS_NAMES_UNAVAILABLE_AND_INVALID.include?(c) }
+    end
     taxon_name_classifications.with_type_array(TAXON_NAME_CLASS_NAMES_UNAVAILABLE_AND_INVALID).any?
   end
 
   # @return [Boolean]
   #  whether this name has any classification asserting that this the name is unavailable
   def classification_unavailable?
+    if (t = taxonomy_classification_types)
+      return t.any? { |c| TAXON_NAME_CLASS_NAMES_UNAVAILABLE.include?(c) }
+    end
     taxon_name_classifications.with_type_array(TAXON_NAME_CLASS_NAMES_UNAVAILABLE).any?
   end
 
@@ -1073,6 +1100,9 @@ class TaxonName < ApplicationRecord
   #   true if this name has a TaxonNameClassification of Fossil
   # !!# Note that this is not possible for non icn or iczn names yet!
   def is_fossil?
+    if (t = taxonomy_classification_types)
+      return t.any? { |c| c.include?('::Fossil') }
+    end
     taxon_name_classifications.with_type_contains('::Fossil').any?
   end
 
@@ -1081,6 +1111,9 @@ class TaxonName < ApplicationRecord
   #   true if this name has a TaxonNameClassification of hybrid
   def is_hybrid?
     return false unless rank_string =~  /::Icn::/ # don't make costly check!
+    if (t = taxonomy_classification_types)
+      return t.any? { |c| c.include?('Hybrid') }
+    end
     taxon_name_classifications.with_type_contains('Hybrid').any?
   end
 
@@ -1088,6 +1121,9 @@ class TaxonName < ApplicationRecord
   #   true if this name has a TaxonNameClassification of candidatus
   def is_candidatus?
     return false unless rank_string =~ /Icnp/
+    if (t = taxonomy_classification_types)
+      return t.any? { |c| c.include?('Candidatus') }
+    end
     taxon_name_classifications.with_type_contains('Candidatus').any?
   end
 
@@ -1096,6 +1132,9 @@ class TaxonName < ApplicationRecord
   # Only applicable to ICN names!
   def not_binominal?
     # return false unless rank_string =~  /::Icn::/ # don't make costly check! TODO: interwined with TNC
+    if (t = taxonomy_classification_types)
+      return t.any? { |c| c.include?('NonBinominal') }
+    end
     taxon_name_classifications.with_type_contains('NonBinominal').any?
   end
 
@@ -1118,6 +1157,9 @@ class TaxonName < ApplicationRecord
   # @return [TaxonNameRelationship]
   #  returns youngest taxon name relationship where self is the subject.
   def first_possible_valid_taxon_name_relationship
+    # Without candidates the query below returns nil (see Shared::Taxonomy::Store)
+    return nil if taxonomy_store_complete? && subject_relationships_of_type(::TAXON_NAME_RELATIONSHIP_NAMES_SYNONYM).empty?
+
   # TaxonNameRelationship.youngest(
   #  taxon_name_relationships.with_type_array(::TAXON_NAME_RELATIONSHIP_NAMES_SYNONYM) # .reload
   # )
@@ -1126,6 +1168,9 @@ class TaxonName < ApplicationRecord
 
   # TODO: Write test
   def first_possible_invalid_taxan_name_relationship
+    # Without candidates the query below returns nil (see Shared::Taxonomy::Store)
+    return nil if taxonomy_store_complete? && subject_relationships_of_type(TAXON_NAME_RELATIONSHIP_NAMES_INVALID).empty?
+
     # TaxonNameRelationship.youngest(taxon_name_relationships.with_type_array(TAXON_NAME_RELATIONSHIP_NAMES_INVALID)) # .reload
     taxon_name_relationships.reload.with_type_array(TAXON_NAME_RELATIONSHIP_NAMES_INVALID).youngest_by_citation
   end
@@ -1216,64 +1261,114 @@ class TaxonName < ApplicationRecord
   # TODO: We need to isolate this into 2 subclasses,
   # 1 - cached methods that touch author/year
   # 2 - cached methods that do not
+  #
+  # Order matters, later values are built from earlier ones (e.g. author year
+  # from nomenclature date). All values are written in a single UPDATE, see
+  # #deferring_cached_writes.
   def set_cached
     return true if destroyed?
-    n = get_full_name # memoize/var into taxonomy?
-    update_column(:cached, n)
+    return true if Shared::Taxonomy::Batch.defer(self)
 
-    # This isn't true according to tests, will be removed shortly.
-    #   Import and in-memory requirements should use other checks/auditing.
-    #
-    # Combination should have its own cached setting methods
-    # We can't use the in-memory cache approach for Combinations, force reload each time
-    # n = nil if is_combination?
+    deferring_cached_writes do
+      n = get_full_name # memoize/var into taxonomy?
 
-    update_columns(
-      cached_html: get_full_name_html(n)
-    )
+      # Combination should have its own cached setting methods
+      # We can't use the in-memory cache approach for Combinations, force reload each time
+      # n = nil if is_combination?
 
-    # one more query, but can be isolated now
-    set_cached_nomenclature_date
+      write_cached_columns(
+        cached: n,
+        cached_html: get_full_name_html(n)
+      )
 
-    # Dependent on TaxonNameClassification and TaxonNameRelationship
-    # !! Technically these should not be here.
+      set_cached_nomenclature_date
 
-    # TODO: Isolate and optimize. These an be isolated as they are not always pertinent to a generalized cascading cache setting
-    # For example, when a TaxonName relationship forces a cached reload it may/not need to call these two things
+      # Dependent on TaxonNameClassification and TaxonNameRelationship
+      # !! Technically these should not be here.
 
-    set_cached_valid_taxon_name_id
-    set_cached_is_valid
-    set_cached_is_available
-    set_cached_classified_as
+      # TODO: Isolate and optimize. These an be isolated as they are not always pertinent to a generalized cascading cache setting
+      # For example, when a TaxonName relationship forces a cached reload it may/not need to call these two things
 
-    set_cached_author_columns
+      set_cached_valid_taxon_name_id
+      set_cached_is_valid
+      set_cached_is_available
+      set_cached_classified_as
+
+      set_cached_author_columns
+    end
+  end
+
+  # Within the block cached values passed to #write_cached_columns are assigned
+  # in memory, exactly as `update_columns` would assign them (so subsequent
+  # getters see them), and written in a single UPDATE when the outermost block
+  # exits. Nested calls join the outermost block.
+  def deferring_cached_writes
+    return yield if @_deferred_cached_values
+
+    @_deferred_cached_values = {}
+    begin
+      yield
+    ensure
+      pending = @_deferred_cached_values
+      @_deferred_cached_values = nil
+      update_columns(pending) if pending.any? && persisted? && !destroyed?
+    end
+  end
+
+  # Write cached values to this record, see #deferring_cached_writes.
+  # Never triggers callbacks.
+  # @param values [Hash]
+  def write_cached_columns(values)
+    if @_deferred_cached_values
+      @_deferred_cached_values.merge!(assign_columns_in_memory(values))
+      true
+    else
+      update_columns(values)
+    end
+  end
+
+  # Assign values exactly as `update_columns` does, without writing them.
+  # @param values [Hash]
+  # @return [Hash] {String => cast value}
+  def assign_columns_in_memory(values)
+    values.each_with_object({}) do |(attribute, value), h|
+      name = attribute.to_s
+      @attributes.write_cast_value(name, value)
+      clear_attribute_change(name)
+      h[name] = @attributes[name].value
+    end
   end
 
   def set_cached_nomenclature_date
-    update_columns(cached_nomenclature_date: nomenclature_date)
+    return true if Shared::Taxonomy::Batch.defer(self)
+    write_cached_columns(cached_nomenclature_date: nomenclature_date)
   end
 
   # See TaxonNameAuthor
   def set_cached_author_columns
+    return true if Shared::Taxonomy::Batch.defer(self)
+
     # TODO: build author year from cached author and year, not the other way around
     #  * at this point we have already updated date
-    set_cached_author_year
-    set_cached_author # should be after the 'set_cached_author_year
+    deferring_cached_writes do
+      set_cached_author_year
+      set_cached_author # should be after the 'set_cached_author_year
+    end
   end
 
   def set_cached_valid_taxon_name_id
-    update_column(:cached_valid_taxon_name_id, get_valid_taxon_name.id)
+    write_cached_columns(cached_valid_taxon_name_id: get_valid_taxon_name.id)
   end
 
   def set_cached_is_valid
     v = is_combination? ? false : !unavailable_or_invalid?
-    update_column(:cached_is_valid, v)
+    write_cached_columns(cached_is_valid: v)
   end
 
   def set_cached_is_available
     # TODO: @proceps vs. hybrids? Confirm combinations, Hybrid class vs. TaxonName Hybrid
     v = (is_combination? || is_hybrid?) ? false : get_is_available
-    update_column(:cached_is_available, v)
+    write_cached_columns(cached_is_available: v)
   end
 
   def set_cached_warnings
@@ -1288,15 +1383,15 @@ class TaxonName < ApplicationRecord
   end
 
   def set_cached_author_year
-    update_column(:cached_author_year, get_author_and_year)
+    write_cached_columns(cached_author_year: get_author_and_year)
   end
 
   def set_cached_author
-    update_column(:cached_author, get_author)
+    write_cached_columns(cached_author: get_author)
   end
 
   def set_cached_classified_as
-    update_column(:cached_classified_as, get_cached_classified_as)
+    write_cached_columns(cached_classified_as: get_cached_classified_as)
   end
 
   # @proceps I feel this needs to go away. If you want to define misspelling you can not use a verbatim_name. In general
@@ -1304,7 +1399,7 @@ class TaxonName < ApplicationRecord
 
   # TODO:  Missing specs
   def get_cached_misspelling
-    misspelling = taxon_name_relationships.with_type_array(TAXON_NAME_RELATIONSHIP_NAMES_MISSPELLING_ONLY).first
+    misspelling = subject_relationships_of_type(TAXON_NAME_RELATIONSHIP_NAMES_MISSPELLING_ONLY).first
     unless misspelling.nil?
       n1 = verbatim_name? ? verbatim_name : name
       n2 = misspelling.object_taxon_name.verbatim_name? ? misspelling.object_taxon_name.verbatim_name : misspelling.object_taxon_name.name
@@ -1433,9 +1528,9 @@ class TaxonName < ApplicationRecord
   def icn_author_and_year(taxon)
     ay = nil
 
-    misapplication = TaxonNameRelationship.where_subject_is_taxon_name(taxon).with_type_string('TaxonNameRelationship::Icn::Unaccepting::Misapplication')
-    misspelling = TaxonNameRelationship.where_subject_is_taxon_name(taxon).with_type_array(TAXON_NAME_RELATIONSHIP_NAMES_MISSPELLING_AUTHOR_STRING)
-    originally_invalid = TaxonNameRelationship.where_object_is_taxon_name(taxon).with_type_string('TaxonNameRelationship::Icn::Unaccepting::OriginallyInvalid').first
+    misapplication = taxon.subject_relationships_of_type('TaxonNameRelationship::Icn::Unaccepting::Misapplication')
+    misspelling = taxon.subject_relationships_of_type(TAXON_NAME_RELATIONSHIP_NAMES_MISSPELLING_AUTHOR_STRING)
+    originally_invalid = taxon.object_relationships_of_type('TaxonNameRelationship::Icn::Unaccepting::OriginallyInvalid').first
     m_obj = misapplication.empty? ? nil : misapplication.first.object_taxon_name
     mobj = misspelling.empty? ? taxon : misspelling.first.object_taxon_name
     ay = mobj.try(:author_string) # author string for basionym
@@ -1471,8 +1566,8 @@ class TaxonName < ApplicationRecord
     ay = nil
     p = nil
 
-    misapplication = TaxonNameRelationship.where_subject_is_taxon_name(taxon).with_type_string('TaxonNameRelationship::Iczn::Invalidating::Misapplication')
-    misspelling = TaxonNameRelationship.where_subject_is_taxon_name(taxon).with_type_array(TAXON_NAME_RELATIONSHIP_NAMES_MISSPELLING_AUTHOR_STRING)
+    misapplication = taxon.subject_relationships_of_type('TaxonNameRelationship::Iczn::Invalidating::Misapplication')
+    misspelling = taxon.subject_relationships_of_type(TAXON_NAME_RELATIONSHIP_NAMES_MISSPELLING_AUTHOR_STRING)
 
     mobj = misspelling.empty? ? nil : misspelling.first.object_taxon_name
     if mobj.present?
@@ -1501,7 +1596,7 @@ class TaxonName < ApplicationRecord
         if self.type == 'Combination'
           cg = genus
         else
-          par = TaxonNameRelationship.where_subject_is_taxon_name(taxon).with_type_array(TAXON_NAME_RELATIONSHIP_NAMES_MISSPELLING_AUTHOR_PARENTHESES).any?
+          par = taxon.subject_relationships_of_type(TAXON_NAME_RELATIONSHIP_NAMES_MISSPELLING_AUTHOR_PARENTHESES).any?
           cg = (par == false && !misspelling.empty?) ? og : ancestor_at_rank('genus')
         end
         if !og.nil? && !cg.nil?
@@ -1522,9 +1617,11 @@ class TaxonName < ApplicationRecord
 
   # @return [Protonym]
   def normalized_genus
-    misspelling = TaxonNameRelationship.where_subject_is_taxon_name(self).with_type_array(TAXON_NAME_RELATIONSHIP_NAMES_MISSPELLING)
-    tn = misspelling.empty? ? self : misspelling.first.object_taxon_name
-    return tn.lowest_rank_coordinated_taxon
+    taxonomy_memo(:normalized_genus) do
+      misspelling = subject_relationships_of_type(TAXON_NAME_RELATIONSHIP_NAMES_MISSPELLING)
+      tn = misspelling.empty? ? self : misspelling.first.object_taxon_name
+      tn.lowest_rank_coordinated_taxon
+    end
   end
 
   # @return [String, nil]

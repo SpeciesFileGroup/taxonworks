@@ -29,7 +29,8 @@ class Source::Verbatim < Source
   before_validation :to_bibtex, if: -> { convert_to_bibtex }
   before_validation :switch_type, if: -> { persisted? && (type != 'Source::Verbatim') }
 
-  after_save :reset_cached, if: -> { type != 'Source::Verbatim' }
+  # Runs after Source#set_cached (callbacks run in the order defined)
+  after_commit :reset_cached, on: [:create, :update], if: -> { type != 'Source::Verbatim' }
 
   validates_presence_of :verbatim, if: -> { type == 'Source::Verbatim' }
   validate :only_verbatim_is_populated, if: -> { type == 'Source::Verbatim' }

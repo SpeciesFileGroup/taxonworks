@@ -59,7 +59,7 @@ class AnatomicalPart < ApplicationRecord
   end
   include Shared::Loanable
   include Shared::BiologicalAssociations
-  include Shared::Taxonomy
+  include Shared::Taxonomy::Classification
   include Shared::Notes
   include Shared::Observations
   include Shared::Containable

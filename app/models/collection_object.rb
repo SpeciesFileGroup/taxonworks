@@ -88,7 +88,7 @@ class CollectionObject < ApplicationRecord
   include Shared::BiologicalExtensions
   include Shared::BiologicalAssociationIndexHooks
 
-  include Shared::Taxonomy # at present must be before IsDwcOccurence
+  include Shared::Taxonomy::Classification # at present must be before IsDwcOccurence
 
   include CollectionObject::DwcExtensions
 

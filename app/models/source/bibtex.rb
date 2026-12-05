@@ -930,13 +930,22 @@ class Source::Bibtex < Source
       t_update = true if self.cached_nomenclature_date != attributes_to_update[:cached_nomenclature_date]
       self.reload.update_columns(attributes_to_update)
 
-      if t_update
-        Citation.where(citation_object_type: 'TaxonName', source: self, is_original: true).each do |c|
-          t = c.citation_object
-          if t.type == 'Protonym'
-            t.set_cached_nomenclature_date
-            t.set_cached_author_columns
+      if t_update && !Shared::Taxonomy::Batch.defer(self)
+        names = Protonym.where(
+          id: Citation.where(citation_object_type: 'TaxonName', source: self, is_original: true).select(:citation_object_id)
+        ).to_a
+
+        # Load the names' data in a fixed number of queries (#5213)
+        store = Shared::Taxonomy::Store.new(names)
+        begin
+          names.each do |t|
+            t.deferring_cached_writes do
+              t.set_cached_nomenclature_date
+              t.set_cached_author_columns
+            end
           end
+        ensure
+          store.release
         end
       end
     end

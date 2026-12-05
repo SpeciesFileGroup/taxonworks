@@ -19,6 +19,7 @@ class TaxonNameClassification < ApplicationRecord
   include Housekeeping
   include Shared::BatchByFilterScope
   include Shared::Citations
+  include TaxonNameClassification::Taxonomy
   include Shared::Notes
   include Shared::IsData
   include SoftValidation
@@ -27,7 +28,7 @@ class TaxonNameClassification < ApplicationRecord
 
   before_validation :validate_taxon_name_classification
   before_validation :validate_uniqueness_of_latinized
-  after_commit :set_cached
+  after_commit :set_cached, unless: -> { Shared::Taxonomy::Batch.defer(self) }
 
   validates_presence_of :taxon_name
   validates_presence_of :type

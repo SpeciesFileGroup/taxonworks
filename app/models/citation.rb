@@ -37,6 +37,7 @@ class Citation < ApplicationRecord
   include Shared::PolymorphicAnnotator
   include Shared::BiologicalAssociationIndexHooks
   include SoftValidation
+  include Citation::Taxonomy
 
   attr_accessor :no_cached
 
@@ -71,10 +72,9 @@ class Citation < ApplicationRecord
   before_save {@old_citation_object_id = citation_object_id_was}
   before_save {@old_source_id = source_id_was}
 
-  after_save :update_related_cached_values, if: :is_original?
-
-  after_save :set_cached_names_for_taxon_names, unless: -> {self.no_cached}
-  after_destroy :set_cached_names_for_taxon_names, unless: -> {self.no_cached}
+  # Cached values are set after commit, see app/models/ARCHITECTURE.md
+  after_commit :update_related_cached_values, on: [:create, :update], if: :is_original?, unless: -> { Shared::Taxonomy::Batch.defer(self) }
+  after_commit :set_cached_names_for_taxon_names, on: [:create, :update, :destroy], unless: -> { no_cached || Shared::Taxonomy::Batch.defer(self) }
 
   soft_validate(:sv_page_range, set: :page_range)
 

@@ -199,6 +199,7 @@ class Source < ApplicationRecord
   include Shared::HasPapertrail
   include Shared::BiologicalAssociationIndexHooks
   include SoftValidation
+  include Source::Taxonomy
   include Shared::IsData
   # !! Must not have Shared::Depictions
 
@@ -221,7 +222,8 @@ class Source < ApplicationRecord
   has_many :project_sources, inverse_of: :source, dependent: :destroy
   has_many :projects, inverse_of: :sources, through: :project_sources
 
-  after_save :set_cached
+  # Cached values are set after commit, see app/models/ARCHITECTURE.md
+  after_commit :set_cached, on: [:create, :update]
 
   validates :type, presence: true
   validates :type, inclusion: {in: ['Source::Bibtex', 'Source::Human', 'Source::Verbatim']} # TODO: not needed

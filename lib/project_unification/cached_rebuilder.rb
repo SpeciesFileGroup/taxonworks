@@ -87,6 +87,11 @@ module ProjectUnification
       return 0 unless klass.column_names.any? { |c| c.start_with?('cached_') }
       return 0 unless klass.column_names.include?('project_id')
 
+      # Rebuilt in dependency order, to a fixed point, without cascades (#5213)
+      if klass == ::TaxonName
+        return Shared::Taxonomy::Rebuild.new(klass.where(project_id:).pluck(:id)).run[:names]
+      end
+
       count = 0
 
       klass.where(project_id: project_id).find_in_batches(batch_size: 100) do |batch|

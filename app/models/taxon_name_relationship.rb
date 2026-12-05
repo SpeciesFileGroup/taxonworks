@@ -45,6 +45,7 @@ class TaxonNameRelationship < ApplicationRecord
   include Housekeeping
   include Shared::Citations
   include Shared::Notes
+  include TaxonNameRelationship::Taxonomy
   include SoftValidation
   include Shared::DwcOccurrenceHooks
   include Shared::IsData
@@ -58,7 +59,7 @@ class TaxonNameRelationship < ApplicationRecord
   belongs_to :object_taxon_name, class_name: 'TaxonName', inverse_of: :related_taxon_name_relationships # right side
 
   # After commit only fires if there are changes to the record.
-  after_commit :set_cached_names_for_taxon_names, unless: -> {self.no_cached }
+  after_commit :set_cached_names_for_taxon_names, unless: -> { no_cached || Shared::Taxonomy::Batch.defer(self) }
 
   # See #set_cached_names_for_taxon_names: latches once per instance so a
   # later save that leaves subject/object_taxon_name_id unchanged can't hide

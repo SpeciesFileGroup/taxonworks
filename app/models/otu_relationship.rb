@@ -24,7 +24,7 @@ class OtuRelationship < ApplicationRecord
   include Shared::Confidences
   # include Shared::OriginRelationship
   # TODO:  the conscensus names for our new things
-  # include Shared::Taxonomy
+  # include Shared::Taxonomy::Classification
   include Shared::IsData
 
   belongs_to :subject_otu , class_name: 'Otu', inverse_of: :otu_relationships
