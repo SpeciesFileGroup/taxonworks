@@ -128,6 +128,7 @@ TaxonName cached values are built from a network of TaxonNames, TaxonNameRelatio
   * Synonymy cascades (TaxonNameRelationship, Citation, TaxonNameClassification) use `Store.for_synonymy`, which returns nil for small synonymies where a store costs more than it saves.
   * A store is valid for one cascade step. Write cached values through its instances (or `Shared::Taxonomy::BulkUpdate`), and `#release` it.
   * `taxonomy_memo` values must derive only from data that does not change during the step.
+* Literature: TaxonName cached values read Source cached values (`sources.cached_author_string`, `sources.cached_nomenclature_date`), never recompute them (e.g. `Source#authority_name`). A stale Source cached value therefore propagates; Source cached values must be kept current.
 * Writes for many names go through `Shared::Taxonomy::BulkUpdate` (one `UPDATE ... FROM (VALUES ...)` per column set). Writes for one name inside `#set_cached` are deferred to a single UPDATE, see `TaxonName#deferring_cached_writes`.
 * Loads: wrap work in `Shared::Taxonomy::Batch.run { }` (or `run(async: true)` for scripts) rather than setting `no_cached` flags. Cascades are deferred and the scope rebuilt once by `Shared::Taxonomy::Rebuild` (ordered, to a fixed point). `no_cached`/`TaxonName.no_cached_thread` still skip cached values entirely.
   * Validations that read cached values of other records see stale values inside a batch.

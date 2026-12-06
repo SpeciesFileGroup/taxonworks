@@ -927,7 +927,9 @@ class Source::Bibtex < Source
         cached_author_string: authority_name(false)
       )
 
-      t_update = true if self.cached_nomenclature_date != attributes_to_update[:cached_nomenclature_date]
+      # TaxonNames citing this source draw their date and author from these (#5213)
+      t_update = self.cached_nomenclature_date != attributes_to_update[:cached_nomenclature_date] ||
+        self.cached_author_string != attributes_to_update[:cached_author_string]
       self.reload.update_columns(attributes_to_update)
 
       if t_update && !Shared::Taxonomy::Batch.defer(self)

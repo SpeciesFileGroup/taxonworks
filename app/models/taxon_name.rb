@@ -764,18 +764,16 @@ class TaxonName < ApplicationRecord
     if taxonomy_store_complete?
       a = taxonomy_store.author_last_names(id)
       return Utilities::Strings.authorship_sentence(a) if a.any?
-      return nil if source.nil? # preloaded by the store
-
-      # Source#authority_name is expensive, and the same for every name citing the source
-      return taxonomy_store.memo("Source/#{source.id}", :authority_name) { source.authority_name }
+      return source&.cached_author_string # preloaded by the store
     end
 
     if taxon_name_authors.any?
       return Utilities::Strings.authorship_sentence( taxon_name_authors.pluck(:last_name) )
     end
 
-    return source.authority_name if !source.nil?
-    nil
+    # Source::Bibtex#authority_name, persisted by Source::Bibtex#set_cached.
+    # Only Source::Bibtex can be an original source.
+    source&.cached_author_string
   end
 
 #    @real=6.90503800008446,
