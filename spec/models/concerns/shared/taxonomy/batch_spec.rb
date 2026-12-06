@@ -45,9 +45,7 @@ describe Shared::Taxonomy::Batch, type: :model, group: [:nomenclature] do
     genus.update!(name: 'Bus')
   end
 
-  # The incremental path can leave values stale. E.g. adding an original
-  # Citation updates cached_author_year but not cached_author (see
-  # Citation#update_related_cached_values). The oracle is therefore the
+  # The incremental path can leave values stale. The oracle is therefore the
   # incremental build followed by #set_cached on every name, i.e. what the
   # getters calculate.
   specify 'builds the same cached values as the incremental path followed by #set_cached' do
@@ -67,9 +65,9 @@ describe Shared::Taxonomy::Batch, type: :model, group: [:nomenclature] do
     expect(snapshot).to eq(expected)
   end
 
-  specify 'documents incremental staleness: original Citation does not refresh cached_author' do
+  specify 'an original Citation refreshes cached_author (formerly stale)' do
     build_data
-    expect(TaxonName.find_by(name: 'nigrus').cached_author).to eq('1870')
+    expect(TaxonName.find_by(name: 'nigrus').cached_author).to eq('Smith')
   end
 
   specify 'defers cascades inside the block' do

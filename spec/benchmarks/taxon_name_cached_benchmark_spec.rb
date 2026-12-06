@@ -182,6 +182,76 @@ describe 'TaxonName cached cascade benchmarks', type: :model, benchmark: true, g
     record('12_load_batch') { Shared::Taxonomy::Batch.run { load_names! } }
   end
 
+  specify '13 rename genus used in 20 combinations' do
+    g = genus!('Aus')
+    g2 = genus!('Cus')
+    species = (1..20).collect { |i| species!(latin('sp', i), g) }
+    species.each { |s| combination!(g2, s) }
+
+    record('13_rename_genus_in_20_combinations') { g2.update!(name: 'Xus') }
+  end
+
+  specify '14 synonymize species with 10 synonyms, each with a combination' do
+    g = genus!('Aus')
+    g2 = genus!('Cus')
+    valid = species!('valid', g, year: 1800)
+    combination!(g2, valid)
+    (1..10).each do |i|
+      s = species!(latin('syn', i), g, year: 1900 + i)
+      combination!(g2, s)
+      TaxonNameRelationship::Iczn::Invalidating::Synonym::Subjective.create!(subject_taxon_name: s, object_taxon_name: valid)
+    end
+    junior = species!('junior', g, year: 1950)
+    combination!(g2, junior)
+
+    record('14_synonymize_with_combinations') do
+      TaxonNameRelationship::Iczn::Invalidating::Synonym::Subjective.create!(subject_taxon_name: junior, object_taxon_name: valid)
+    end
+  end
+
+  specify '15 destroy synonym relationship among 10 synonyms' do
+    g = genus!('Aus')
+    valid = species!('valid', g, year: 1800)
+    r = nil
+    (1..10).each do |i|
+      s = species!(latin('syn', i), g, year: 1900 + i)
+      r = TaxonNameRelationship::Iczn::Invalidating::Synonym::Subjective.create!(subject_taxon_name: s, object_taxon_name: valid)
+    end
+
+    record('15_destroy_synonym_relationship') { r.destroy! }
+  end
+
+  specify '16 toggle original citation on a name' do
+    g = genus!('Aus')
+    s = species!('bus', g, author: nil, year: nil)
+    c = Citation.create!(citation_object: s, source:, is_original: false)
+
+    record('16_toggle_original_citation') { c.update!(is_original: true) }
+  end
+
+  specify '17 toggle original citation on a synonym relationship' do
+    g = genus!('Aus')
+    valid = species!('valid', g, year: 1800)
+    syn = species!('syn', g, year: 1900)
+    r = TaxonNameRelationship::Iczn::Invalidating::Synonym::Subjective.create!(subject_taxon_name: syn, object_taxon_name: valid)
+    c = Citation.create!(citation_object: r, source:, is_original: false)
+
+    record('17_toggle_original_citation_on_relationship') { c.update!(is_original: true) }
+  end
+
+  specify '18 valid classification on a synonym with combinations' do
+    g = genus!('Aus')
+    g2 = genus!('Cus')
+    valid = species!('valid', g, year: 1800)
+    syn = species!('syn', g, year: 1900)
+    combination!(g2, syn)
+    TaxonNameRelationship::Iczn::Invalidating::Synonym::Subjective.create!(subject_taxon_name: syn, object_taxon_name: valid)
+
+    record('18_valid_classification_on_synonym') do
+      TaxonNameClassification::Iczn::Available::Valid.create!(taxon_name: syn)
+    end
+  end
+
   specify '10 move species to new genus' do
     g = genus!('Aus')
     g2 = genus!('Cus')

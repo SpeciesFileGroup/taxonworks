@@ -225,19 +225,31 @@ class TaxonNameClassification < ApplicationRecord
           raise
         elsif TAXON_NAME_CLASS_NAMES_VALID.include?(type_name)
           vn = t.get_valid_taxon_name
-          vn.update_columns(
-            cached_valid_taxon_name_id: vn.id,
-            cached_is_valid: !vn.unavailable_or_invalid?) # Do not change!
-          vn.list_of_invalid_taxon_names.each do |s|
-            s.update_columns(
+
+          # The synonymy of vn, and its Combinations, in memory (#5213)
+          store = Shared::Taxonomy::Store.for_synonymy(vn, [t])
+          vn = store.names[vn.id] if store
+          writer = Shared::Taxonomy::BulkUpdate.new
+
+          begin
+            writer.add(vn,
               cached_valid_taxon_name_id: vn.id,
-              cached_is_valid: false)
-            s.combination_list_self.each do |c|
-              c.update_columns(cached_valid_taxon_name_id: vn.id)
+              cached_is_valid: !vn.unavailable_or_invalid?) # Do not change!
+            vn.list_of_invalid_taxon_names.each do |s|
+              writer.add(s,
+                cached_valid_taxon_name_id: vn.id,
+                cached_is_valid: false)
+              s.combination_list_self.each do |c|
+                writer.add(c, cached_valid_taxon_name_id: vn.id)
+              end
             end
-          end
-          t.combination_list_self.each do |c|
-            c.update_columns(cached_valid_taxon_name_id: vn.id)
+            t.combination_list_self.each do |c|
+              writer.add(c, cached_valid_taxon_name_id: vn.id)
+            end
+
+            writer.flush
+          ensure
+            store&.release
           end
         else
           t.update_columns(cached_is_valid: false)

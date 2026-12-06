@@ -20,6 +20,9 @@
 #
 class Shared::Taxonomy::Store
 
+  # See .for_synonymy
+  SYNONYMY_MINIMUM = 4
+
   # @return [Hash] {id => TaxonName}
   attr_reader :names
 
@@ -27,7 +30,9 @@ class Shared::Taxonomy::Store
   # @param registered [Array] of TaxonName instances to use (rather than load)
   #   when they are reached, but that are not complete, e.g. the name whose
   #   change started a cascade
-  def initialize(taxon_names, registered: [])
+  # @param complete_combination_protonyms [Boolean] when true the Protonyms of
+  #   complete Combinations are also complete (Combination names are built from them)
+  def initialize(taxon_names, registered: [], complete_combination_protonyms: false)
     @names = {}
     @complete = Set.new
     @self_and_ancestors = {}
@@ -38,6 +43,7 @@ class Shared::Taxonomy::Store
     @original_source_nomenclature_date = {}
     @original_source = {}
     @author_last_names = Hash.new { |h, k| h[k] = [] }
+    @relationship_citation_dates = {}
     @memo = {}
 
     taxon_names.each do |n|
@@ -47,6 +53,8 @@ class Shared::Taxonomy::Store
     end
 
     registered.each { |n| register(n) if n&.persisted? }
+
+    complete_protonyms_of_combinations if complete_combination_protonyms
 
     load_data unless @complete.empty?
   end
@@ -108,6 +116,70 @@ class Shared::Taxonomy::Store
     @author_last_names[id]
   end
 
+  # In-memory equivalent of `relationships.order_by_youngest_source_first.first`
+  # (MAX(sources.cached_nomenclature_date) DESC NULLS LAST).
+  #
+  # @param relationships [Array] of TaxonNameRelationship loaded by this store
+  # @return [TaxonNameRelationship, nil, :ambiguous]
+  #   :ambiguous when more than one relationship shares the first position, the
+  #   database order between them is unspecified, callers must use the query
+  def youngest_by_citation(relationships)
+    return nil if relationships.empty?
+    return relationships.first if relationships.size == 1
+
+    dates = relationships.collect { |r| [relationship_citation_dates(r.id).first, r] }
+    dated = dates.select(&:first)
+    candidates = dated.empty? ? dates : dated.select { |d, _| d == dated.collect(&:first).max }
+
+    candidates.size == 1 ? candidates.first.last : :ambiguous
+  end
+
+  # In-memory equivalent of `relationships.order_by_oldest_source_first`
+  # (MIN(sources.cached_nomenclature_date) ASC NULLS LAST). Ties, whose
+  # database order is unspecified, are ordered by id.
+  # @return [Array]
+  def sort_by_oldest_citation(relationships)
+    relationships.sort_by do |r|
+      d = relationship_citation_dates(r.id).last
+      [d.nil? ? 1 : 0, d || Date.new(0), r.id]
+    end
+  end
+
+  # Builds a store for re-computing the synonymy of a valid name: the valid
+  # name, every name reached by following synonym relationships to it
+  # (subjects of relationships whose object is in the set, transitively), the
+  # given names, and the Combinations of all of these (with their Protonyms).
+  #
+  # @param valid_taxon_name [TaxonName] used as is (not reloaded)
+  # @param taxon_names [Array] of TaxonName instances, used as is
+  # @return [Shared::Taxonomy::Store, nil]
+  #   nil when fewer than SYNONYMY_MINIMUM names are involved, loading a
+  #   store then costs more queries than it saves
+  def self.for_synonymy(valid_taxon_name, taxon_names = [])
+    given = ([valid_taxon_name] + taxon_names).compact.select(&:persisted?).uniq(&:id)
+
+    synonym_ids = Utilities::Network.new.traverse([valid_taxon_name.id]) do |frontier|
+      ::TaxonNameRelationship
+        .where(object_taxon_name_id: frontier, type: ::TAXON_NAME_RELATIONSHIP_NAMES_SYNONYM)
+        .pluck(:object_taxon_name_id, :subject_taxon_name_id)
+        .collect { |o, s| [o, s, :synonym] }
+    end.visited
+
+    protonym_ids = (synonym_ids.to_a + given.collect(&:id)).uniq
+
+    combination_ids = ::TaxonNameRelationship
+      .where(subject_taxon_name_id: protonym_ids)
+      .where('taxon_name_relationships.type LIKE ?', 'TaxonNameRelationship::Combination%')
+      .distinct
+      .pluck(:object_taxon_name_id)
+
+    return nil if (protonym_ids + combination_ids).uniq.size < SYNONYMY_MINIMUM
+
+    others = ::TaxonName.where(id: (protonym_ids + combination_ids) - given.collect(&:id)).to_a
+
+    new(given + others, complete_combination_protonyms: true)
+  end
+
   # Memoize a value for a registered name for the life of the store.
   # !! Only for values derived from data the store treats as unchanging.
   def memo(id, key)
@@ -125,7 +197,13 @@ class Shared::Taxonomy::Store
       ::ORIGINAL_COMBINATION_RANKS.each_key { |rank| n.association(:"original_#{rank}").reset }
     end
 
-    @complete.each { |id| @names[id].association(:source).reset }
+    @complete.each do |id|
+      n = @names[id]
+      n.association(:source).reset
+      n.association(:valid_taxon_name).reset
+      next unless n.is_a?(::Combination)
+      ::Combination::APPLICABLE_RANKS.each_key { |rank| n.association(rank.to_sym).reset }
+    end
 
     names.each_value { |n| n.taxonomy_store = nil if n.taxonomy_store.equal?(self) }
     @names = {}
@@ -140,6 +218,24 @@ class Shared::Taxonomy::Store
     @names[taxon_name.id] ||= taxon_name
     @names[taxon_name.id].taxonomy_store = self
     @names[taxon_name.id]
+  end
+
+  def complete_protonyms_of_combinations
+    combination_ids = @complete.select { |id| @names[id].is_a?(::Combination) }
+    return if combination_ids.empty?
+
+    ids = ::TaxonNameRelationship
+      .where(object_taxon_name_id: combination_ids, type: ::Combination::APPLICABLE_RANK_CLASSES)
+      .distinct
+      .pluck(:subject_taxon_name_id)
+
+    register_ids(ids)
+    ids.each { |id| @complete << id if @names[id] }
+  end
+
+  # @return [Array] [max, min] of sources.cached_nomenclature_date over the relationship's citations
+  def relationship_citation_dates(id)
+    @relationship_citation_dates[id] || [nil, nil]
   end
 
   def register_ids(ids)
@@ -157,6 +253,18 @@ class Shared::Taxonomy::Store
     load_classifications(ids)
     load_original_sources(ids)
     load_author_last_names(ids)
+    load_valid_taxon_names(ids)
+  end
+
+  # Preload belongs_to :valid_taxon_name. If cached_valid_taxon_name_id later
+  # changes in memory the association detects the stale target and reloads.
+  def load_valid_taxon_names(ids)
+    register_ids(ids.collect { |id| @names[id].cached_valid_taxon_name_id }.compact)
+    ids.each do |id|
+      n = @names[id]
+      next if n.cached_valid_taxon_name_id.nil?
+      n.association(:valid_taxon_name).target = @names[n.cached_valid_taxon_name_id]
+    end
   end
 
   def load_ancestors(ids)
@@ -190,6 +298,8 @@ class Shared::Taxonomy::Store
 
     register_ids(relationships.flat_map { |r| [r.subject_taxon_name_id, r.object_taxon_name_id] })
 
+    load_relationship_citation_dates(relationships.collect(&:id))
+
     relationships.each do |r|
       r.association(:subject_taxon_name).target = @names[r.subject_taxon_name_id]
       r.association(:object_taxon_name).target = @names[r.object_taxon_name_id]
@@ -214,6 +324,33 @@ class Shared::Taxonomy::Store
         a.target = nil unless a.loaded?
       end
     end
+
+    # Preload has_one :<rank> associations of Combinations (unique per object and type)
+    ids.each do |id|
+      n = @names[id]
+      next unless n.is_a?(::Combination)
+
+      @relationships_as_object[id].each do |r|
+        next unless (rank = ::Combination::INVERTED_RANKS[r.type])
+        n.association(rank.to_sym).target = r.subject_taxon_name
+      end
+
+      ::Combination::APPLICABLE_RANKS.each_key do |rank|
+        a = n.association(rank.to_sym)
+        a.target = nil unless a.loaded?
+      end
+    end
+  end
+
+  def load_relationship_citation_dates(relationship_ids)
+    return if relationship_ids.empty?
+
+    ::Citation
+      .joins(:source)
+      .where(citation_object_type: 'TaxonNameRelationship', citation_object_id: relationship_ids)
+      .group(:citation_object_id)
+      .pluck(:citation_object_id, Arel.sql('MAX(sources.cached_nomenclature_date)'), Arel.sql('MIN(sources.cached_nomenclature_date)'))
+      .each { |id, max, min| @relationship_citation_dates[id] = [max, min] }
   end
 
   def load_classifications(ids)

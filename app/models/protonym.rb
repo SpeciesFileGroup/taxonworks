@@ -821,15 +821,26 @@ class Protonym < TaxonName
       store&.release
       store = nil
 
-      # Update values in Combinations
-      combination_relationships.collect{|i| i.object_taxon_name}.uniq.each do |j|
-        all_names.push j
-        n = j.get_full_name
-        j.update_columns(
-          cached: n,
-          cached_html: j.get_full_name_html(n),
-          cached_author_year: j.get_author_and_year,     # !! Only if it changed?
-          cached_nomenclature_date: j.nomenclature_date) # !! Only if it changed?
+      # Update values in Combinations, with their data (and their Protonyms') in a store (#5213)
+      combination_names = TaxonName.where(id: combination_relationships.collect(&:object_taxon_name_id).uniq).to_a
+
+      if combination_names.any?
+        store = Shared::Taxonomy::Store.new(combination_names, registered: [self], complete_combination_protonyms: true)
+        writer = Shared::Taxonomy::BulkUpdate.new
+
+        combination_names.each do |j|
+          all_names.push j
+          n = j.get_full_name
+          writer.add(j,
+            cached: n,
+            cached_html: j.get_full_name_html(n),
+            cached_author_year: j.get_author_and_year,     # !! Only if it changed?
+            cached_nomenclature_date: j.nomenclature_date) # !! Only if it changed?
+        end
+
+        writer.flush
+        store.release
+        store = nil
       end
 
       classified_as_relationships.collect{|i| i.subject_taxon_name}.uniq.each do |i|

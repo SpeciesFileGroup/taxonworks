@@ -124,7 +124,8 @@ TaxonName cached values are built from a network of TaxonNames, TaxonNameRelatio
   * The classification Hash formerly in `Shared::Taxonomy` is now `Shared::Taxonomy::Classification` (`#taxonomy` on CollectionObject, Otu, etc.).
 * `Shared::Taxonomy::Store` loads the data a set of names' cached values are built from in a fixed number of queries, and is an identity map for those names.
   * Getters consult it through `TaxonName#taxonomy_store` (see `TaxonName::Taxonomy`). A store-backed getter must return *exactly* what its database version returns, including the order that `#first` implies (lowest id).
-  * When an in-memory equivalent cannot reproduce the database order, use the store only to short-circuit the empty case and fall back to the query otherwise (e.g. `#first_possible_valid_taxon_name_relationship`, `Protonym#list_of_coordinated_names`).
+  * When an in-memory equivalent cannot reproduce the database order, use memory only when the answer is unambiguous and fall back to the query otherwise. E.g. `Store#youngest_by_citation` returns `:ambiguous` on a tie in source dates (`#first_possible_valid_taxon_name_relationship`); `Protonym#list_of_coordinated_names` only short-circuits the empty case.
+  * Synonymy cascades (TaxonNameRelationship, Citation, TaxonNameClassification) use `Store.for_synonymy`, which returns nil for small synonymies where a store costs more than it saves.
   * A store is valid for one cascade step. Write cached values through its instances (or `Shared::Taxonomy::BulkUpdate`), and `#release` it.
   * `taxonomy_memo` values must derive only from data that does not change during the step.
 * Writes for many names go through `Shared::Taxonomy::BulkUpdate` (one `UPDATE ... FROM (VALUES ...)` per column set). Writes for one name inside `#set_cached` are deferred to a single UPDATE, see `TaxonName#deferring_cached_writes`.

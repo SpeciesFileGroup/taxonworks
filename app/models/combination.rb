@@ -517,6 +517,19 @@ class Combination < TaxonName
       Protonym.with(filtered: a).select(s.join(',')).from('filtered').unscope(:where)[0]
   end
 
+  # @return [Hash, nil]
+  #   {rank => Protonym} as #protonyms_by_rank and #light_protonyms_by_rank
+  #   return them, built from an attached Shared::Taxonomy::Store, or nil
+  def taxonomy_store_protonyms_by_rank
+    return nil unless taxonomy_store_complete?
+
+    ar = APPLICABLE_RANKS.values
+    taxonomy_store.relationships_as_object(id)
+      .select { |r| ar.include?(r.type) }
+      .sort { |a, b| ar.index(a.type) <=> ar.index(b.type) }
+      .each_with_object({}) { |r, h| h[INVERTED_RANKS[r.type]] = r.subject_taxon_name }
+  end
+
   # @return [Hash of {rank: Protonym}, {}]
   #  the component names for this combination, sorted in order
   #
@@ -524,7 +537,7 @@ class Combination < TaxonName
     if persisted?
       ar = APPLICABLE_RANKS.values
 
-      @protonyms_by_rank ||= TaxonNameRelationship::Combination
+      @protonyms_by_rank ||= taxonomy_store_protonyms_by_rank || TaxonNameRelationship::Combination
         .where(object_taxon_name: self)
         .eager_load(:subject_taxon_name)
         .sort{|a,b| ar.index(a.type) <=> ar.index(b.type)}
@@ -545,7 +558,7 @@ class Combination < TaxonName
   # This is 15s/1000 vs. 40ms/1000 of protonyms_by_rank
   def light_protonyms_by_rank
     if persisted?
-      @protonyms_by_rank ||=
+      @protonyms_by_rank ||= taxonomy_store_protonyms_by_rank ||
 
         Protonym.joins(:combinations)
         .where(taxon_name_relationships: {object_taxon_name_id: id })

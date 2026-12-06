@@ -941,6 +941,11 @@ class TaxonName < ApplicationRecord
   # @return [Array of Protonym]
   #   All of the names this name has been in combination with
   def combination_list_all
+    if taxonomy_store_complete?
+      return taxonomy_store.relationships_as_subject(id)
+        .select { |r| r.type.start_with?('TaxonNameRelationship::Combination') }
+        .collect(&:object_taxon_name).uniq
+    end
     taxon_name_relationships.with_type_base('TaxonNameRelationship::Combination').collect {|r| r.object_taxon_name}.uniq
   end
 
@@ -1157,8 +1162,11 @@ class TaxonName < ApplicationRecord
   # @return [TaxonNameRelationship]
   #  returns youngest taxon name relationship where self is the subject.
   def first_possible_valid_taxon_name_relationship
-    # Without candidates the query below returns nil (see Shared::Taxonomy::Store)
-    return nil if taxonomy_store_complete? && subject_relationships_of_type(::TAXON_NAME_RELATIONSHIP_NAMES_SYNONYM).empty?
+    # In memory unless the youngest is ambiguous (see Shared::Taxonomy::Store)
+    if taxonomy_store_complete?
+      r = taxonomy_store.youngest_by_citation(subject_relationships_of_type(::TAXON_NAME_RELATIONSHIP_NAMES_SYNONYM))
+      return r unless r == :ambiguous
+    end
 
   # TaxonNameRelationship.youngest(
   #  taxon_name_relationships.with_type_array(::TAXON_NAME_RELATIONSHIP_NAMES_SYNONYM) # .reload
@@ -1168,8 +1176,11 @@ class TaxonName < ApplicationRecord
 
   # TODO: Write test
   def first_possible_invalid_taxan_name_relationship
-    # Without candidates the query below returns nil (see Shared::Taxonomy::Store)
-    return nil if taxonomy_store_complete? && subject_relationships_of_type(TAXON_NAME_RELATIONSHIP_NAMES_INVALID).empty?
+    # In memory unless the youngest is ambiguous (see Shared::Taxonomy::Store)
+    if taxonomy_store_complete?
+      r = taxonomy_store.youngest_by_citation(subject_relationships_of_type(TAXON_NAME_RELATIONSHIP_NAMES_INVALID))
+      return r unless r == :ambiguous
+    end
 
     # TaxonNameRelationship.youngest(taxon_name_relationships.with_type_array(TAXON_NAME_RELATIONSHIP_NAMES_INVALID)) # .reload
     taxon_name_relationships.reload.with_type_array(TAXON_NAME_RELATIONSHIP_NAMES_INVALID).youngest_by_citation
@@ -1197,9 +1208,14 @@ class TaxonName < ApplicationRecord
       list_of_taxa_to_check = list.empty? ? [self] : list.keys.select{|t| list[t] == false}
 
       list_of_taxa_to_check.each do |t|
-        potentialy_invalid_relationships = t.related_taxon_name_relationships.with_type_array(::TAXON_NAME_RELATIONSHIP_NAMES_SYNONYM).order_by_oldest_source_first
+        potentialy_invalid_relationships = if t.taxonomy_store_complete?
+          t.taxonomy_store.sort_by_oldest_citation(t.object_relationships_of_type(::TAXON_NAME_RELATIONSHIP_NAMES_SYNONYM))
+        else
+          t.related_taxon_name_relationships.with_type_array(::TAXON_NAME_RELATIONSHIP_NAMES_SYNONYM).order_by_oldest_source_first
+        end
+
         potentialy_invalid_relationships.each do |r|
-          if !TaxonNameClassification.where_taxon_name(r.subject_taxon_name).with_type_array(TAXON_NAME_CLASS_NAMES_VALID).empty?
+          if r.subject_taxon_name.classification_valid?
             # do nothing, taxon has a status of valid name
           elsif r == r.subject_taxon_name.first_possible_valid_taxon_name_relationship
             list[r.subject_taxon_name] = false if list[r.subject_taxon_name].nil?
