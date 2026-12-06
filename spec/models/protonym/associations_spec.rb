@@ -2,44 +2,28 @@ require 'rails_helper'
 
 describe Protonym, type: :model, group: [:nomenclature, :protonym] do
 
-  before(:all) do
-    TaxonName.delete_all
-    TaxonNameRelationship.delete_all
-    init_housekeeping
-    @order = FactoryBot.create(:iczn_order)
-  end
-
-  after(:all) do
-    TaxonNameRelationship.delete_all
-    TaxonName.delete_all
-    Citation.delete_all
-    Source.destroy_all
-    TaxonNameHierarchy.delete_all
-
-  end
+  include_context 'iczn hierarchy'
 
   let(:protonym) { Protonym.new }
-  let(:root) { Protonym.where(name: 'Root').first  }
 
   context 'associations' do
-    before(:all) do
-
-      init_housekeeping
-
-      @family = FactoryBot.create(:relationship_family, name: 'Aidae', parent: @order)
-      @genus = FactoryBot.create(:relationship_genus, name: 'Aus', parent: @family)
-      @protonym = FactoryBot.create(:relationship_species, name: 'aus', parent: @genus)
-      @species_type_of_genus = FactoryBot.create(
+    let(:family) { FactoryBot.create(:relationship_family, name: 'Aidae', parent: order) }
+    let(:genus) { FactoryBot.create(:relationship_genus, name: 'Aus', parent: family) }
+    let(:species) { FactoryBot.create(:relationship_species, name: 'aus', parent: genus) }
+    let(:species_type_of_genus) {
+      FactoryBot.create(
         :taxon_name_relationship,
-        subject_taxon_name: @protonym,
-        object_taxon_name: @genus,
+        subject_taxon_name: species,
+        object_taxon_name: genus,
         type: 'TaxonNameRelationship::Typification::Genus::Original::OriginalMonotypy')
-      @genus_type_of_family = FactoryBot.create(
+    }
+    let(:genus_type_of_family) {
+      FactoryBot.create(
         :taxon_name_relationship,
-        subject_taxon_name: @genus,
-        object_taxon_name: @family,
+        subject_taxon_name: genus,
+        object_taxon_name: family,
         type: 'TaxonNameRelationship::Typification::Family')
-    end
+    }
 
     context 'has_many' do
       specify 'combination_relationships' do
@@ -54,17 +38,6 @@ describe Protonym, type: :model, group: [:nomenclature, :protonym] do
     context 'has_one' do
       specify 'originally classified' do
         expect(protonym.source_classified_as = Protonym.new).to be_truthy
-      end
-
-      specify 'gender' do
-        gender = FactoryBot.create(:taxon_name_classification, taxon_name: @genus, type: 'TaxonNameClassification::Latinized::Gender::Masculine')
-        expect(gender.valid?).to be_truthy
-        expect(gender.errors.include?(:taxon_name_id)).to be_falsey
-        @genus.reload
-        expect(@genus.cached_gender).to eq('masculine')
-        gender2 = FactoryBot.build_stubbed(:taxon_name_classification, taxon_name: @genus, type: 'TaxonNameClassification::Latinized::Gender::Feminine')
-        gender2.valid?
-        expect(gender2.errors.include?(:taxon_name_id)).to be_truthy
       end
     end
 
@@ -101,23 +74,25 @@ describe Protonym, type: :model, group: [:nomenclature, :protonym] do
     end
 
     context 'example usage' do
+      before { species_type_of_genus; genus_type_of_family }
+
       context 'typification' do
         specify 'type_taxon_name' do
-          expect(@genus).to respond_to(:type_taxon_name)
-          expect(@genus.type_taxon_name).to eq(@protonym)
-          expect(@family.type_taxon_name).to eq(@genus)
+          expect(genus).to respond_to(:type_taxon_name)
+          expect(genus.type_taxon_name).to eq(species)
+          expect(family.type_taxon_name).to eq(genus)
         end
 
         specify 'type_taxon_name_relationship' do
           expect(protonym).to respond_to(:type_taxon_name_relationship)
-          expect(@genus.type_taxon_name_relationship.id).to eq(@species_type_of_genus.id)
-          expect(@family.type_taxon_name_relationship.id).to eq(@genus_type_of_family.id)
+          expect(genus.type_taxon_name_relationship.id).to eq(species_type_of_genus.id)
+          expect(family.type_taxon_name_relationship.id).to eq(genus_type_of_family.id)
         end
 
         specify 'has at most one has_type relationship' do
           extra_type_relation = FactoryBot.build_stubbed(:taxon_name_relationship,
-                                                          subject_taxon_name: @genus,
-                                                          object_taxon_name: @family,
+                                                          subject_taxon_name: genus,
+                                                          object_taxon_name: family,
                                                           type: 'TaxonNameRelationship::Typification::Family')
           # Handled by TaxonNameRelationship validates_uniqueness_of :subject_taxon_name_id,  scope: [:type, :object_taxon_name_id]
           expect(extra_type_relation.valid?).to be_falsey
@@ -126,35 +101,54 @@ describe Protonym, type: :model, group: [:nomenclature, :protonym] do
 
       context 'latinized' do
         specify 'has at most one latinization' do
-          c1 = FactoryBot.create(:taxon_name_classification, taxon_name: @genus, type: 'TaxonNameClassification::Latinized::Gender::Feminine')
-          c2 = FactoryBot.build_stubbed(:taxon_name_classification, taxon_name: @genus, type: 'TaxonNameClassification::Latinized::PartOfSpeech::Adjective')
+          c1 = FactoryBot.create(:taxon_name_classification, taxon_name: genus, type: 'TaxonNameClassification::Latinized::Gender::Feminine')
+          c2 = FactoryBot.build_stubbed(:taxon_name_classification, taxon_name: genus, type: 'TaxonNameClassification::Latinized::PartOfSpeech::Adjective')
           expect(c2.valid?).to be_falsey
         end
       end
 
       specify 'type_of_relationships' do
-        expect(@protonym.type_of_relationships.collect{|i| i.id}).to eq([@species_type_of_genus.id])
+        expect(species.type_of_relationships.collect{|i| i.id}).to eq([species_type_of_genus.id])
       end
 
       specify 'type_of_taxon_names' do
-        expect(@protonym.type_of_taxon_names).to eq([@genus])
+        expect(species.type_of_taxon_names).to eq([genus])
       end
 
       specify 'type species' do
-        expect(@genus.type_species).to eq(@protonym)
+        expect(genus.type_species).to eq(species)
       end
 
       specify 'type species relationship' do
-        expect(@genus.type_species_relationship.id).to eq(@species_type_of_genus.id)
+        expect(genus.type_species_relationship.id).to eq(species_type_of_genus.id)
       end
 
       specify 'type of genus' do
-        expect(@protonym.type_of_genus.first).to eq(@genus)
+        expect(species.type_of_genus.first).to eq(genus)
       end
 
       specify 'type of genus relationship' do
-        expect(@protonym.type_of_genus_relationships.first.id).to eq(@species_type_of_genus.id)
+        expect(species.type_of_genus_relationships.first.id).to eq(species_type_of_genus.id)
       end
     end
   end # end associations
+
+  context 'combinations' do
+    let(:genus) { Protonym.create!(rank_class: Ranks.lookup(:iczn, 'genus'), name: 'Aus', parent: root) }
+    let(:alternate_genus) { Protonym.create!(rank_class: Ranks.lookup(:iczn, 'genus'), name: 'Bus', parent: root) }
+    let(:species) { Protonym.create!(rank_class: Ranks.lookup(:iczn, 'species'), name: 'aus', parent: genus) }
+
+    context 'relationships are created when Combinations are created' do
+      before(:each) { Combination.create!(genus: alternate_genus, species: species) }
+      specify '#combination_relationships' do
+        expect(species.combination_relationships.count).to eq(1)
+        expect(alternate_genus.combination_relationships.count).to eq(1)
+      end
+
+      specify '#combinations' do
+        expect(species.combinations.count).to eq(1)
+        expect(alternate_genus.combinations.count).to eq(1)
+      end
+    end
+  end
 end

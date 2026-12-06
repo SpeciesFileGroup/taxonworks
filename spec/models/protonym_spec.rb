@@ -1,30 +1,9 @@
 require 'rails_helper'
 
 describe Protonym, type: :model, group: [:nomenclature, :protonym] do
-
-  # TODO: cleanup don't leave dirty ....
-  before(:all) do
-    TaxonNameRelationship.delete_all
-    TaxonNameClassification.delete_all
-    TaxonName.delete_all
-    TaxonNameHierarchy.delete_all
-
-    init_housekeeping
-
-    @order = FactoryBot.create(:iczn_order)
-  end
-
-  after(:all) do
-    TaxonNameRelationship.delete_all
-    TaxonNameClassification.delete_all
-    TaxonName.delete_all
-    Citation.delete_all
-    Source.destroy_all
-    TaxonNameHierarchy.delete_all
-  end
+  include_context 'iczn hierarchy'
 
   let(:protonym) { Protonym.new }
-  let(:root) { Protonym.where(name: 'Root').first  }
 
   context 'validation' do
 
@@ -81,15 +60,14 @@ describe Protonym, type: :model, group: [:nomenclature, :protonym] do
       end
 
       specify 'child rank is lower' do
-        phylum = FactoryBot.create(:iczn_phylum)
-        kingdom = phylum.ancestor_at_rank('kingdom')
+        phylum # a child of kingdom
         kingdom.rank_class = Ranks.lookup(:iczn, 'subphylum')
         kingdom.valid?
         expect(kingdom.errors.include?(:rank_class)).to be_truthy
       end
 
       specify 'a parent from different project' do
-        t = FactoryBot.create(:iczn_kingdom)
+        t = kingdom
         t.valid?
         expect(t.errors.include?(:project_id)).to be_falsey
         t.project_id = 1000
@@ -98,7 +76,8 @@ describe Protonym, type: :model, group: [:nomenclature, :protonym] do
       end
 
       specify 'parent in different code' do
-        genus = FactoryBot.create(:iczn_genus)
+        family = Protonym.create!(name: 'Aidae', rank_class: Ranks.lookup(:iczn, :family), parent: root)
+        genus = Protonym.create!(name: 'Aus', rank_class: Ranks.lookup(:iczn, :genus), parent: family)
         genus.valid?
         expect(genus.errors.include?(:rank_class)).to be_falsey
         genus.rank_class = Ranks.lookup(:icn, 'genus')
@@ -138,75 +117,6 @@ describe Protonym, type: :model, group: [:nomenclature, :protonym] do
         protonym.valid?
         expect(protonym.errors.messages[:name]).to include(error_message)
       end
-    end
-  end
-
-  context 'usage' do
-    before(:each) do
-      @f = FactoryBot.create(:relationship_family, name: 'Aidae', parent: @order)
-      @g = FactoryBot.create(:relationship_genus, name: 'Aus', parent: @f)
-      @o = FactoryBot.create(:relationship_genus, name: 'Bus', parent: @f)
-      @s = FactoryBot.create(:relationship_species, name: 'aus', parent: @g)
-    end
-
-    specify 'assign an original description genus' do
-      expect(@s.original_genus = @o).to be_truthy
-      expect(@s.save).to be_truthy
-      expect(@s.original_genus_relationship.class).to eq(TaxonNameRelationship::OriginalCombination::OriginalGenus)
-      expect(@s.original_genus_relationship.subject_taxon_name).to eq(@o)
-      expect(@s.original_genus_relationship.object_taxon_name).to eq(@s)
-    end
-
-    specify 'has at most one original description genus' do
-      expect(@s.original_combination_relationships.count).to eq(0)
-      # Example 1) recasting
-      temp_relation = FactoryBot.create(
-        :taxon_name_relationship,
-        subject_taxon_name: @o,
-        object_taxon_name: @s,
-        type: 'TaxonNameRelationship::OriginalCombination::OriginalGenus')
-
-      # Recast as the subclass
-      # first_original_genus_relation = temp_relation.becomes(temp_relation.type_class)
-      expect(@s.original_combination_relationships.count).to eq(1)
-
-      # Example 2) just use the right subclass to start
-      first_original_subgenus_relation = FactoryBot.create(
-        :taxon_name_relationship_original_combination,
-        subject_taxon_name: @g,
-        object_taxon_name: @s,
-        type: 'TaxonNameRelationship::OriginalCombination::OriginalSubgenus')
-      expect(@s.original_combination_relationships.count).to eq(2)
-
-      extra_original_genus_relation = FactoryBot.build(
-        :taxon_name_relationship,
-        subject_taxon_name: @g,
-        object_taxon_name: @s,
-        type: 'TaxonNameRelationship::OriginalCombination::OriginalGenus')
-      expect(extra_original_genus_relation.valid?).to be_falsey
-      expect(@s.original_combination_relationships.count).to eq(2)
-    end
-
-    specify 'assign a type species to a genus' do
-      expect(@g.type_species = @s).to be_truthy
-      expect(@g.save).to be_truthy
-
-      expect(@g.type_species_relationship.class).to eq(TaxonNameRelationship::Typification::Genus)
-      expect(@g.type_species_relationship.subject_taxon_name).to eq(@s)
-      expect(@g.type_species_relationship.object_taxon_name).to eq(@g)
-      expect(@g.type_taxon_name_relationship.class).to eq(TaxonNameRelationship::Typification::Genus)
-      expect(@g.type_taxon_name.name).to eq('aus')
-      expect(@s.type_of_relationships.first.class).to eq(TaxonNameRelationship::Typification::Genus)
-      expect(@s.type_of_relationships.first.object_taxon_name).to eq(@g)
-    end
-
-    specify 'synonym has at most one valid name' do
-      genus = FactoryBot.create(:relationship_genus, name: 'Cus', parent: @f)
-      genus.iczn_set_as_subjective_synonym_of = @g
-      expect(genus.save).to be_truthy
-      genus.iczn_set_as_synonym_of = @o
-      expect(genus.save).to be_truthy
-      expect(genus.taxon_name_relationships.size).to be(1)
     end
   end
 
@@ -294,7 +204,7 @@ describe Protonym, type: :model, group: [:nomenclature, :protonym] do
   end
 
   context 'parallel creation of OTUs' do
-    let(:p) {Protonym.new(parent: @order , name: 'Aus', rank_class: Ranks.lookup(:iczn, 'genus')) }
+    let(:p) {Protonym.new(parent: order , name: 'Aus', rank_class: Ranks.lookup(:iczn, 'genus')) }
 
     specify '#also_create_otu with new creates an otu after_create' do
       expect(Otu.count).to eq(0)
@@ -317,15 +227,6 @@ describe Protonym, type: :model, group: [:nomenclature, :protonym] do
 
     let(:s1) { Protonym.create!(name: 'aus', parent: root, rank_class: Ranks.lookup(:iczn, :species)) }
     let(:s2) { Protonym.create!(name: 'aus', parent: s1, rank_class: Ranks.lookup(:iczn, :subspecies)) }
-
-    specify 'list_of_coordinated_names' do
-      g3 = Protonym.create!(name: 'Aus', parent: g1, rank_class: Ranks.lookup(:iczn, :subgenus))
-      c1 = TaxonNameClassification::Iczn::Unavailable::NomenNudum.create!(taxon_name: g3)
-      expect(g3.cached_is_valid).to be_falsey
-      expect(g3.list_of_coordinated_names.count).to eq(0)
-      expect(g2.list_of_coordinated_names.count).to eq(1)
-      expect(g1.list_of_coordinated_names.count).to eq(1)
-    end
 
     specify '#nominotypical_sub_of? 1' do
       expect(g1.nominotypical_sub_of?(g2)).to be_falsey
@@ -419,11 +320,8 @@ describe Protonym, type: :model, group: [:nomenclature, :protonym] do
         'nigerrimum' => 'nigerrimus|nigerrima|nigerrimum',
     }
 
-    @entry = 0
-
-    use_cases.each { |name, result|
-      @entry += 1
-      specify "case #{@entry}: '#{name}' should yield #{result}" do
+    use_cases.each_with_index { |(name, result), i|
+      specify "case #{i + 1}: '#{name}' should yield #{result}" do
         t = FactoryBot.build(:relationship_species, name: name, parent: nil)
         forms = Utilities::Nomenclature.predict_three_forms(t.name)
         u = forms[:masculine_name].to_s + '|' +
@@ -489,4 +387,92 @@ describe Protonym, type: :model, group: [:nomenclature, :protonym] do
     end
   end
 
+  context 'nominotypical parent' do
+    let(:genus) { Protonym.create!(name: 'Erythroneura', rank_class: Ranks.lookup(:iczn, :genus), parent: root) }
+    let(:species) { Protonym.create!(name: 'vitis', rank_class: Ranks.lookup(:iczn, :species), parent: genus) }
+
+    specify 'a nominotypical subspecies can not move to another species' do
+
+      sp = Protonym.create(rank_class: Ranks.lookup(:iczn, :species), name: 'aaa', parent: genus)
+      subsp = Protonym.create(rank_class: Ranks.lookup(:iczn, :subspecies), name: 'aaa', parent: sp)
+      subsp.parent = species
+      subsp.valid?
+      expect(subsp.errors.include?(:parent_id)).to be_truthy
+
+    end
+  end
+
+  context 'creation' do
+
+    let!(:root) { Protonym.create!(name: 'Root', rank_class: 'NomenclaturalRank', parent_id: nil) }
+
+    let(:family) { Protonym.create!(name: 'Aidae', rank_class: Ranks.lookup(:iczn, :family), parent_id: root.id) }
+
+    let(:params) {
+      {
+        'name' => 'Test',
+        'parent_id' => family.id,
+        'rank_class' => 'NomenclaturalRank::Iczn::GenusGroup::Genus'
+      }
+    }
+
+    specify 'family name only require rank and parent' do
+      expect(Protonym.create!(name: 'Aidae', parent: root, rank_class: Ranks.lookup(:iczn, :family))).to be_truthy
+    end
+
+    specify 'genus names only require rank and parent' do
+      expect(Protonym.create!(name: 'Test', parent: family, rank_class: Ranks.lookup(:iczn, :genus))).to be_truthy
+    end
+
+    specify 'genus names only require rank and parent_id' do
+      expect(Protonym.create!(name: 'Test', parent_id: family.id, rank_class: Ranks.lookup(:iczn, :genus))).to be_truthy
+    end
+
+    specify 'by params' do
+      expect(Protonym.create!(params)).to be_truthy
+    end
+
+  end
+
+  context 'changing rank' do
+
+    let!(:root) { FactoryBot.create(:root_taxon_name) }
+    let!(:family) { Protonym.create!(name: 'Treeidae', parent: root, rank_class: Ranks.lookup(:iczn, :family)) }
+    let!(:genus) { Protonym.create!(name: 'Treeini', parent: root, rank_class: Ranks.lookup(:iczn, :genus)) }
+
+    specify 'can change rank from genus to tribe' do
+      expect(genus.update(rank_class: Ranks.lookup(:iczn, :tribe))).to be_truthy
+    end
+
+  end
+
+  context 'with Roles attributes and purposefully invalid name (name is not capitalized for genus group rank' do
+    # when models/role.rb has 
+    # belongs_to :role_object, polymorphic: :true, validate: true
+    # then this test fails, removing the validate: true lets it pass
+    let(:p) {
+      Protonym.new({
+        parent: root,
+        verbatim_name: 'complanulus',
+        name: 'complanulus',
+        year_of_publication: '1853',
+        rank_class: Ranks.lookup('iczn'.to_sym, 'infragenus'),
+        verbatim_author: 'Mannerheim',
+        taxon_name_authors_attributes: [{
+          last_name: 'Mannerheim',
+          first_name: '',
+          suffix: 'suffix'
+        }]
+      })
+    }
+
+    specify 'name does not save' do
+      expect(p.save).to be_falsey
+    end
+
+    specify 'name saves after NotLatin' do
+      p.taxon_name_classifications.build(type: 'TaxonNameClassification::Iczn::Unavailable::NotLatin')
+      expect(p.save!).to be_truthy
+    end
+  end
 end

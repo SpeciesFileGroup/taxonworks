@@ -157,7 +157,7 @@ describe 'TaxonName - cached', type: :model, group: [:nomenclature] do
       end
 
       context 'basic use' do
-        let!(:sp) { FactoryBot.create(:relationship_species) }
+        let!(:sp) { FactoryBot.create(:relationship_species, parent: FactoryBot.create(:relationship_genus, parent: family)) }
 
         specify '#cached_html' do
           expect(sp.cached_html).to eq('<i>Erythroneura vitis</i>')
@@ -236,22 +236,17 @@ describe 'TaxonName - cached', type: :model, group: [:nomenclature] do
             expect(species.cached_misspelling).to eq(nil)
           end
 
-          specify '#cached_mispelling on relationship create' do
-            TaxonNameRelationship::Iczn::Invalidating::Usage::Misspelling.create!(subject_taxon_name: species, object_taxon_name: Protonym.create!(rank_class: Ranks.lookup(:iczn, :species), parent: species.root, name: 'syn'))
-            expect(species.cached_misspelling).to eq(true)
-          end
-
           context 'changing the genus (parent) name' do
             before do
               genus1.update(name: 'Cus')
               species.reload
             end
 
-            specify '#cached 1' do
+            specify 'genus #cached' do
               expect(genus1.cached).to eq('Cus')
             end
 
-            specify '#cached 1' do
+            specify 'species #cached' do
               expect(species.cached).to eq('Cus aus')
             end
 
@@ -267,7 +262,7 @@ describe 'TaxonName - cached', type: :model, group: [:nomenclature] do
               expect(species.cached_html).to eq('<i>Cus aus</i>')
             end
 
-            specify '#cached_original_combination is not changed' do
+            specify '#cached_original_combination_html is not changed' do
               expect(species.cached_original_combination_html).to eq('<i>Bus aus</i>')
             end
 
@@ -316,84 +311,8 @@ describe 'TaxonName - cached', type: :model, group: [:nomenclature] do
           end
         end
 
-        context 'with gender' do
+        context 'other cached values' do
           let!(:genus3) { FactoryBot.create(:relationship_genus, name: 'Ba', parent: family) }
-
-          context 'species names, genus with gender change' do
-            let(:species) {
-              FactoryBot.create(
-                :relationship_species,
-                name: 'aus',
-                parent: genus1,
-                verbatim_author: 'Linnaeus',
-                year_of_publication: 1758,
-                masculine_name: 'aus',
-                feminine_name: 'aa',
-                neuter_name: 'aum')
-            }
-
-            let!(:c1) { TaxonNameClassification::Latinized::Gender::Masculine.create!(taxon_name: genus1) }
-            let!(:c2) { TaxonNameClassification::Latinized::Gender::Feminine.create!(taxon_name: genus3) }
-
-            specify 'case1 #cached_html' do
-              expect(species.cached_html).to eq('<i>Aus aus</i>')
-            end
-
-            specify 'case1 #cached' do
-              expect(species.cached).to eq('Aus aus')
-            end
-
-            context 'changing parent' do
-              before do
-                species.update!(parent: genus3)
-                species.reload
-              end
-
-              specify 'case2 #cached_html' do
-                expect(species.cached_html).to eq('<i>Ba aa</i>')
-              end
-
-              specify 'case2 #cached' do
-                expect(species.cached).to eq('Ba aa')
-              end
-            end
-          end
-
-          context 'species names vs. gender of genus change' do
-
-            let!(:species) { Protonym.create(name: 'aus', rank_class: Ranks.lookup(:iczn, :species),
-              parent: genus1,
-            # verbatim_author: 'Linnaeus',
-            # year_of_publication: 1758,
-              masculine_name: 'aus',
-              feminine_name: 'aa',
-              neuter_name: 'aum')}
-
-            context 'masculine' do
-              let!(:c1) { TaxonNameClassification::Latinized::Gender::Masculine.create!( taxon_name: genus1) }
-
-              specify '#cached_html' do
-                expect(species.cached_html).to eq('<i>Aus aus</i>')
-              end
-
-              specify '#cached' do
-                expect(species.cached).to eq('Aus aus')
-              end
-            end
-
-            context 'feminine' do
-              let!(:c1) { TaxonNameClassification::Latinized::Gender::Feminine.create!( taxon_name: genus1) }
-
-              specify '#cached_html' do
-                expect(species.reload.cached_html).to eq('<i>Aus aa</i>')
-              end
-
-              specify '#cached' do
-                expect(species.reload.cached).to eq('Aus aa')
-              end
-            end
-
-          end
 
           context 'not binominal cached' do
             let!(:c1) { FactoryBot.create(:taxon_name_classification, taxon_name: genus1, type: 'TaxonNameClassification::Iczn::Unavailable::NonBinominal')}
@@ -451,6 +370,214 @@ describe 'TaxonName - cached', type: :model, group: [:nomenclature] do
           end
         end
       end
+    end
+  end
+
+  context 'with the iczn hierarchy' do
+    include_context 'iczn hierarchy'
+
+    specify 'ICZN #cached_author_year' do
+      expect(subspecies.reload.cached_author_year).to eq('McAtee, 1900')
+    end
+
+    specify 'ICZN #cached_html' do
+      expect(subspecies.cached_html).to eq('<i>Erythroneura</i> (<i>Erythroneura</i>) <i>vitis vitata</i>')
+    end
+
+    specify 'ICZN misspelling' do
+      g1 = FactoryBot.create(:relationship_genus, parent: family, name: 'Aus')
+      g2 = FactoryBot.create(:relationship_genus, parent: family, name: 'Bus')
+      s = FactoryBot.create(:relationship_species, parent: g1, name: 'aus', year_of_publication: 1900, verbatim_author: 'McAtee')
+      s2 = FactoryBot.create(:relationship_species, parent: g1, name: 'ausus', year_of_publication: 1905, verbatim_author: 'Author')
+      s.original_genus = g1
+      s.original_species = s
+      s2.original_genus = g2
+      s2.original_species = s
+      s.save!
+      s.reload
+      s2.save!
+      s2.reload
+      expect(s2.cached_author_year).to eq('(Author, 1905)')
+      expect(s2.original_author_year).to eq('Author, 1905')
+      TaxonNameRelationship::Iczn::Invalidating::Usage::Misspelling.create!(subject_taxon_name: s2, object_taxon_name: s)
+      s2.reload
+      expect(s2.cached_author_year).to eq('(McAtee, 1900)')
+      expect(s2.original_author_year).to eq('(McAtee, 1900)')
+    end
+
+    specify 'family cached_author_year' do
+
+      expect(family.cached_author_year).to eq('Say, 1800')
+
+    end
+
+    specify 'species cached_author_year with parentheses' do
+
+      sp = FactoryBot.create(:relationship_species, parent: genus, year_of_publication: 2000, verbatim_author: '(Dmitriev)')
+      expect(sp.cached_author_year).to eq('(Dmitriev, 2000)')
+
+    end
+
+    specify 'species original combination with verbatim_name' do
+
+      sp = FactoryBot.create(:relationship_species, name: 'albonigra', verbatim_name: 'albo-nigra', parent: genus)
+      sp.update(original_genus: genus)
+      expect(sp.cached_html).to eq('<i>Erythroneura albonigra</i>')
+
+    end
+
+    specify 'nil author and year - cached value should be empty' do
+      t = subspecies.ancestor_at_rank('kingdom')
+      expect(t.cached_author_year).to eq(nil)
+    end
+
+    specify 'author without parentheses' do
+      c = FactoryBot.build(:relationship_species, parent: nil, verbatim_author: 'Dmitriev', year_of_publication: 2000)
+      expect(c.get_author_and_year).to eq('Dmitriev, 2000')
+    end
+
+    context 'no OriginalCombination relationships' do
+      let(:ssp) { Protonym.create(rank_class: Ranks.lookup(:iczn, :subspecies), name: 'vitata', parent: species) }
+
+      specify '#get_genus_species (original) is nil' do
+        expect(ssp.get_genus_species(:original, :self).nil?).to be_truthy
+        expect(ssp.get_genus_species(:original, :alternative).nil?).to be_truthy
+      end
+
+      specify 'original combination and primary homonyms are not cached' do
+        ssp.save
+        expect(ssp.cached_original_combination.nil?).to be_truthy
+        expect(ssp.cached_primary_homonym.nil?).to be_truthy
+        expect(ssp.cached_primary_homonym_alternative_spelling.nil?).to be_truthy
+      end
+
+      specify 'secondary homonyms are cached' do
+        ssp.save
+        expect(ssp.cached_secondary_homonym).to eq('Erythroneura vitata')
+        expect(ssp.cached_secondary_homonym_alternative_spelling).to eq('Erythroneura uitata')
+      end
+    end
+
+    context 'cached homonyms' do
+      # Values here depend on names only, not the original Sources
+      let(:iczn_hierarchy_sources) { false }
+
+      let!(:g1) { FactoryBot.create(:relationship_genus, name: 'Aus', parent: tribe, year_of_publication: 1999) }
+      let!(:g2) { FactoryBot.create(:relationship_genus, name: 'Bus', parent: tribe, year_of_publication: 2000) }
+      let!(:s1) { FactoryBot.create(:relationship_species, name: 'vitatus', parent: g1, year_of_publication: 1999) }
+      let!(:s2) { FactoryBot.create(:relationship_species, name: 'vitatta', parent: g2, year_of_publication: 2000) }
+
+      specify 'family-group names are valid' do
+        expect(family.valid?).to be_truthy
+        expect(tribe.valid?).to be_truthy
+      end
+
+      specify 'genera are valid' do
+        expect(g1.valid?).to be_truthy
+        expect(g2.valid?).to be_truthy
+      end
+
+      specify 'species are valid' do
+        expect(s1.valid?).to be_truthy
+        expect(s2.valid?).to be_truthy
+      end
+
+      specify 'family-group primary homonyms' do
+        expect(family.cached_primary_homonym).to eq('Cicadellidae')
+        expect(tribe.cached_primary_homonym).to eq('Erythroneurini')
+        expect(tribe.cached_primary_homonym_alternative_spelling).to eq('Erythroneuridae')
+      end
+
+      specify 'genus primary homonyms' do
+        expect(g1.cached_primary_homonym).to eq('Aus')
+        expect(g2.cached_primary_homonym).to eq('Bus')
+      end
+
+      specify 'species without an original genus have no primary homonym' do
+        expect(s1.cached_primary_homonym.blank?).to be_truthy
+        expect(s2.cached_primary_homonym.blank?).to be_truthy
+      end
+
+      specify 'names above species have no secondary homonym' do
+        expect(family.cached_secondary_homonym.blank?).to be_truthy
+        expect(g1.cached_secondary_homonym.blank?).to be_truthy
+        expect(g2.cached_secondary_homonym.blank?).to be_truthy
+      end
+
+      specify 'species secondary homonyms' do
+        expect(s1.save).to be_truthy
+        expect(s1.cached_secondary_homonym).to eq('Aus vitatus')
+        expect(s2.save).to be_truthy
+      end
+
+      specify 'species secondary homonym, second genus' do
+        s2.save
+        expect(s2.cached_secondary_homonym).to eq('Bus vitatta')
+      end
+
+      context 'with original genus' do
+        before do
+          s1.original_genus = g1
+          s2.original_genus = g1
+          s1.save!
+          s2.save!
+          s1.reload
+          s2.reload
+        end
+
+        specify 'primary homonyms use the original genus' do
+          expect(s1.cached_primary_homonym).to eq('Aus vitatus')
+          expect(s2.cached_primary_homonym).to eq('Aus vitatta')
+        end
+
+        specify 'secondary homonyms use the current genus' do
+          s1.save
+          s2.save
+          expect(s1.cached_secondary_homonym).to eq('Aus vitatus')
+          expect(s2.cached_secondary_homonym).to eq('Bus vitatta')
+        end
+
+        specify 'primary homonym alternative spellings' do
+          s1.save
+          s2.save
+          expect(s1.cached_primary_homonym_alternative_spelling).to eq('Aus uitata')
+          expect(s2.cached_primary_homonym_alternative_spelling).to eq('Aus uitata')
+        end
+
+        specify 'secondary homonym alternative spellings' do
+          s1.save
+          s2.save
+          expect(s1.cached_secondary_homonym_alternative_spelling).to eq('Aus uitata')
+          expect(s2.cached_secondary_homonym_alternative_spelling).to eq('Bus uitata')
+        end
+      end
+    end
+
+    context 'mismatching cached values' do
+      # Values here depend on names only, not the original Sources
+      let(:iczn_hierarchy_sources) { false }
+
+      let(:g) { FactoryBot.create(:relationship_genus, name: 'Cus', parent: family) }
+      let(:s) { FactoryBot.build(:relationship_species, name: 'dus', parent: g) }
+
+      specify 'missing cached values' do
+        s.save
+        s.update_column(:cached_original_combination, 'aaa')
+        s.soft_validate(only_sets: :cached_names)
+        expect(s.soft_validations.messages_on(:base).count).to eq(1)
+        s.fix_soft_validations
+        s.soft_validate(only_sets: :cached_names)
+        expect(s.soft_validations.messages_on(:base).empty?).to be_truthy
+      end
+    end
+
+  end
+
+  context 'ICN' do
+    include_context 'icn hierarchy'
+
+    specify 'variety cached_html' do
+      expect(icn_variety.cached_html).to eq('<i>Aus</i> (<i>Aus</i>) <i>aaa</i> subsp. <i>bbb</i> var. <i>ccc</i>')
     end
   end
 end

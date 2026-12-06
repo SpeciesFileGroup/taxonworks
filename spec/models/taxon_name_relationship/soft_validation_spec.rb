@@ -1,19 +1,9 @@
 require 'rails_helper'
 
 describe TaxonNameRelationship, type: :model, group: [:nomenclature, :soft_validation] do
+  include_context 'iczn relationship hierarchy'
 
   let(:taxon_name_relationship) { TaxonNameRelationship.new }
-  let!(:species) { FactoryBot.create(:relationship_species) }
-  let(:genus) { species.ancestor_at_rank('genus') }
-  let(:family) { species.ancestor_at_rank('family') }
-  let(:kingdom) { species.ancestor_at_rank('kingdom') }
-
-  after(:all) {
-    TaxonName.delete_all
-    TaxonNameRelationship.delete_all
-    Source.destroy_all
-    TaxonNameHierarchy.delete_all
-  }
 
   specify 'required relationship' do
     s  = FactoryBot.create(:relationship_species, parent: genus)
@@ -257,7 +247,7 @@ describe TaxonNameRelationship, type: :model, group: [:nomenclature, :soft_valid
     end
 
     specify 'subsequent type designation after 1930' do
-      gen1 = FactoryBot.create(:relationship_genus, name: 'Aus')
+      gen1 = FactoryBot.create(:relationship_genus, name: 'Aus', parent: family)
       r3 = TaxonNameRelationship::Typification::Genus::Subsequent::SubsequentDesignation.create(subject_taxon_name: species, object_taxon_name: gen1)
       expect(r3.save).to be_truthy
       r3.soft_validate(only_sets: :described_after_1930)
@@ -270,7 +260,7 @@ describe TaxonNameRelationship, type: :model, group: [:nomenclature, :soft_valid
 
     context 'secondary homonyms missing combination' do
       let(:message) { 'No combination available showing <i>Aus vitis</i> McAtee, 1900 and <i>Bus vitis</i> McAtee, 1900 placed in the same genus' }
-      let(:f) { FactoryBot.create(:relationship_family) }
+      let(:f) { family }
       let(:g1) { FactoryBot.create(:relationship_genus, name: 'Aus', parent: f) }
       let(:g2) { FactoryBot.create(:relationship_genus, name: 'Bus', parent: f) }
       let(:s1) { FactoryBot.create(:relationship_species, parent: g1) }
@@ -526,11 +516,32 @@ describe TaxonNameRelationship, type: :model, group: [:nomenclature, :soft_valid
       s2_all.original_subspecies = s2_all
       s1_all.save
       s2_all.save
-      r1 = FactoryBot.build_stubbed(:taxon_name_relationship, subject_taxon_name: s1_all, object_taxon_name: s2_all, type: 'TaxonNameRelationship::Iczn::Invalidating::Synonym')
+      r1 = FactoryBot.build_stubbed(:taxon_name_relationship, subject_taxon_name: s1_all, object_taxon_name: s2_all, type: 'TaxonNameRelationship::Iczn::Invalidating::Synonym::Subjective')
       r1.soft_validate(only_sets: :validate_seniority)
       expect(r1.soft_validations.messages_on(:base).size).to eq(1)
     end
   end
 
+  context 'not specific relationships, after save' do
 
+    let(:g1) { FactoryBot.create(:relationship_genus, name: 'Aus', parent: family) }
+    let(:g2) { FactoryBot.create(:relationship_genus, name: 'Bus', parent: family) }
+    let(:s1) { FactoryBot.create(:relationship_species, name: 'aus', parent: g1) }
+    let(:s2) { FactoryBot.create(:relationship_species, name: 'bus', parent: g2) }
+
+    specify 'not specific relationship' do
+      r3 = FactoryBot.create(:taxon_name_relationship, subject_taxon_name: s1, object_taxon_name: s2,
+                             type: 'TaxonNameRelationship::Iczn::Invalidating::Synonym')
+      r3.soft_validate(only_sets: :not_specific_relationship)
+      expect(r3.soft_validations.messages_on(:type).size).to eq(1)
+    end
+
+    specify 'specific relationship' do
+      r3 = FactoryBot.create(:taxon_name_relationship, subject_taxon_name: s1, object_taxon_name: s2,
+                             type: 'TaxonNameRelationship::Iczn::Invalidating::Synonym::Subjective')
+      r3.soft_validate(only_sets: :not_specific_relationship)
+      expect(r3.soft_validations.messages_on(:type).size).to eq(0)
+    end
+
+  end
 end

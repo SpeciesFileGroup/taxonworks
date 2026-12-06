@@ -1,6 +1,6 @@
 require 'rails_helper'
 
-describe 'Citations', type: :model, group: [:nomenclature, :citations] do
+describe 'Citations', type: :model, group: [:citations] do
   let(:class_with_citations) {TestCitable.new}
   let(:citation) { FactoryBot.build(:citation, source: source) }
 

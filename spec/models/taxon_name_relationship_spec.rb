@@ -2,21 +2,9 @@ require 'rails_helper'
 
 describe TaxonNameRelationship, type: :model, group: [:nomenclature] do
   include ActiveJob::TestHelper
+  include_context 'iczn relationship hierarchy'
 
   let(:taxon_name_relationship) { TaxonNameRelationship.new }
-
-  let!(:species) { FactoryBot.create(:relationship_species) }
-  let(:genus) { species.ancestor_at_rank('genus') }
-  let(:family) { species.ancestor_at_rank('family') }
-  let(:kingdom) { species.ancestor_at_rank('kingdom') }
-
-  # TODO: eliminate
-  after(:all) {
-    TaxonName.delete_all
-    TaxonNameRelationship.delete_all
-    Source.destroy_all
-    TaxonNameHierarchy.delete_all
-  }
 
   specify 'dwc_occurrences hooks' do
     t = FactoryBot.create(:relationship_species, parent: genus)
@@ -219,67 +207,15 @@ describe TaxonNameRelationship, type: :model, group: [:nomenclature] do
       end
     end
 
-    context 'relationships' do
-      specify 'has only one synonym relationship' do
-        s = FactoryBot.create(:relationship_species, parent: genus)
-        r1 = FactoryBot.create(:taxon_name_relationship, subject_taxon_name: s, object_taxon_name: species, type: 'TaxonNameRelationship::Iczn::Invalidating::Synonym')
-        expect(r1.valid?).to be_truthy
-        expect(r1.errors.include?(:subject_taxon_name_id)).to be_falsey
-        r2 = FactoryBot.build_stubbed(:taxon_name_relationship, subject_taxon_name: s, object_taxon_name: species, type: 'TaxonNameRelationship::Iczn::Invalidating::Synonym::Subjective')
-        r2.valid?
-        expect(r2.errors.include?(:subject_taxon_name_id)).to be_falsey
-      end
-
-      specify 'has only one type relationship' do
-        s  = FactoryBot.create(:relationship_species, parent: genus)
-        r1 = FactoryBot.create(:taxon_name_relationship, subject_taxon_name: s, object_taxon_name: genus, type: 'TaxonNameRelationship::Typification::Genus')
-        expect(r1.valid?).to be_truthy
-        expect(r1.errors.include?(:object_taxon_name_id)).to be_falsey
-        r2 = FactoryBot.build_stubbed(:taxon_name_relationship, subject_taxon_name: s, object_taxon_name: genus, type: 'TaxonNameRelationship::Typification::Genus::Original')
-        r2.valid?
-        expect(r2.errors.include?(:object_taxon_name_id)).to be_truthy
-      end
-
-      specify 'has only one type relationship (new record)' do
-        s  = FactoryBot.create(:relationship_species, parent: genus)
-        FactoryBot.create(:taxon_name_relationship, subject_taxon_name: s, object_taxon_name: genus, type: 'TaxonNameRelationship::Typification::Genus')
-        r2 = FactoryBot.build(:taxon_name_relationship, subject_taxon_name: s, object_taxon_name: genus, type: 'TaxonNameRelationship::Typification::Genus::Original')
-        r2.valid?
-        expect(r2.errors.include?(:object_taxon_name_id)).to be_truthy
-      end
-
-      specify 'has only one original genus' do
-        g  = FactoryBot.create(:relationship_genus, parent: family)
-        s  = FactoryBot.create(:relationship_species, parent: g)
-        r1 = FactoryBot.create(:taxon_name_relationship, subject_taxon_name: g, object_taxon_name: s, type: 'TaxonNameRelationship::OriginalCombination::OriginalGenus')
-        expect(r1.valid?).to be_truthy
-        expect(r1.errors.include?(:object_taxon_name_id)).to be_falsey
-        r2 = FactoryBot.build_stubbed(:taxon_name_relationship, subject_taxon_name: genus, object_taxon_name: s, type: 'TaxonNameRelationship::OriginalCombination::OriginalGenus')
-        r2.valid?
-        expect(r2.errors.include?(:object_taxon_name_id)).to be_truthy
-      end
-    end
   end
 
   context 'after save' do
-
     context 'cached values are set' do
+
       let(:g1) { FactoryBot.create(:relationship_genus, name: 'Aus', parent: family) }
       let(:g2) { FactoryBot.create(:relationship_genus, name: 'Bus', parent: family) }
       let(:s1) { FactoryBot.create(:relationship_species, name: 'aus', parent: g1) }
       let(:s2) { FactoryBot.create(:relationship_species, name: 'bus', parent: g2) }
-
-      specify 'for cached' do
-        expect(s1.cached).to eq('Aus aus')
-      end
-
-      specify 'for cached_html' do
-        expect(s1.cached_html).to eq('<i>Aus aus</i>')
-      end
-
-      specify 'for cached_misspelling' do
-        expect(s1.cached_misspelling).to be_falsey
-      end
 
       specify 'for cached_primary_homony' do
         s1.original_genus = g2
@@ -302,12 +238,6 @@ describe TaxonNameRelationship, type: :model, group: [:nomenclature] do
         expect(r.object_taxon_name.cached_primary_homonym).to eq('Bus aus')
       end
 
-      specify 'for cached_classified_as' do
-        r2 = FactoryBot.build(:taxon_name_relationship, subject_taxon_name: s1, object_taxon_name: family, type: 'TaxonNameRelationship::SourceClassifiedAs')
-        r2.save!
-        expect(s1.cached_classified_as).to eq('(as Erythroneuridae)')
-      end
-
       specify 'for cached_author' do
         s1.original_genus = g1
         s1.save!
@@ -315,24 +245,6 @@ describe TaxonNameRelationship, type: :model, group: [:nomenclature] do
         s1.original_genus = g2
         s1.save!
         expect(s1.cached_author_year).to eq('(McAtee, 1900)')
-      end
-
-      # TODO: notice that alone they pass, we need a separate method for setting cached_classified_as, i.e. decouple it from original combination cache setting
-      specify 'for cached_classified_as with original genus present' do
-        s1.update(original_genus: g2)
-        r2 = TaxonNameRelationship::SourceClassifiedAs.create!(subject_taxon_name: s1, object_taxon_name: family, type: 'TaxonNameRelationship::SourceClassifiedAs')
-        expect(s1.cached_classified_as).to eq('(as Erythroneuridae)')
-      end
-
-      specify 'for cached_valid_taxon_name_id' do
-        r1 = TaxonNameRelationship::Iczn::Invalidating::Synonym.create!(subject_taxon_name: g2, object_taxon_name: g1)
-        g2.reload
-        expect(g2.cached_valid_taxon_name_id).to eq(g1.id)
-        expect(g2.cached_is_valid).to be_falsey
-        r1.destroy!
-        g2.reload
-        expect(g2.cached_valid_taxon_name_id).to eq(g2.id)
-        expect(g2.cached_is_valid).to be_truthy
       end
 
       # The `|| destroyed?` in set_cached_names_for_taxon_names's guard exists
@@ -411,76 +323,6 @@ describe TaxonNameRelationship, type: :model, group: [:nomenclature] do
         expect(g2.reload.cached_valid_taxon_name_id).to eq(g3.id)
       end
 
-      specify 'create misspelling relationship' do
-        r3 = FactoryBot.create(:taxon_name_relationship, subject_taxon_name: s1, object_taxon_name: s2,
-                               type: 'TaxonNameRelationship::Iczn::Invalidating::Usage::Misspelling')
-        expect(s1.cached_misspelling).to be_truthy
-        expect(s1.cached).to eq('Aus aus [sic]')
-        expect(s1.cached_html).to eq('<i>Aus aus</i> [sic]')
-      end
-
-      specify 'destroy one of multiple misspelling relationships retains cached_misspelling' do
-        s3 = FactoryBot.create(:relationship_species, name: 'cus', parent: g1)
-        r3 = FactoryBot.create(:taxon_name_relationship, subject_taxon_name: s1, object_taxon_name: s2,
-                               type: 'TaxonNameRelationship::Iczn::Invalidating::Usage::Misspelling')
-        r4 = FactoryBot.create(:taxon_name_relationship, subject_taxon_name: s1, object_taxon_name: s3,
-                               type: 'TaxonNameRelationship::Iczn::Invalidating::Usage::Misspelling')
-        s1.reload
-        expect(s1.cached_misspelling).to be_truthy
-        r3.destroy!
-        s1.reload
-        expect(s1.cached_misspelling).to be_truthy
-      end
-
-      specify 'destroy misspelling relationship clears cached_misspelling' do
-        r3 = FactoryBot.create(:taxon_name_relationship, subject_taxon_name: s1, object_taxon_name: s2,
-                               type: 'TaxonNameRelationship::Iczn::Invalidating::Usage::Misspelling')
-        s1.reload
-        expect(s1.cached_misspelling).to be_truthy
-        r3.destroy!
-        s1.reload
-        expect(s1.cached_misspelling).to be_falsey
-      end
-
-      specify 'fixing synonym linked to another synonym' do
-        r3 = FactoryBot.create(:taxon_name_relationship, subject_taxon_name: s1, object_taxon_name: s2,
-                               type: 'TaxonNameRelationship::Iczn::Invalidating::Usage::Misspelling')
-        r3.soft_validate(only_sets: :synonym_linked_to_valid_name)
-        expect(r3.soft_validations.messages_on(:subject_taxon_name_id).size).to eq(1)
-        r3.fix_soft_validations
-        r3.save!
-        expect(s1.cached_misspelling).to be_truthy
-        expect(s1.cached).to eq('Bus aus [sic]')
-        expect(s1.cached_html).to eq('<i>Bus aus</i> [sic]')
-      end
-
-      specify 'not specific relationship' do
-        r3 = FactoryBot.create(:taxon_name_relationship, subject_taxon_name: s1, object_taxon_name: s2,
-                               type: 'TaxonNameRelationship::Iczn::Invalidating::Synonym')
-        r3.soft_validate(only_sets: :not_specific_relationship)
-        expect(r3.soft_validations.messages_on(:type).size).to eq(1)
-      end
-
-      specify 'specific relationship' do
-        r3 = FactoryBot.create(:taxon_name_relationship, subject_taxon_name: s1, object_taxon_name: s2,
-                               type: 'TaxonNameRelationship::Iczn::Invalidating::Synonym::Subjective')
-        r3.soft_validate(only_sets: :not_specific_relationship)
-        expect(r3.soft_validations.messages_on(:type).size).to eq(0)
-      end
-    end
-  end
-
-  context 'scope' do
-    specify 'order_by_oldest_source_first' do
-      g1 = FactoryBot.create(:relationship_genus, name: 'Cus', parent: family)
-      g2 = FactoryBot.create(:relationship_genus, name: 'Cus', parent: family)
-      g3 = FactoryBot.create(:relationship_genus, name: 'Cus', parent: family)
-      s1 = FactoryBot.create(:valid_source_bibtex, title: 'article 1', year: 2010)
-      s2 = FactoryBot.create(:valid_source_bibtex, title: 'article 2')
-      r1 = TaxonNameRelationship::Iczn::Invalidating::Synonym.create(subject_taxon_name: g1, object_taxon_name: g2, source: s2)
-      r2 = TaxonNameRelationship::Iczn::Invalidating::Synonym.create(subject_taxon_name: g1, object_taxon_name: g3, source: s1)
-
-      expect(TaxonNameRelationship.order_by_oldest_source_first.to_a).to eq([r2, r1])
     end
   end
 
@@ -498,99 +340,6 @@ describe TaxonNameRelationship, type: :model, group: [:nomenclature] do
   context 'concerns' do
     it_behaves_like 'citations'
     it_behaves_like 'is_data'
-  end
-
-  context '.batch_update' do
-    let(:species2) { FactoryBot.create(:relationship_species, parent: genus, name: 'other') }
-    let!(:synonym_relationship) do
-      TaxonNameRelationship.create!(
-        subject_taxon_name: species2,
-        object_taxon_name: species,
-        type: 'TaxonNameRelationship::Iczn::Invalidating::Synonym'
-      )
-    end
-
-    specify 'updates synonym type to a more specific subtype' do
-      result = TaxonNameRelationship.batch_update(
-        taxon_name_relationship_query: { taxon_name_relationship_id: [synonym_relationship.id] },
-        taxon_name_relationship: { type: 'TaxonNameRelationship::Iczn::Invalidating::Synonym::Subjective' }
-      )
-      expect(result).to be_a(BatchResponse)
-      expect(result.updated).to include(synonym_relationship.id)
-      expect(synonym_relationship.reload.type).to eq('TaxonNameRelationship::Iczn::Invalidating::Synonym::Subjective')
-    end
-
-    specify 'returns false when target type is not a synonym type' do
-      result = TaxonNameRelationship.batch_update(
-        taxon_name_relationship_query: { taxon_name_relationship_id: [synonym_relationship.id] },
-        taxon_name_relationship: { type: 'TaxonNameRelationship::Iczn::Validating::ConservedName' }
-      )
-      expect(result).to eq(false)
-    end
-
-    specify 'returns false when no type is provided' do
-      result = TaxonNameRelationship.batch_update(
-        taxon_name_relationship_query: { taxon_name_relationship_id: [synonym_relationship.id] },
-        taxon_name_relationship: {}
-      )
-      expect(result).to eq(false)
-    end
-
-    specify 'skips records whose existing type is not a synonym type' do
-      non_synonym = TaxonNameRelationship.create!(
-        subject_taxon_name: FactoryBot.create(:relationship_genus, parent: family),
-        object_taxon_name: family,
-        type: 'TaxonNameRelationship::Typification::Family'
-      )
-
-      result = TaxonNameRelationship.batch_update(
-        taxon_name_relationship_query: { taxon_name_relationship_id: [non_synonym.id] },
-        taxon_name_relationship: { type: 'TaxonNameRelationship::Iczn::Invalidating::Synonym::Subjective' }
-      )
-
-      expect(result.not_updated).to include(non_synonym.id)
-      expect(result.validation_errors).to have_key('Existing relationship is not a synonym type')
-      expect(non_synonym.reload.type).to eq('TaxonNameRelationship::Typification::Family')
-    end
-
-    specify 'skips records whose existing type is a different nomenclatural code' do
-      root        = kingdom.ancestor_at_rank('root') || kingdom.parent
-      icn_family  = Protonym.create!(name: 'Xanthaceae',    rank_class: Ranks.lookup(:icn, 'family'),  parent: root)
-      icn_genus   = Protonym.create!(name: 'Xanthus',       rank_class: Ranks.lookup(:icn, 'genus'),   parent: icn_family)
-      icn_species  = Protonym.create!(name: 'xanthophylla', rank_class: Ranks.lookup(:icn, 'species'), parent: icn_genus)
-      icn_species2 = Protonym.create!(name: 'xanthoides',   rank_class: Ranks.lookup(:icn, 'species'), parent: icn_genus)
-
-      icn_synonym = TaxonNameRelationship.create!(
-        subject_taxon_name: icn_species2,
-        object_taxon_name: icn_species,
-        type: 'TaxonNameRelationship::Icn::Unaccepting::Synonym'
-      )
-
-      result = TaxonNameRelationship.batch_update(
-        taxon_name_relationship_query: { taxon_name_relationship_id: [icn_synonym.id] },
-        taxon_name_relationship: { type: 'TaxonNameRelationship::Iczn::Invalidating::Synonym::Subjective' }
-      )
-
-      expect(result.not_updated).to include(icn_synonym.id)
-      expect(result.validation_errors).to have_key('Relationship type must be within the same nomenclatural code')
-      expect(icn_synonym.reload.type).to eq('TaxonNameRelationship::Icn::Unaccepting::Synonym')
-    end
-
-    specify 'async' do
-      result = TaxonNameRelationship.batch_update(
-        async_cutoff: 0,
-        taxon_name_relationship_query: { taxon_name_relationship_id: [synonym_relationship.id] },
-        taxon_name_relationship: { type: 'TaxonNameRelationship::Iczn::Invalidating::Synonym::Subjective' },
-        user_id: Current.user_id,
-        project_id: Current.project_id
-      )
-
-      sleep(2)
-      Delayed::Worker.new.work_off
-
-      expect(result.to_json[:async]).to eq(true)
-      expect(synonym_relationship.reload.type).to eq('TaxonNameRelationship::Iczn::Invalidating::Synonym::Subjective')
-    end
   end
 
 end

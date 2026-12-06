@@ -1,5 +1,5 @@
 require 'rails_helper'
-describe Combination, type: :model, group: :nomenclature do
+describe Protonym, type: :model, group: [:nomenclature, :protonym] do
 
   context 'protonym becomes combination' do
 
