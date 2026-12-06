@@ -126,6 +126,7 @@ TaxonName cached values are built from a network of TaxonNames, TaxonNameRelatio
   * Getters consult it through `TaxonName#taxonomy_store` (see `TaxonName::Taxonomy`). A store-backed getter must return *exactly* what its database version returns, including the order that `#first` implies (lowest id).
   * When an in-memory equivalent cannot reproduce the database order, use memory only when the answer is unambiguous and fall back to the query otherwise. E.g. `Store#youngest_by_citation` returns `:ambiguous` on a tie in source dates (`#first_possible_valid_taxon_name_relationship`); `Protonym#list_of_coordinated_names` only short-circuits the empty case.
   * Synonymy cascades (TaxonNameRelationship, Citation, TaxonNameClassification) use `Store.for_synonymy`, which returns nil for small synonymies where a store costs more than it saves.
+  * A single name's `#set_cached` builds its values through a store of that name alone (`TaxonName#with_taxonomy_store`, without descendants) unless one is already attached.
   * A store is valid for one cascade step. Write cached values through its instances (or `Shared::Taxonomy::BulkUpdate`), and `#release` it.
   * `taxonomy_memo` values must derive only from data that does not change during the step.
 * Literature: TaxonName cached values read Source cached values (`sources.cached_author_string`, `sources.cached_nomenclature_date`), never recompute them (e.g. `Source#authority_name`). A stale Source cached value therefore propagates; Source cached values must be kept current.

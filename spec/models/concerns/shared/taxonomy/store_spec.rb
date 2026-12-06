@@ -100,4 +100,61 @@ describe Shared::Taxonomy::Store, type: :model, group: [:nomenclature] do
     store.release
     expect(loaded_species.taxonomy_store).to be_nil
   end
+
+  specify '#release resets taxon_name_relationships' do
+    loaded_species.taxon_name_relationships.load
+    store.release
+    expect(loaded_species.taxon_name_relationships.loaded?).to be false
+  end
+
+  context 'descendants: false' do
+    let(:loaded_genus) { TaxonName.find(genus.id) }
+    let(:genus_store) { Shared::Taxonomy::Store.new([loaded_genus], descendants: false) }
+
+    after { genus_store.release }
+
+    specify 'does not load descendants' do
+      species
+      expect(genus_store.descendants_loaded?).to be false
+      expect(genus_store.names[species.id]).to be_nil
+    end
+
+    specify '#coordinated_name_candidates is unknown (nil)' do
+      expect(genus_store.coordinated_name_candidates(genus.id, 'Genus', 'Aus')).to be_nil
+    end
+
+    specify 'by default descendants are loaded' do
+      species
+      expect(Shared::Taxonomy::Store.new([TaxonName.find(genus.id)]).descendants_loaded?).to be true
+    end
+  end
+
+  context '#get_cached_classified_as' do
+    let(:other_family) { Protonym.create!(name: 'Bidae', rank_class: Ranks.lookup(:iczn, :family), parent: root) }
+    let(:other_family2) { Protonym.create!(name: 'Cidae', rank_class: Ranks.lookup(:iczn, :family), parent: root) }
+
+    def classified_as(name)
+      t = TaxonName.find(name.id)
+      s = Shared::Taxonomy::Store.new([t])
+      [t.get_cached_classified_as, SqlQueryCounter.count { t.get_cached_classified_as }[:total]]
+    ensure
+      s&.release
+    end
+
+    specify 'none, in memory' do
+      expect(classified_as(genus)).to eq([nil, 0])
+    end
+
+    specify 'one, in memory' do
+      TaxonNameRelationship::SourceClassifiedAs.create!(subject_taxon_name: genus, object_taxon_name: other_family)
+      expect(classified_as(genus)).to eq(['(as Bidae)', 0])
+    end
+
+    specify 'more than one, matches the database' do
+      TaxonNameRelationship::SourceClassifiedAs.create!(subject_taxon_name: genus, object_taxon_name: other_family)
+      TaxonNameRelationship::SourceClassifiedAs.create!(subject_taxon_name: genus, object_taxon_name: other_family2)
+      expect(classified_as(genus).first).to eq(TaxonName.find(genus.id).get_cached_classified_as)
+    end
+  end
 end
+

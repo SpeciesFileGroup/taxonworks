@@ -32,7 +32,10 @@ class Shared::Taxonomy::Store
   #   change started a cascade
   # @param complete_combination_protonyms [Boolean] when true the Protonyms of
   #   complete Combinations are also complete (Combination names are built from them)
-  def initialize(taxon_names, registered: [], complete_combination_protonyms: false)
+  # @param descendants [Boolean] when false descendants are not loaded (they
+  #   may be the whole subtree), and getters needing them use the database
+  def initialize(taxon_names, registered: [], complete_combination_protonyms: false, descendants: true)
+    @descendants_loaded = descendants
     @names = {}
     @complete = Set.new
     @self_and_ancestors = {}
@@ -70,8 +73,15 @@ class Shared::Taxonomy::Store
     @self_and_ancestors[id] || []
   end
 
-  # @return [Array] TaxonNames, excluding self, in no particular order
+  # @return [Boolean]
+  def descendants_loaded?
+    @descendants_loaded
+  end
+
+  # @return [Array, nil] TaxonNames, excluding self, in no particular order,
+  #   nil when descendants are not loaded
   def descendants(id)
+    return nil unless @descendants_loaded
     @descendants[id]
   end
 
@@ -80,8 +90,9 @@ class Shared::Taxonomy::Store
   #   Protonym.ancestors_and_descendants_of(self).with_rank_class_including(search_rank)
   #     .where(name: search_name).not_self(self).that_is_valid
   #
-  # @return [Array] of TaxonName, unordered
+  # @return [Array, nil] of TaxonName, unordered, nil when descendants are not loaded
   def coordinated_name_candidates(id, search_rank, search_name)
+    return nil unless @descendants_loaded
     names = Array(search_name)
     (self_and_ancestors(id) + descendants(id)).select do |n|
       n.id != id &&
@@ -199,6 +210,9 @@ class Shared::Taxonomy::Store
 
     @complete.each do |id|
       n = @names[id]
+      # In place of the reload database getters do (e.g. #first_possible_valid_taxon_name_relationship),
+      # so callers holding the instance see current relationships
+      n.association(:taxon_name_relationships).reset
       n.association(:source).reset
       n.association(:valid_taxon_name).reset
       next unless n.is_a?(::Combination)
@@ -248,7 +262,7 @@ class Shared::Taxonomy::Store
     ids = @complete.to_a
 
     load_ancestors(ids)
-    load_descendants(ids)
+    load_descendants(ids) if @descendants_loaded
     load_relationships(ids)
     load_classifications(ids)
     load_original_sources(ids)

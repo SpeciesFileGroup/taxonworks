@@ -1028,7 +1028,10 @@ class TaxonName < ApplicationRecord
   # @return [Boolean]
   #   true if there is a relationship where then name is asserted to be invalid
   def relationship_invalid?
-    !first_possible_invalid_taxan_name_relationship.nil?
+    return subject_relationships_of_type(TAXON_NAME_RELATIONSHIP_NAMES_INVALID).any? if taxonomy_store_complete?
+
+    # reset, not reload: later readers of the association (e.g. Protonym#get_is_available) load it fresh, only if needed
+    taxon_name_relationships.reset.with_type_array(TAXON_NAME_RELATIONSHIP_NAMES_INVALID).exists?
   end
 
   # @return [Boolean]
@@ -1166,10 +1169,8 @@ class TaxonName < ApplicationRecord
       return r unless r == :ambiguous
     end
 
-  # TaxonNameRelationship.youngest(
-  #  taxon_name_relationships.with_type_array(::TAXON_NAME_RELATIONSHIP_NAMES_SYNONYM) # .reload
-  # )
-    taxon_name_relationships.reload.with_type_array(::TAXON_NAME_RELATIONSHIP_NAMES_SYNONYM).youngest_by_citation
+    # reset, not reload, see #relationship_invalid?
+    taxon_name_relationships.reset.with_type_array(::TAXON_NAME_RELATIONSHIP_NAMES_SYNONYM).youngest_by_citation
   end
 
   # TODO: Write test
@@ -1180,8 +1181,8 @@ class TaxonName < ApplicationRecord
       return r unless r == :ambiguous
     end
 
-    # TaxonNameRelationship.youngest(taxon_name_relationships.with_type_array(TAXON_NAME_RELATIONSHIP_NAMES_INVALID)) # .reload
-    taxon_name_relationships.reload.with_type_array(TAXON_NAME_RELATIONSHIP_NAMES_INVALID).youngest_by_citation
+    # reset, not reload, see #relationship_invalid?
+    taxon_name_relationships.reset.with_type_array(TAXON_NAME_RELATIONSHIP_NAMES_INVALID).youngest_by_citation
   end
 
   # @return [TaxonName]
@@ -1283,32 +1284,34 @@ class TaxonName < ApplicationRecord
     return true if destroyed?
     return true if Shared::Taxonomy::Batch.defer(self)
 
-    deferring_cached_writes do
-      n = get_full_name # memoize/var into taxonomy?
+    with_taxonomy_store do
+      deferring_cached_writes do
+        n = get_full_name # memoize/var into taxonomy?
 
-      # Combination should have its own cached setting methods
-      # We can't use the in-memory cache approach for Combinations, force reload each time
-      # n = nil if is_combination?
+        # Combination should have its own cached setting methods
+        # We can't use the in-memory cache approach for Combinations, force reload each time
+        # n = nil if is_combination?
 
-      write_cached_columns(
-        cached: n,
-        cached_html: get_full_name_html(n)
-      )
+        write_cached_columns(
+          cached: n,
+          cached_html: get_full_name_html(n)
+        )
 
-      set_cached_nomenclature_date
+        set_cached_nomenclature_date
 
-      # Dependent on TaxonNameClassification and TaxonNameRelationship
-      # !! Technically these should not be here.
+        # Dependent on TaxonNameClassification and TaxonNameRelationship
+        # !! Technically these should not be here.
 
-      # TODO: Isolate and optimize. These an be isolated as they are not always pertinent to a generalized cascading cache setting
-      # For example, when a TaxonName relationship forces a cached reload it may/not need to call these two things
+        # TODO: Isolate and optimize. These an be isolated as they are not always pertinent to a generalized cascading cache setting
+        # For example, when a TaxonName relationship forces a cached reload it may/not need to call these two things
 
-      set_cached_valid_taxon_name_id
-      set_cached_is_valid
-      set_cached_is_available
-      set_cached_classified_as
+        set_cached_valid_taxon_name_id
+        set_cached_is_valid
+        set_cached_is_available
+        set_cached_classified_as
 
-      set_cached_author_columns
+        set_cached_author_columns
+      end
     end
   end
 
@@ -1316,16 +1319,24 @@ class TaxonName < ApplicationRecord
   # in memory, exactly as `update_columns` would assign them (so subsequent
   # getters see them), and written in a single UPDATE when the outermost block
   # exits. Nested calls join the outermost block.
+  #
+  # During a Shared::Taxonomy::Rebuild, values equal to those the instance
+  # was loaded with are not written. Rebuild loads its instances fresh, so
+  # they are already stored. Elsewhere an instance may be stale, so all values are written.
   def deferring_cached_writes
     return yield if @_deferred_cached_values
 
     @_deferred_cached_values = {}
+    loaded = taxonomy_rebuilding ? attributes : nil
     begin
       yield
     ensure
       pending = @_deferred_cached_values
       @_deferred_cached_values = nil
-      update_columns(pending) if pending.any? && persisted? && !destroyed?
+      pending = pending.reject { |column, value| loaded[column] == value } if loaded
+      if pending.any? && persisted? && !destroyed?
+        taxonomy_bulk_update ? taxonomy_bulk_update.add(self, pending) : update_columns(pending)
+      end
     end
   end
 
@@ -1641,6 +1652,13 @@ class TaxonName < ApplicationRecord
   # @return [String, nil]
   def get_cached_classified_as
     return nil unless is_protonym? || is_combination?
+
+    # has_one does not define which of several the database returns, so memory is used only for none or one
+    if taxonomy_store_complete? && (c = subject_relationships_of_type('TaxonNameRelationship::SourceClassifiedAs')).size < 2
+      r = c.first&.object_taxon_name
+      return r.present? ? "(as #{r.name})" : nil
+    end
+
     # source_classified_as is a method generated through relationships
     r = reload_source_classified_as
     return "(as #{r.name})" if r.present?

@@ -16,6 +16,10 @@ module TaxonName::Taxonomy
     # @return [Boolean]
     #   true while Shared::Taxonomy::Rebuild rebuilds this name, cascades are skipped
     attr_accessor :taxonomy_rebuilding
+
+    # @return [Shared::Taxonomy::BulkUpdate, nil]
+    #   when present #deferring_cached_writes adds to it rather than writing
+    attr_accessor :taxonomy_bulk_update
   end
 
   def taxonomy_seed_taxon_name_ids
@@ -25,6 +29,21 @@ module TaxonName::Taxonomy
   # @return [Boolean]
   def taxonomy_store_complete?
     !taxonomy_store.nil? && taxonomy_store.complete?(id)
+  end
+
+  # Attach a Shared::Taxonomy::Store for this name alone while building its
+  # own cached values, unless one is attached already. Descendants are not
+  # loaded (they may be the whole subtree). Released before cascades, which
+  # build their own.
+  def with_taxonomy_store
+    return yield if taxonomy_store || !persisted?
+
+    store = Shared::Taxonomy::Store.new([self], descendants: false, complete_combination_protonyms: is_combination?)
+    begin
+      yield
+    ensure
+      store.release
+    end
   end
 
   # Memoize for the life of an attached store, otherwise just yield.

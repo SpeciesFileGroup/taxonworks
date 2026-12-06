@@ -279,7 +279,7 @@ class Protonym < TaxonName
         #  r = TaxonNameRelationship.where_subject_is_taxon_name(self).with_type_array(TAXON_NAME_RELATIONSHIP_NAMES_MISSPELLING)
         #  if !search_name.nil? && r.empty?
         if !search_name.blank? && cached_is_available && taxonomy_store_complete? &&
-            taxonomy_store.coordinated_name_candidates(id, search_rank, search_name).empty?
+            taxonomy_store.coordinated_name_candidates(id, search_rank, search_name)&.empty?
           # The store found no candidates, so the query below would return none.
           # When there are candidates we use the query, which defines their order.
           list = []
@@ -1043,14 +1043,16 @@ class Protonym < TaxonName
     is_not_root = parent_id || parent # Don't do this for Root!!
 
     # All values for self are written in a single UPDATE when this block exits.
-    deferring_cached_writes do
-      super
+    with_taxonomy_store do
+      deferring_cached_writes do
+        super
 
-      if is_not_root
-        set_original_combination_cached_fields
-        set_cached_homonymy
-        set_cached_species_homonym if is_species_rank?
-        set_cached_misspelling
+        if is_not_root
+          set_original_combination_cached_fields
+          set_cached_homonymy
+          set_cached_species_homonym if is_species_rank?
+          set_cached_misspelling
+        end
       end
     end
 
