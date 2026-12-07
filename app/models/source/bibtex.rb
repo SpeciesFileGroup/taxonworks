@@ -940,12 +940,7 @@ class Source::Bibtex < Source
         # Load the names' data in a fixed number of queries (#5213)
         store = Shared::Taxonomy::Store.new(names)
         begin
-          names.each do |t|
-            t.deferring_cached_writes do
-              t.set_cached_nomenclature_date
-              t.set_cached_author_columns
-            end
-          end
+          names.each(&:set_cached_authorship)
         ensure
           store.release
         end

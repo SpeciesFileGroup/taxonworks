@@ -829,8 +829,9 @@ class TaxonName < ApplicationRecord
   #
   # @return [String, nil]
   #   virtual attribute, to ultimately be fixed in db
-  def get_author
-    a = cached_author_year.to_s.gsub(/,\s\(?\d+\)?\s\[\d+\]|,\s\(?\d+\)?/, '').gsub(') ', ', ').gsub('(', '').gsub(')', '')
+  # @param author_year [String] defaults to cached_author_year
+  def get_author(author_year = cached_author_year)
+    a = author_year.to_s.gsub(/,\s\(?\d+\)?\s\[\d+\]|,\s\(?\d+\)?/, '').gsub(') ', ', ').gsub('(', '').gsub(')', '')
     return nil if a.blank?
     a
   end
@@ -1369,7 +1370,6 @@ class TaxonName < ApplicationRecord
     write_cached_columns(cached_nomenclature_date: nomenclature_date)
   end
 
-  # See TaxonNameAuthor
   def set_cached_author_columns
     return true if Shared::Taxonomy::Batch.defer(self)
 
@@ -1379,6 +1379,48 @@ class TaxonName < ApplicationRecord
       set_cached_author_year
       set_cached_author # should be after the 'set_cached_author_year
     end
+  end
+
+  # @return [Hash] cached_author_year and cached_author, as #set_cached_author_columns sets them
+  def author_cached_values
+    author_year = get_author_and_year
+    { cached_author_year: author_year, cached_author: get_author(author_year) }
+  end
+
+  # Refresh the cached values built from this name's authorship (author, year,
+  # nomenclature date), and those of the names whose authorship derives from it
+  # (see #set_cached_authorship_of_dependants). For changes that do not otherwise
+  # #set_cached the name, e.g. to its original Source (Source::Bibtex), original
+  # Citation, or TaxonNameAuthor roles (#5213).
+  def set_cached_authorship
+    return true if Shared::Taxonomy::Batch.defer(self)
+
+    columns = %w{cached_author_year cached_author cached_nomenclature_date}
+    before = attributes.slice(*columns)
+
+    deferring_cached_writes do
+      set_cached_nomenclature_date
+      set_cached_author_columns
+    end
+
+    set_cached_authorship_of_dependants if is_protonym? && attributes.slice(*columns) != before
+    true
+  end
+
+  # Author cached values of the names whose authorship derives from this name's:
+  # the Combinations it is part of, and the names misspelling or misapplying it.
+  # The authorship part of Protonym#set_cached_names_for_dependants.
+  def set_cached_authorship_of_dependants
+    r = TaxonNameRelationship.arel_table
+    ids = TaxonNameRelationship.where(
+      r[:subject_taxon_name_id].eq(id).and(r[:type].in(::Combination::APPLICABLE_RANK_CLASSES)).or(
+        r[:object_taxon_name_id].eq(id).and(r[:type].in(::TAXON_NAME_RELATIONSHIP_NAMES_MISSPELLING_AND_MISAPPLICATION)))
+    ).pluck(:subject_taxon_name_id, :object_taxon_name_id).flatten.uniq - [id]
+
+    TaxonName.where(id: ids).each do |n|
+      n.update_columns(**n.author_cached_values, cached_nomenclature_date: n.nomenclature_date)
+    end
+    true
   end
 
   def set_cached_valid_taxon_name_id

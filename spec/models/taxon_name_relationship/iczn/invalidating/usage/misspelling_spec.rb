@@ -51,4 +51,18 @@ describe TaxonNameRelationship::Iczn::Invalidating::Usage::Misspelling, type: :m
     expect(s1.cached_html).to eq('<i>Bus aus</i> [sic]')
   end
 
+  context 'author of the misspelling' do
+    include_context 'author dependants'
+
+    specify 'is set from the misspelled name when the relationship is created' do
+      expect(misspelling.reload.cached_author_year).to eq('Smith, 1900')
+      expect(misspelling.cached_author).to eq('Smith')
+    end
+
+    specify 'follows the misspelled name' do
+      Protonym.find(species.id).update!(verbatim_author: 'Black')
+      expect(misspelling.reload.cached_author_year).to eq('Black, 1900')
+      expect(misspelling.cached_author).to eq('Black')
+    end
+  end
 end

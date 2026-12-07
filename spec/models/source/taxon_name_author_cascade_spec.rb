@@ -87,4 +87,46 @@ describe Source::Bibtex, type: :model, group: [:sources, :nomenclature] do
     end
   end
 
+  # Names whose authorship derives from the citing name (#5213)
+  context 'author dependants' do
+    include_context 'author dependants'
+
+    context 'author string changed' do
+      before { Source.find(source.id).update!(author: 'Smyth, J.') }
+
+      specify 'Combination' do
+        expect(combination.reload.cached_author_year).to eq('Smyth, 1900')
+        expect(combination.cached_author).to eq('Smyth')
+      end
+
+      specify 'misspelling' do
+        expect(misspelling.reload.cached_author_year).to eq('Smyth, 1900')
+        expect(misspelling.cached_author).to eq('Smyth')
+      end
+
+      specify 'misapplication' do
+        expect(misapplication.reload.cached_author_year).to eq('Jones, 2000 non Smyth, 1900')
+        expect(misapplication.cached_author).to eq('Jones non Smyth')
+      end
+    end
+
+    context 'year changed' do
+      before { Source.find(source.id).update!(year: 1901) }
+
+      specify 'Combination matches #set_cached' do
+        v = author_values(combination)
+        expect(calculated_author_values(combination)).to eq(v)
+      end
+
+      specify 'misspelling matches #set_cached' do
+        v = author_values(misspelling)
+        expect(calculated_author_values(misspelling)).to eq(v)
+      end
+
+      specify 'misapplication matches #set_cached' do
+        v = author_values(misapplication)
+        expect(calculated_author_values(misapplication)).to eq(v)
+      end
+    end
+  end
 end

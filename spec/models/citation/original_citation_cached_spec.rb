@@ -114,4 +114,26 @@ describe 'Citation, original, TaxonName cached values', type: :model, group: [:n
       }.not_to change { values(species) }
     end
   end
+
+  # Names whose authorship derives from the cited name (#5213)
+  context 'author dependants, original citation destroyed' do
+    include_context 'author dependants'
+
+    before { Citation.find(species.origin_citation.id).destroy! }
+
+    specify 'Combination matches #set_cached' do
+      v = author_values(combination)
+      expect(calculated_author_values(combination)).to eq(v)
+    end
+
+    specify 'misspelling matches #set_cached' do
+      v = author_values(misspelling)
+      expect(calculated_author_values(misspelling)).to eq(v)
+    end
+
+    specify 'misapplication' do
+      expect(misapplication.reload.cached_author_year).to eq('Jones, 2000')
+      expect(misapplication.cached_author).to eq('Jones')
+    end
+  end
 end

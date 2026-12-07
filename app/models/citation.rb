@@ -188,12 +188,7 @@ class Citation < ApplicationRecord
     end
 
     # Fresh instances, the citation_object may have memoized its (former) source
-    TaxonName.where(id: ids.compact.uniq).each do |t|
-      t.deferring_cached_writes do
-        t.set_cached_nomenclature_date # author year can depend on the date
-        t.set_cached_author_columns
-      end
-    end
+    TaxonName.where(id: ids.compact.uniq).each(&:set_cached_authorship)
 
     true
   end

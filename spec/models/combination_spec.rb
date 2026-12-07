@@ -299,6 +299,12 @@ describe Combination, type: :model, group: :nomenclature do
       expect(basic_combination.reload.cached_author_year).to eq('Zord, 1951')
     end
 
+    specify 'cached_author on protonym author update' do
+      basic_combination.save
+      species.update!(verbatim_author: 'Zord')
+      expect(basic_combination.reload.cached_author).to eq('Zord')
+    end
+
     context 'cached_html' do
       specify 'with genus and species' do
         basic_combination.save

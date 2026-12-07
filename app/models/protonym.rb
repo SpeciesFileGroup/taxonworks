@@ -834,7 +834,7 @@ class Protonym < TaxonName
           writer.add(j,
             cached: n,
             cached_html: j.get_full_name_html(n),
-            cached_author_year: j.get_author_and_year,     # !! Only if it changed?
+            **j.author_cached_values,                      # !! Only if it changed?
             cached_nomenclature_date: j.nomenclature_date) # !! Only if it changed?
         end
 
@@ -853,7 +853,7 @@ class Protonym < TaxonName
         i.update_columns(
           cached: n,
           cached_html: i.get_full_name_html(n),
-          cached_author_year: i.get_author_and_year,
+          **i.author_cached_values,
           cached_nomenclature_date: i.nomenclature_date)
       end
 
@@ -861,7 +861,7 @@ class Protonym < TaxonName
       misspelling_relationships.collect{|i| i.subject_taxon_name}.uniq.each do |i|
         all_names.push i
         i.update_columns(
-          cached_author_year: i.get_author_and_year,
+          **i.author_cached_values,
           cached_nomenclature_date: i.nomenclature_date)
       end
 
