@@ -19,7 +19,7 @@
         />
       </div>
       <div class="field">
-        <label data-help="If checked, upper and lower case must match. Otherwise case is ignored.">
+        <label>
           <input
             type="checkbox"
             v-model="matchCase"
@@ -133,8 +133,7 @@ const TYPE_PARAMETERS = {
 const MATCH_OPTIONS = [
   {
     label: 'Exact',
-    value: false,
-    help: "A value must equal the whole identifier as displayed, including any namespace prefix, e.g. 'INHS 1234'."
+    value: false
   },
   {
     label: 'Partial',
@@ -295,7 +294,10 @@ watch(matchCase, () => {
     : undefined
 })
 
-onBeforeMount(() => {
+// Sets the options from the params: on load (e.g. from the URL), and when
+// the filter replaces the params object, as its Reset does. Clearing the
+// list doesn't replace it, so the options are kept then.
+function setOptionsFromParams() {
   const delimiterValue = params.value.match_identifiers_delimiter
 
   type.value = params.value.match_identifiers_type || TYPE_PARAMETERS.Identifier
@@ -304,7 +306,14 @@ onBeforeMount(() => {
   isPartial.value = String(params.value.match_identifiers_partial) === 'true'
   // Checked only when the URL had `match_identifiers_caseless=false`
   matchCase.value = String(params.value.match_identifiers_caseless) === 'false'
-})
+  isSortedByMatch.value =
+    !params.value.match_identifiers ||
+    params.value.order_by === SORT_BY_VALUE
+}
+
+watch(() => props.modelValue, setOptionsFromParams)
+
+onBeforeMount(setOptionsFromParams)
 
 TW.workbench.keyboard.createLegend(
   `${getPlatformKey()}+shift+m`,
