@@ -60,7 +60,8 @@ const isEditAvailable = computed(() => {
 
 <style scoped>
 .news-viewer {
-  width: var(--spacing-lg);
+  width: 100%;
+  max-width: var(--container-lg);
   margin: 0 auto;
   padding: 3rem 0rem;
 }
