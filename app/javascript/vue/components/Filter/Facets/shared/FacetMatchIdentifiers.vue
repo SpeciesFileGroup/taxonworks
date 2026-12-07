@@ -45,6 +45,14 @@
               />
               {{ item.label }}
             </label>
+            <VIcon
+              v-if="item.value && partialParam() && partialIgnored.length"
+              color="attention"
+              name="attention"
+              small
+              class="separate-left"
+              :title="partialIgnoredMessage"
+            />
           </li>
         </ul>
       </div>
@@ -118,8 +126,20 @@ import { vTabkey } from '@/directives'
 import { getPlatformKey } from '@/helpers'
 import FacetContainer from '@/components/Filter/Facets/FacetContainer.vue'
 import VModal from '@/components/ui/Modal.vue'
+import VIcon from '@/components/ui/VIcon/index.vue'
 
 const SORT_BY_VALUE = 'match_identifiers'
+// As the server's MATCH_IDENTIFIERS_PARTIAL_MINIMUM: partial matching
+// ignores values without 3 letters or digits in a row, or 2 next to a
+// separator, e.g. '12', 'a-1', '%'. Ruby's `[[:alnum:]]` is Alphabetic or
+// decimal digit; `\p{N}` would also count e.g. '²' and '½', which the
+// server doesn't.
+const ALNUM = '[\\p{Alphabetic}\\p{Nd}]'
+const NOT_ALNUM = '[^\\p{Alphabetic}\\p{Nd}]'
+const PARTIAL_MINIMUM = new RegExp(
+  `${ALNUM}{3}|${ALNUM}{2}${NOT_ALNUM}|${NOT_ALNUM}${ALNUM}{2}`,
+  'u'
+)
 const SPECIAL_CHAR = {
   '\n': '\\n',
   '\t': '\\t'
@@ -138,7 +158,7 @@ const MATCH_OPTIONS = [
   {
     label: 'Partial',
     value: true,
-    help: "A value matches any identifier containing it, e.g. '1234' matches 'INHS 1234' and 'INHS 12345'. UUIDs are not partially matched."
+    help: "A value matches any identifier containing it, e.g. '1234' matches 'INHS 1234' and 'INHS 12345'. UUIDs are not partially matched. Values without 3 letters or digits in a row, or 2 next to a space or punctuation, are ignored."
   }
 ]
 
@@ -191,13 +211,29 @@ const shortcuts = ref([
 
 useHotkey(shortcuts.value)
 
-const identifiersCount = computed(
-  () =>
-    delimiter.value &&
-    matchIdentifiers.value
-      ?.split(delimiter.value.replace(/\\n/g, '\n').replace(/\\t/g, '\t'))
-      .filter((i) => i.trim()).length
+// The non-blank values in the list
+const listEntries = computed(() =>
+  delimiter.value && matchIdentifiers.value
+    ? matchIdentifiers.value
+        .split(delimiter.value.replace(/\\n/g, '\n').replace(/\\t/g, '\t'))
+        .map((i) => i.trim())
+        .filter(Boolean)
+    : []
 )
+
+const identifiersCount = computed(() => listEntries.value.length)
+
+const partialIgnored = computed(() =>
+  listEntries.value.filter((i) => !PARTIAL_MINIMUM.test(i))
+)
+
+const partialIgnoredMessage = computed(() => {
+  const ignored = partialIgnored.value
+  const shown = ignored.slice(0, 5).map((i) => `'${i}'`).join(', ')
+  const more = ignored.length > 5 ? `, and ${ignored.length - 5} more` : ''
+
+  return `Partial matching ignores values without 3 letters or digits in a row, or 2 next to a space or punctuation (${ignored.length}): ${shown}${more}`
+})
 
 // The server parameter is the opposite of the checkbox, and ignores case
 // when absent: 'Match case' checked sends `match_identifiers_caseless:

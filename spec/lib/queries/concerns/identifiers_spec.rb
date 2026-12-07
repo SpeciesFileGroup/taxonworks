@@ -147,7 +147,7 @@ describe Queries::Concerns::Identifiers, type: :model, group: [:identifiers, :fi
     end
 
     specify 'matches substrings of cached' do
-      query.match_identifiers = "12\n45"
+      query.match_identifiers = "123\n453"
       query.match_identifiers_delimiter = '\n'
       query.match_identifiers_partial = true
       expect(query.all).to contain_exactly(co1, co2)
@@ -180,6 +180,34 @@ describe Queries::Concerns::Identifiers, type: :model, group: [:identifiers, :fi
       expect(query.all).to contain_exactly(co1)
     end
 
+    specify 'ignores values without 3 letters or digits in a row, or 2 next to a separator' do
+      # '45', 'h 4' and 'h 4 5' would match co2's 'fourth 453'
+      query.match_identifiers = "45\nh 4\nh 4 5\n%\nsecond 12"
+      query.match_identifiers_delimiter = '\n'
+      query.match_identifiers_partial = true
+      expect(query.identifiers_to_match).to eq(['second 12'])
+      expect(query.all).to contain_exactly(co1)
+    end
+
+    specify 'matches 2 letters or digits next to a separator' do
+      query.match_identifiers = "h 45\nd 12"
+      query.match_identifiers_delimiter = '\n'
+      query.match_identifiers_partial = true
+      expect(query.all).to contain_exactly(co1, co2)
+    end
+
+    specify 'with every value ignored, behaves as an empty list' do
+      query.match_identifiers = '45'
+      query.match_identifiers_partial = true
+      expect(query.all).to contain_exactly(co1, co2)
+    end
+
+    specify 'does not ignore short values when exact' do
+      query.match_identifiers = "45\nsecond 123"
+      query.match_identifiers_delimiter = '\n'
+      expect(query.identifiers_to_match).to eq(['45', 'second 123'])
+    end
+
     specify 'matches LIKE wildcard characters literally' do
       query.match_identifiers = 'second 1_3'
       query.match_identifiers_partial = true
@@ -187,7 +215,8 @@ describe Queries::Concerns::Identifiers, type: :model, group: [:identifiers, :fi
     end
 
     context 'with UUIDs' do
-      let!(:uuid) { SecureRandom.uuid }
+      # Contains '453', as co2's catalog number does
+      let!(:uuid) { '45300000-0000-4000-8000-000000000000' }
 
       before do
         Identifier::Global::Uuid::TaxonworksDwcOccurrence.create!(identifier: uuid, identifier_object: co1)
@@ -205,8 +234,8 @@ describe Queries::Concerns::Identifiers, type: :model, group: [:identifiers, :fi
       end
 
       specify 'sort as listed ignores UUIDs' do
-        # '4' is in co2's catalog number; co1 only matches second
-        query.match_identifiers = "4\nsecond 1"
+        # co1's UUID also contains '453', but co1 sorts at 'second 1'
+        query.match_identifiers = "453\nsecond 1"
         query.match_identifiers_delimiter = '\n'
         query.match_identifiers_partial = true
         query.order_by = :match_identifiers

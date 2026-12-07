@@ -200,8 +200,20 @@ module Queries::Concerns::Identifiers
     if match_identifiers_type == 'internal'
       ids = ids.select{|i| i =~ /^\d+$/}
     end
+    if match_identifiers_partial?
+      ids = ids.select { |i| i.match?(MATCH_IDENTIFIERS_PARTIAL_MINIMUM) }
+    end
     ids
   end
+
+  # Partial matching ignores values the trigram index on `cached` can't
+  # narrow down a search for: one such value slows the whole list to a scan
+  # of the project's identifiers. The index needs 3 letters or digits in a
+  # row, or 2 next to a separator within the value (e.g. 'AB_12', 'AB 12'),
+  # so e.g. '12', 'a-1' and '%' are ignored. The facet warns about them, see
+  # `FacetMatchIdentifiers.vue`.
+  MATCH_IDENTIFIERS_PARTIAL_MINIMUM =
+    /[[:alnum:]]{3}|[[:alnum:]]{2}[^[:alnum:]]|[^[:alnum:]][[:alnum:]]{2}/
 
   # Partial matching skips identifiers whose type matches this (LIKE)
   # pattern: a fragment of a UUID isn't a meaningful match, and leaving
