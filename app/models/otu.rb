@@ -43,7 +43,7 @@ class Otu < ApplicationRecord
   include Shared::AssertedEnvironments
 
   include Shared::AutoUuid
-  include Shared::Taxonomy
+  include Shared::Taxonomy::Classification
   include Otu::DwcExtensions
 
   include Shared::MatrixHooks::Member

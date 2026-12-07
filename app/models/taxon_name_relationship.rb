@@ -45,6 +45,7 @@ class TaxonNameRelationship < ApplicationRecord
   include Housekeeping
   include Shared::Citations
   include Shared::Notes
+  include TaxonNameRelationship::Taxonomy
   include SoftValidation
   include Shared::DwcOccurrenceHooks
   include Shared::IsData
@@ -58,7 +59,7 @@ class TaxonNameRelationship < ApplicationRecord
   belongs_to :object_taxon_name, class_name: 'TaxonName', inverse_of: :related_taxon_name_relationships # right side
 
   # After commit only fires if there are changes to the record.
-  after_commit :set_cached_names_for_taxon_names, unless: -> {self.no_cached }
+  after_commit :set_cached_names_for_taxon_names, unless: -> { no_cached || Shared::Taxonomy::Batch.defer(self) }
 
   # See #set_cached_names_for_taxon_names: latches once per instance so a
   # later save that leaves subject/object_taxon_name_id unchanged can't hide
@@ -503,7 +504,7 @@ class TaxonNameRelationship < ApplicationRecord
       if TAXON_NAME_RELATIONSHIP_NAMES_MISSPELLING_ONLY.include?(type_name)
         t.update_columns(
           cached_misspelling: t.get_cached_misspelling,
-          cached_author_year: t.get_author_and_year,
+          **t.author_cached_values,
           cached_nomenclature_date: t.nomenclature_date,
           cached_original_combination: t.get_original_combination,
           cached_original_combination_html: t.get_original_combination_html)
@@ -511,41 +512,51 @@ class TaxonNameRelationship < ApplicationRecord
 
       if type_name =~/Misapplication/
         t.update_columns(
-          cached_author_year: t.get_author_and_year,
+          **t.author_cached_values,
           cached_nomenclature_date: t.nomenclature_date)
       end
 
       vn = t.get_valid_taxon_name
 
-      # !! NO set cached should do this from TN side of things,
-      # !! Not here
+      # The synonymy of vn, and its Combinations, in memory (#5213)
+      store = Shared::Taxonomy::Store.for_synonymy(vn, [t])
+      vn = store.names[vn.id] if store
+      writer = Shared::Taxonomy::BulkUpdate.new
 
-      n = t.get_full_name
+      begin
+        # !! NO set cached should do this from TN side of things,
+        # !! Not here
 
-      t.update_columns(
-        cached: n,
-        cached_html: t.get_full_name_html(n), # OK to force reload here, otherwise we need an exception in #set_cached
-        cached_valid_taxon_name_id: vn.id,
-        cached_is_valid: !t.unavailable_or_invalid?)
+        n = t.get_full_name
 
-      t.combination_list_self.each do |c|
-        c.update_column(:cached_valid_taxon_name_id, vn.id)
-      end
-
-      # TODO: this fires per-relationship via after_commit, and each firing
-      # redoes this full pass over every synonym of vn, not just the one
-      # relationship that changed. Merging a TaxonName with N synonym
-      # relationships triggers N callbacks, each doing O(N) work here -
-      # O(N^2) total for the whole merge. Would need batching/debouncing the
-      # cache rebuild to a single pass after all relationship moves land.
-      vn.list_of_invalid_taxon_names.each do |s|
-        s.update_columns(
+        writer.add(t,
+          cached: n,
+          cached_html: t.get_full_name_html(n), # OK to force reload here, otherwise we need an exception in #set_cached
           cached_valid_taxon_name_id: vn.id,
-          cached_is_valid: !s.unavailable_or_invalid?)
+          cached_is_valid: !t.unavailable_or_invalid?)
 
-        s.combination_list_self.each do |c|
-          c.update_column(:cached_valid_taxon_name_id, vn.id)
+        t.combination_list_self.each do |c|
+          writer.add(c, cached_valid_taxon_name_id: vn.id)
         end
+
+        # TODO: this fires per-relationship via after_commit, and each firing
+        # redoes this full pass over every synonym of vn, not just the one
+        # relationship that changed. Merging a TaxonName with N synonym
+        # relationships triggers N callbacks, each doing O(N) work here -
+        # O(N^2) total for the whole merge. See Shared::Taxonomy::Batch.
+        vn.list_of_invalid_taxon_names.each do |s|
+          writer.add(s,
+            cached_valid_taxon_name_id: vn.id,
+            cached_is_valid: !s.unavailable_or_invalid?)
+
+          s.combination_list_self.each do |c|
+            writer.add(c, cached_valid_taxon_name_id: vn.id)
+          end
+        end
+
+        writer.flush
+      ensure
+        store&.release
       end
     end
 

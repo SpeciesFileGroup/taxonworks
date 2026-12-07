@@ -2,23 +2,8 @@ require 'rails_helper'
 
 describe Protonym, type: :model, group: [:nomenclature, :protonym] do
 
-  before(:all) do
-    TaxonName.delete_all
-    TaxonNameRelationship.delete_all
-    TaxonNameHierarchy.delete_all
-  end
-
-  after(:all) do
-    TaxonNameRelationship.delete_all
-    TaxonName.delete_all
-    Citation.delete_all
-    ProjectSource.delete_all
-    Source.destroy_all
-    TaxonNameHierarchy.delete_all
-  end
-
   let(:protonym) { Protonym.new }
-  let(:root) { Protonym.where(name: 'Root').first  }
+  let(:root) { FactoryBot.create(:root_taxon_name) }
 
   context 'methods' do
     specify 'is_fassil' do
@@ -62,91 +47,99 @@ describe Protonym, type: :model, group: [:nomenclature, :protonym] do
     end
 
     context 'predicted_child_rank' do
-      before(:all) do
-        init_housekeeping
-        @order = FactoryBot.build(:iczn_order, name: 'Hemiptera')
-        @family = FactoryBot.build(:iczn_family, name: 'Cicadellidae', parent: @order)
-        @genus = FactoryBot.build(:iczn_genus, name: 'Cicadella', parent: @family)
-        @species = FactoryBot.build(:iczn_species, name: 'viridis', parent: @genus)
-      end
+      let(:order) { FactoryBot.build(:iczn_order, name: 'Hemiptera') }
+      let(:family) { FactoryBot.build(:iczn_family, name: 'Cicadellidae', parent: order) }
+      let(:genus) { FactoryBot.build(:iczn_genus, name: 'Cicadella', parent: family) }
+      let(:species) { FactoryBot.build(:iczn_species, name: 'viridis', parent: genus) }
 
       specify 'predict family' do
-        expect(@order.predicted_child_rank('Delphacidae')).to eq(NomenclaturalRank::Iczn::FamilyGroup::Family)
+        expect(order.predicted_child_rank('Delphacidae')).to eq(NomenclaturalRank::Iczn::FamilyGroup::Family)
       end
 
       specify 'predict tribe' do
-        expect(@family.predicted_child_rank('Delphacini')).to eq(NomenclaturalRank::Iczn::FamilyGroup::Tribe)
+        expect(family.predicted_child_rank('Delphacini')).to eq(NomenclaturalRank::Iczn::FamilyGroup::Tribe)
       end
 
       specify 'predict genus' do
-        expect(@family.predicted_child_rank('Aus')).to eq(NomenclaturalRank::Iczn::GenusGroup::Genus)
+        expect(family.predicted_child_rank('Aus')).to eq(NomenclaturalRank::Iczn::GenusGroup::Genus)
       end
 
       specify 'predict subgenus' do
-        expect(@genus.predicted_child_rank('Aus')).to eq(NomenclaturalRank::Iczn::GenusGroup::Subgenus)
+        expect(genus.predicted_child_rank('Aus')).to eq(NomenclaturalRank::Iczn::GenusGroup::Subgenus)
       end
 
       specify 'predict species' do
-        expect(@genus.predicted_child_rank('aus')).to eq(NomenclaturalRank::Iczn::SpeciesGroup::Species)
+        expect(genus.predicted_child_rank('aus')).to eq(NomenclaturalRank::Iczn::SpeciesGroup::Species)
       end
 
       specify 'predict subspecies' do
-        expect(@species.predicted_child_rank('aus')).to eq(NomenclaturalRank::Iczn::SpeciesGroup::Subspecies)
+        expect(species.predicted_child_rank('aus')).to eq(NomenclaturalRank::Iczn::SpeciesGroup::Subspecies)
       end
     end
 
     context 'coordinated names' do
-      before(:all) do
-        init_housekeeping
+      include_context 'iczn hierarchy'
 
-        @family = FactoryBot.create(:iczn_family, name: 'Cicadellidae')
-        @subfamily = FactoryBot.create(:iczn_subfamily, name: 'Cicadellinae', parent: @family)
-        @tribe = FactoryBot.create(:iczn_tribe, name: 'Cicadellini', parent: @subfamily)
-        @tribe1 = FactoryBot.create(:iczn_tribe, name: 'Proconiini', parent: @subfamily)
-        @genus = FactoryBot.create(:iczn_genus, name: 'Aus', parent: @tribe)
-        @genus1 = FactoryBot.create(:iczn_genus, name: 'Bus', parent: @tribe)
-        @subgenus = FactoryBot.create(:iczn_subgenus, name: 'Aus', parent: @genus)
-        @species = FactoryBot.create(:iczn_species, name: 'aus', parent: @subgenus)
-        @subspecies = FactoryBot.create(:iczn_subspecies, name: 'aus', parent: @species)
-        @subspecies1 = FactoryBot.create(:iczn_subspecies, name: 'bus', parent: @species)
-        @family.reload
-        @subfamily.reload
-        @tribe.reload
-        @tribe1.reload
-        @genus.reload
-        @genus1.reload
-        @subgenus.reload
-        @species.reload
-        @subspecies.reload
-        @subspecies1.reload
+      def name(name, rank, parent)
+        Protonym.create!(name:, rank_class: Ranks.lookup(:iczn, rank), parent:)
       end
 
-      specify 'list_of_coordinated_names' do
-        expect(@family.list_of_coordinated_names.sort_by{|i| i.id}).to eq([@subfamily, @tribe])
-        expect(@subfamily.list_of_coordinated_names.sort_by{|i| i.id}).to eq([@family, @tribe])
-        expect(@tribe.list_of_coordinated_names.sort_by{|i| i.id}).to eq([@family, @subfamily])
-        expect(@tribe1.list_of_coordinated_names.sort_by{|i| i.id}.empty?).to be_truthy
-        expect(@genus.list_of_coordinated_names.sort_by{|i| i.id}).to eq([@subgenus])
-        expect(@subgenus.list_of_coordinated_names.sort_by{|i| i.id}).to eq([@genus])
-        expect(@genus1.list_of_coordinated_names.sort_by{|i| i.id}.empty?).to be_truthy
-        expect(@species.list_of_coordinated_names.sort_by{|i| i.id}).to eq([@subspecies])
-        expect(@subspecies.list_of_coordinated_names.sort_by{|i| i.id}).to eq([@species])
-        expect(@subspecies1.list_of_coordinated_names.sort_by{|i| i.id}.empty?).to be_truthy
+      let!(:family) { name('Cicadellidae', :family, order) }
+      let!(:subfamily) { name('Cicadellinae', :subfamily, family) }
+      let!(:tribe) { name('Cicadellini', :tribe, subfamily) }
+      let!(:tribe1) { name('Proconiini', :tribe, subfamily) }
+      let!(:genus) { name('Aus', :genus, tribe) }
+      let!(:genus1) { name('Bus', :genus, tribe) }
+      let!(:subgenus) { name('Aus', :subgenus, genus) }
+      let!(:species) { name('aus', :species, subgenus) }
+      let!(:subspecies) { name('aus', :subspecies, species) }
+      let!(:subspecies1) { name('bus', :subspecies, species) }
+
+      def coordinated(taxon_name)
+        taxon_name.reload.list_of_coordinated_names.sort_by(&:id)
       end
 
-      specify 'lowest_rank_coordinated_taxon' do
-        expect(@family.lowest_rank_coordinated_taxon).to eq(@tribe)
-        expect(@tribe.lowest_rank_coordinated_taxon).to eq(@tribe)
-        expect(@genus.lowest_rank_coordinated_taxon).to eq(@subgenus)
-        expect(@subgenus.lowest_rank_coordinated_taxon).to eq(@subgenus)
-        expect(@species.lowest_rank_coordinated_taxon).to eq(@subspecies)
-        expect(@subspecies.lowest_rank_coordinated_taxon).to eq(@subspecies)
+      specify 'list_of_coordinated_names, family group' do
+        expect(coordinated(family)).to eq([subfamily, tribe])
+        expect(coordinated(subfamily)).to eq([family, tribe])
+        expect(coordinated(tribe)).to eq([family, subfamily])
+      end
+
+      specify 'list_of_coordinated_names, genus group' do
+        expect(coordinated(genus)).to eq([subgenus])
+        expect(coordinated(subgenus)).to eq([genus])
+      end
+
+      specify 'list_of_coordinated_names, species group' do
+        expect(coordinated(species)).to eq([subspecies])
+        expect(coordinated(subspecies)).to eq([species])
+      end
+
+      specify 'list_of_coordinated_names, names without coordinates' do
+        expect(coordinated(tribe1)).to be_empty
+        expect(coordinated(genus1)).to be_empty
+        expect(coordinated(subspecies1)).to be_empty
+      end
+
+      specify 'lowest_rank_coordinated_taxon, family group' do
+        expect(family.reload.lowest_rank_coordinated_taxon).to eq(tribe)
+        expect(tribe.reload.lowest_rank_coordinated_taxon).to eq(tribe)
+      end
+
+      specify 'lowest_rank_coordinated_taxon, genus group' do
+        expect(genus.reload.lowest_rank_coordinated_taxon).to eq(subgenus)
+        expect(subgenus.reload.lowest_rank_coordinated_taxon).to eq(subgenus)
+      end
+
+      specify 'lowest_rank_coordinated_taxon, species group' do
+        expect(species.reload.lowest_rank_coordinated_taxon).to eq(subspecies)
+        expect(subspecies.reload.lowest_rank_coordinated_taxon).to eq(subspecies)
       end
 
       specify 'ancestors_and_descendants' do
-        a = @genus.ancestors_and_descendants.sort_by{|i| i.id}
-        a.delete(TaxonName.where(parent_id: nil, project_id: @species.project_id).first)
-        expect(a).to eq([@family.ancestor_at_rank('Kingdom'), @family.ancestor_at_rank('Phylum'), @family.ancestor_at_rank('Class'), @family.ancestor_at_rank('Order'), @family, @subfamily, @tribe, @subgenus, @species, @subspecies, @subspecies1])
+        a = genus.reload.ancestors_and_descendants.sort_by{|i| i.id}
+        a.delete(root)
+        expect(a).to eq([kingdom, phylum, taxon_class, order, family, subfamily, tribe, subgenus, species, subspecies, subspecies1])
       end
     end
 
@@ -202,25 +195,68 @@ describe Protonym, type: :model, group: [:nomenclature, :protonym] do
       expect(species.iczn_uncertain_placement_relationship).to eq(relationship)
     end
 
-    specify 'original_combination_class_relationships' do
-      genus = FactoryBot.create(:relationship_genus)
-      subgenus = FactoryBot.create(:iczn_subgenus, parent: genus)
-      species = FactoryBot.create(:relationship_species, parent: subgenus)
-      subspecies = FactoryBot.create(:iczn_subspecies, parent: species)
+    context '#original_combination_relationships_and_stubs' do
+      let(:genus) { FactoryBot.create(:relationship_genus) }
+      let(:subgenus) { FactoryBot.create(:iczn_subgenus, parent: genus) }
+      let(:species) { FactoryBot.create(:relationship_species, parent: subgenus) }
+      let(:subspecies) { FactoryBot.create(:iczn_subspecies, parent: species) }
+      let!(:r1) { TaxonNameRelationship.create(subject_taxon_name: genus, object_taxon_name: subspecies, type: 'TaxonNameRelationship::OriginalCombination::OriginalGenus') }
+      let!(:r2) { TaxonNameRelationship.create(subject_taxon_name: subgenus, object_taxon_name: subspecies, type: 'TaxonNameRelationship::OriginalCombination::OriginalSubgenus') }
+      let(:stubs) { subspecies.reload.original_combination_relationships_and_stubs }
 
-      expect(subspecies.original_combination_class_relationships.collect{|i| i.to_s}.sort).to eq(['TaxonNameRelationship::OriginalCombination::OriginalForm', 'TaxonNameRelationship::OriginalCombination::OriginalGenus', 'TaxonNameRelationship::OriginalCombination::OriginalSpecies', 'TaxonNameRelationship::OriginalCombination::OriginalSubgenus', 'TaxonNameRelationship::OriginalCombination::OriginalSubspecies', 'TaxonNameRelationship::OriginalCombination::OriginalVariety'])
+      specify 'existing relationships come first' do
+        expect(stubs.count).to eq(6)
+        expect(stubs[0]).to eq(r1)
+        expect(stubs[1]).to eq(r2)
+      end
 
-      r1 = TaxonNameRelationship.create(subject_taxon_name: genus, object_taxon_name: subspecies, type: 'TaxonNameRelationship::OriginalCombination::OriginalGenus')
-      r2 = TaxonNameRelationship.create(subject_taxon_name: subgenus, object_taxon_name: subspecies, type: 'TaxonNameRelationship::OriginalCombination::OriginalSubgenus')
-      subspecies.reload
-      stubs = subspecies.original_combination_relationships_and_stubs
-      expect(stubs.count).to eq(6)
-      expect(stubs[0]).to eq(r1)
-      expect(stubs[1]).to eq(r2)
-      expect(stubs[2].subject_taxon_name_id).to be_falsey
-      expect(stubs[2].object_taxon_name_id).to eq(subspecies.id)
-      expect(stubs[2].type).to eq('TaxonNameRelationship::OriginalCombination::OriginalSpecies')
+      specify 'stubs follow for the missing ranks' do
+        expect(stubs[2].subject_taxon_name_id).to be_falsey
+        expect(stubs[2].object_taxon_name_id).to eq(subspecies.id)
+        expect(stubs[2].type).to eq('TaxonNameRelationship::OriginalCombination::OriginalSpecies')
+      end
     end
   end
 
+  context 'list_of_coordinated_names excludes invalid names' do
+    let(:root) { FactoryBot.create(:root_taxon_name) }
+    let(:g1) { Protonym.create!(name: 'Aus', parent: root, rank_class: Ranks.lookup(:iczn, :genus)) }
+    let(:g2) { Protonym.create!(name: 'Aus', parent: g1, rank_class: Ranks.lookup(:iczn, :subgenus)) }
+
+    specify 'list_of_coordinated_names' do
+      g3 = Protonym.create!(name: 'Aus', parent: g1, rank_class: Ranks.lookup(:iczn, :subgenus))
+      c1 = TaxonNameClassification::Iczn::Unavailable::NomenNudum.create!(taxon_name: g3)
+      expect(g3.cached_is_valid).to be_falsey
+      expect(g3.list_of_coordinated_names.count).to eq(0)
+      expect(g2.list_of_coordinated_names.count).to eq(1)
+      expect(g1.list_of_coordinated_names.count).to eq(1)
+    end
+
+  end
+
+  context 'original combinations' do
+    context '#original_combination_class_relationships' do
+      let(:t) { Protonym.new } 
+
+      specify 'for iczn Genus' do
+        t.rank_class = NomenclaturalRank::Iczn::GenusGroup::Genus
+        expect(t.original_combination_class_relationships.collect{|a| a.inverse_assignment_method}.sort).to eq( [:original_genus, :original_subgenus] )
+      end
+
+      specify 'for iczn Subgenus' do
+        t.rank_class = NomenclaturalRank::Iczn::GenusGroup::Subgenus
+        expect(t.original_combination_class_relationships.collect{|a| a.inverse_assignment_method}.sort).to eq( [:original_genus, :original_subgenus] )
+      end
+
+      specify 'for iczn species' do
+        t.rank_class = NomenclaturalRank::Iczn::SpeciesGroup::Species 
+        expect(t.original_combination_class_relationships.collect{|a| a.inverse_assignment_method}.sort).to eq( [:original_form, :original_genus, :original_species, :original_subgenus, :original_subspecies, :original_variety] )
+      end
+
+      specify 'for iczn subspecies' do
+        t.rank_class = NomenclaturalRank::Iczn::SpeciesGroup::Subspecies 
+        expect(t.original_combination_class_relationships.collect{|a| a.inverse_assignment_method}.sort).to eq( [:original_form, :original_genus, :original_species, :original_subgenus, :original_subspecies, :original_variety] )
+      end
+    end
+  end
 end

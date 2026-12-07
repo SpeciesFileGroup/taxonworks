@@ -37,6 +37,7 @@ class Citation < ApplicationRecord
   include Shared::PolymorphicAnnotator
   include Shared::BiologicalAssociationIndexHooks
   include SoftValidation
+  include Citation::Taxonomy
 
   attr_accessor :no_cached
 
@@ -71,10 +72,9 @@ class Citation < ApplicationRecord
   before_save {@old_citation_object_id = citation_object_id_was}
   before_save {@old_source_id = source_id_was}
 
-  after_save :update_related_cached_values, if: :is_original?
-
-  after_save :set_cached_names_for_taxon_names, unless: -> {self.no_cached}
-  after_destroy :set_cached_names_for_taxon_names, unless: -> {self.no_cached}
+  # Cached values are set after commit, see app/models/ARCHITECTURE.md
+  after_commit :update_related_cached_values, on: [:create, :update, :destroy], unless: -> { Shared::Taxonomy::Batch.defer(self) }
+  after_commit :set_cached_names_for_taxon_names, on: [:create, :update, :destroy], unless: -> { no_cached || Shared::Taxonomy::Batch.defer(self) }
 
   soft_validate(:sv_page_range, set: :page_range)
 
@@ -171,14 +171,25 @@ class Citation < ApplicationRecord
     attributed['name'].blank? || attributed['definition'].blank?
   end
 
+  # Refresh the author/year cached values of TaxonNames whose original
+  # citation was added, removed (toggled or destroyed), moved, or re-sourced.
   def update_related_cached_values
-    if is_original != @old_is_original || citation_object_id != @old_citation_object_id || source_id != @old_source_id
-      if citation_object_type == 'TaxonName'
-        citation_object.update_columns(
-          cached_author_year: citation_object.get_author_and_year,
-          cached_nomenclature_date: citation_object.nomenclature_date)  if citation_object.persisted?
+    return true unless citation_object_type == 'TaxonName'
+
+    ids = []
+
+    if destroyed?
+      ids.push(citation_object_id) if is_original?
+    elsif is_original? || @old_is_original
+      if is_original != @old_is_original || citation_object_id != @old_citation_object_id || source_id != @old_source_id
+        ids.push(citation_object_id)
+        ids.push(@old_citation_object_id) if @old_is_original && @old_citation_object_id && @old_citation_object_id != citation_object_id
       end
     end
+
+    # Fresh instances, the citation_object may have memoized its (former) source
+    TaxonName.where(id: ids.compact.uniq).each(&:set_cached_authorship)
+
     true
   end
 
@@ -210,23 +221,34 @@ class Citation < ApplicationRecord
             t = citation_object.subject_taxon_name
             vn = t.get_valid_taxon_name
 
-            n = t.get_full_name
+            # The synonymy of vn, and its Combinations, in memory (#5213)
+            store = Shared::Taxonomy::Store.for_synonymy(vn, [t])
+            vn = store.names[vn.id] if store
+            writer = Shared::Taxonomy::BulkUpdate.new
 
-            t.update_columns(
-              cached: n,
-              cached_html: t.get_full_name_html(n),
-              cached_valid_taxon_name_id: vn.id)
+            begin
+              n = t.get_full_name
 
-            # @proceps: This and below is not updating cached names.  Is this required because timing (new dates) may change synonymy?
-            t.combination_list_self.each do |c|
-              c.update_column(:cached_valid_taxon_name_id, vn.id)
-            end
+              writer.add(t,
+                cached: n,
+                cached_html: t.get_full_name_html(n),
+                cached_valid_taxon_name_id: vn.id)
 
-            vn.list_of_invalid_taxon_names.each do |s|
-              s.update_column(:cached_valid_taxon_name_id, vn.id)
-              s.combination_list_self.each do |c|
-                c.update_column(:cached_valid_taxon_name_id, vn.id)
+              # @proceps: This and below is not updating cached names.  Is this required because timing (new dates) may change synonymy?
+              t.combination_list_self.each do |c|
+                writer.add(c, cached_valid_taxon_name_id: vn.id)
               end
+
+              vn.list_of_invalid_taxon_names.each do |s|
+                writer.add(s, cached_valid_taxon_name_id: vn.id)
+                s.combination_list_self.each do |c|
+                  writer.add(c, cached_valid_taxon_name_id: vn.id)
+                end
+              end
+
+              writer.flush
+            ensure
+              store&.release
             end
           end
         rescue ActiveRecord::RecordInvalid

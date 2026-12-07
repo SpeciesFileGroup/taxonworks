@@ -1,4 +1,4 @@
-# Functions facilitating the use of  `taxonomy` (Shared::Taxonomy) objects
+# Functions facilitating the use of  `taxonomy` (Shared::Taxonomy::Classification) objects
 module TaxonNames::TaxonomyHelper
 
   # def ancestry_id_path

@@ -1,45 +1,19 @@
 require 'rails_helper'
 
-# TODO: remove all @ variables and init_housekeeping
 describe Protonym, type: :model, group: [:nomenclature, :protonym] do
-
-  before(:all) do
-    TaxonName.delete_all
-    TaxonNameRelationship.delete_all
-    TaxonNameHierarchy.delete_all
-  end
-
-  after(:all) do
-    TaxonNameRelationship.delete_all
-    TaxonName.delete_all
-    Citation.delete_all
-    Source.destroy_all
-    TaxonNameHierarchy.delete_all
-  end
-
-  let(:root) { Protonym.where(name: 'Root').first  }
 
   context 'scopes' do
 
-    before(:all) {
-      TaxonNameRelationship.delete_all
-      TaxonName.delete_all 
+    include_context 'iczn hierarchy'
 
-      init_housekeeping
+    # These scopes depend on names and ranks only
+    let(:iczn_hierarchy_sources) { false }
 
-      @species = FactoryBot.create(:iczn_species)
-      @s = Protonym.where(name: 'vitis').first
-      @g = Protonym.where(name: 'Erythroneura', rank_class: 'NomenclaturalRank::Iczn::GenusGroup::Genus').first
-    }
-
-    after(:all) {
-      TaxonNameRelationship.delete_all
-      TaxonName.delete_all
-    }
+    before { species } # root .. species, 11 names
 
     context 'validity of Protonyms' do
-      let(:s1) {FactoryBot.create(:relationship_species, name: 'bus', parent: @g) }
-      let(:s2) {FactoryBot.create(:relationship_species, name: 'cus', parent: @g) }
+      let(:s1) {FactoryBot.create(:relationship_species, name: 'bus', parent: genus) }
+      let(:s2) {FactoryBot.create(:relationship_species, name: 'cus', parent: genus) }
 
       context 'before invalidating relationship' do
         specify 'two names are valid' do
@@ -80,31 +54,16 @@ describe Protonym, type: :model, group: [:nomenclature, :protonym] do
       expect(Protonym.with_rank_class_including('FamilyGroup').count).to eq(4) # When we rename Higher this will work
     end
 
-    specify 'descendants_of' do
-      expect(Protonym.descendants_of(Protonym.named('vitis').first).count).to eq(0)
-      expect( Protonym.descendants_of(Protonym.named('Erythroneura').with_rank_class_including('GenusGroup::Genus').first).count).to eq(2)
-
-    end
-
-    specify 'ancestors_of' do
-      expect(Protonym.ancestors_of(Protonym.named('vitis').first).count).to eq(11)
-      expect(Protonym.ancestors_of(Protonym.named('Cicadellidae').first).count).to eq(5)
-      expect(Protonym.ancestors_of(Protonym.named('Cicadellidae').first).named('Arthropoda').count).to eq(1)
-    end
-
     context 'relationships' do
-      before(:all) do
-
-        init_housekeeping
-
-        @s.original_genus = @g   # @g 'TaxonNameRelationship::OriginalCombination::OriginalGenus' @s
-        @s.save
-        @s.reload
+      before do
+        species.original_genus = genus
+        species.save
+        species.reload
       end
 
       # Has *a* relationship
       specify 'with_taxon_name_relationships_as_subject' do
-        expect(@g.all_taxon_name_relationships.count).to eq(1)
+        expect(genus.all_taxon_name_relationships.count).to eq(1)
         expect(Protonym.named('Erythroneura').with_taxon_name_relationships_as_subject.count).to eq(1)
       end
       specify 'with_taxon_name_relationships_as_object' do
@@ -169,14 +128,9 @@ describe Protonym, type: :model, group: [:nomenclature, :protonym] do
     end
 
     context 'classifications' do
-      before(:all) do
-        init_housekeeping
-        FactoryBot.create(:taxon_name_classification, type: 'TaxonNameClassification::Iczn::Available', taxon_name: @s)
-        FactoryBot.create(:taxon_name_classification, type: 'TaxonNameClassification::Iczn::Available::Valid', taxon_name: @g )
-      end
-
-      after(:all) do
-        TaxonNameClassification.delete_all
+      before do
+        FactoryBot.create(:taxon_name_classification, type: 'TaxonNameClassification::Iczn::Available', taxon_name: species)
+        FactoryBot.create(:taxon_name_classification, type: 'TaxonNameClassification::Iczn::Available::Valid', taxon_name: genus)
       end
 
       specify 'with_taxon_name_classifications' do
@@ -199,51 +153,6 @@ describe Protonym, type: :model, group: [:nomenclature, :protonym] do
       specify 'with_taxon_name_classification_containing' do
         expect(Protonym.with_taxon_name_classification_containing('Iczn').count).to eq(2)
         expect(Protonym.with_taxon_name_classification_containing('Valid').count).to eq(1)
-      end
-    end
-
-    context 'original combinations' do
-      context '#original_combination_class_relationships' do
-        let(:t) { Protonym.new } 
-
-        specify 'for iczn Genus' do
-          t.rank_class = NomenclaturalRank::Iczn::GenusGroup::Genus
-          expect(t.original_combination_class_relationships.collect{|a| a.inverse_assignment_method}.sort).to eq( [:original_genus, :original_subgenus] )
-        end
-
-        specify 'for iczn Subgenus' do
-          t.rank_class = NomenclaturalRank::Iczn::GenusGroup::Subgenus
-          expect(t.original_combination_class_relationships.collect{|a| a.inverse_assignment_method}.sort).to eq( [:original_genus, :original_subgenus] )
-        end
-
-        specify 'for iczn species' do
-          t.rank_class = NomenclaturalRank::Iczn::SpeciesGroup::Species 
-          expect(t.original_combination_class_relationships.collect{|a| a.inverse_assignment_method}.sort).to eq( [:original_form, :original_genus, :original_species, :original_subgenus, :original_subspecies, :original_variety] )
-        end
-
-        specify 'for iczn subspecies' do
-          t.rank_class = NomenclaturalRank::Iczn::SpeciesGroup::Subspecies 
-          expect(t.original_combination_class_relationships.collect{|a| a.inverse_assignment_method}.sort).to eq( [:original_form, :original_genus, :original_species, :original_subgenus, :original_subspecies, :original_variety] )
-        end
-      end
-    end
-
-    context 'combinations' do
-      let(:genus) { Protonym.create!(rank_class: Ranks.lookup(:iczn, 'genus'), name: 'Aus', parent: root) }
-      let(:alternate_genus) { Protonym.create!(rank_class: Ranks.lookup(:iczn, 'genus'), name: 'Bus', parent: root) }
-      let(:species) { Protonym.create!(rank_class: Ranks.lookup(:iczn, 'species'), name: 'aus', parent: genus) }
-
-      context 'relationships are created when Combinations are created' do
-        before(:each) { Combination.create!(genus: alternate_genus, species: species) }
-        specify '#combination_relationships' do
-          expect(species.combination_relationships.count).to eq(1)
-          expect(alternate_genus.combination_relationships.count).to eq(1)
-        end
-
-        specify '#combinations' do
-          expect(species.combination_relationships.count).to eq(1)
-          expect(alternate_genus.combination_relationships.count).to eq(1)
-        end
       end
     end
   end

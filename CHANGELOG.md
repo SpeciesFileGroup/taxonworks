@@ -7,6 +7,9 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 
 ## [unreleased]
 
+### Added
+- Solid Cache (`Rails.cache`) and Solid Cable (Action Cable) on a new `solid` database [#5195]
+
 \-
 
 ## [0.68.0] - 2026-12-04
@@ -23,6 +26,21 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 - Filter images: with/without attribution facet
 - Filter sounds: attribution facets (creator, editor, owner, copyright holder, license, copyright year, with/without attribution)
 - Browse OTU: synonyms to descendants panel
+- Light table task
+- Quick mobile material task: stub collection objects (optionally with catalog numbers) from images sent by a mobile app [#2326]
+- `task_token` authentication: short-lived, encrypted, throttled QR code tokens that let a mobile app POST to a specific task [#2326]
+- `Layout::Task` and `LayoutItem::TaskItem` compositions (a table of collection objects in a task) [#2326]
+- `Mobile` hub task category [#2326]
+- `Utilities::CatalogNumbers`: splits a catalog number string (e.g. `INHS 122345`) into namespace and identifier, with or without known namespaces [#2326]
+
+### Upgrade notes
+
+- BREAKING: `config/database.yml` is now multi-database (`primary`, `solid`) in every environment. Update your local, untracked `database.yml` from `config/database.yml.example`, then run `bin/rails db:create db:migrate` (creates and migrates the new `taxonworks_solid_<environment>` databases). In test also run `RAILS_ENV=test bin/rails db:create db:migrate`.
+- `TW_SOLID_DB=sqlite3` optionally puts the `solid` database in SQLite (development/test only)
+- Production (Kubernetes, see `config/docker/database.yml.erb`): create a dedicated role and a `taxonworks_solid` database owned by it on the `POSTGRES_HOST` server (or grant the role `CREATEDB`), then set `POSTGRES_SOLID_USER`, `POSTGRES_SOLID_PASSWORD` (and optionally `POSTGRES_SOLID_DB`). Check `max_connections`, each replica now connects to two databases.
+- The `solid` database holds only cache/cable data. It is not backed up and `tw:db:dump`/`tw:db:restore` never touch it.
+- Signing out, or selecting a project, now ends all of that user's mobile (`task_token`) sessions [#2326]
+>>>>>>> 2326_mobile_auth
 
 ### Changed
 
@@ -56,6 +74,7 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 [#5185]: https://github.com/SpeciesFileGroup/taxonworks/issues/5192
 [#5192]: https://github.com/SpeciesFileGroup/taxonworks/issues/5192
 [#5131]: https://github.com/SpeciesFileGroup/taxonworks/issues/5131
+[#5195]: https://github.com/SpeciesFileGroup/taxonworks/issues/5195
 [#5167]: https://github.com/SpeciesFileGroup/taxonworks/issues/5167
 [#5175]: https://github.com/SpeciesFileGroup/taxonworks/issues/5175
 [#5181]: https://github.com/SpeciesFileGroup/taxonworks/issues/5181

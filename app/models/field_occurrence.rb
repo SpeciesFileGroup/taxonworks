@@ -41,7 +41,7 @@ class FieldOccurrence < ApplicationRecord
   include Shared::BiologicalExtensions
   include Shared::BiologicalAssociationIndexHooks
 
-  include Shared::Taxonomy
+  include Shared::Taxonomy::Classification
   include FieldOccurrence::DwcExtensions
 
   is_origin_for 'Specimen', 'Lot', 'Extract', 'AssertedDistribution', 'Sequence', 'Sound', 'AnatomicalPart'

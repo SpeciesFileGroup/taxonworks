@@ -2,15 +2,6 @@ require 'rails_helper'
 
 describe Protonym, type: :model, group: [:nomenclature, :protonym] do
 
-  # TODO: ensure not needed
-  after(:all) do
-    TaxonNameRelationship.delete_all
-    TaxonName.delete_all
-    Citation.delete_all
-    Source.destroy_all
-    TaxonNameHierarchy.delete_all
-  end
-
   let(:protonym) { Protonym.new }
   let!(:root) { Protonym.create!(name: 'Root', rank_class: 'NomenclaturalRank')  }
 
@@ -147,7 +138,7 @@ describe Protonym, type: :model, group: [:nomenclature, :protonym] do
     expect(species.cached_original_combination).to eq('Aus (Aus) aus aus var. aus')
   end
 
-  specify '#original_genus, #original_subgenus, #original_species, #original_subspecies, #original_variety set' do
+  specify '#original_genus, #original_subgenus, #original_species, #original_subspecies, #original_variety set, html' do
     species.update!(original_genus: genus, original_subgenus: genus, original_species: species, original_subspecies: species, original_variety: species)
     expect(species.cached_original_combination_html).to eq('<i>Aus</i> (<i>Aus</i>) <i>aus aus</i> var. <i>aus</i>')
   end
@@ -189,5 +180,27 @@ describe Protonym, type: :model, group: [:nomenclature, :protonym] do
     expect(species.cached_original_combination_html).to eq('<i>Bus</i> [sic] <i>aus</i>')
   end
 
+  context 'with the iczn hierarchy' do
+    include_context 'iczn hierarchy'
 
+    specify 'misspelled original combination' do
+      g = FactoryBot.create(:relationship_genus, name: 'Errorneura')
+
+      g.iczn_set_as_misspelling_of = genus
+      expect(g.save).to be_truthy
+
+      subspecies.original_genus = g # ! not saved originally !!
+      subspecies.save!
+      subspecies.reload
+
+      g.reload
+
+      expect(g.get_full_name_html(g.get_full_name)).to eq('<i>Errorneura</i> [sic]')
+
+      expect(subspecies.get_original_combination).to eq('Errorneura [sic] [SPECIES NOT SPECIFIED] vitata')
+      expect(subspecies.get_original_combination_html).to eq('<i>Errorneura</i> [sic] [SPECIES NOT SPECIFIED] <i>vitata</i>')
+      expect(subspecies.get_author_and_year).to eq ('McAtee, 1900')
+    end
+
+  end
 end

@@ -62,6 +62,7 @@ class Person < ApplicationRecord
   include Shared::DwcOccurrenceHooks
   include Shared::IsData
   include Shared::OriginRelationship
+  include Person::Taxonomy
 
 
   ALTERNATE_VALUES_FOR = [:last_name, :first_name].freeze
@@ -94,7 +95,8 @@ class Person < ApplicationRecord
   # TODO: remove this
   before_validation :set_type_if_blank
 
-  after_save :set_cached, unless: Proc.new { |n| n.no_cached || errors.any? }
+  # Cached values are set after commit, see app/models/ARCHITECTURE.md
+  after_commit :set_cached, on: [:create, :update], unless: Proc.new { |n| n.no_cached || errors.any? }
 
   validates :type, inclusion: {
     in: ['Person::Vetted', 'Person::Unvetted'],
@@ -616,7 +618,15 @@ class Person < ApplicationRecord
     updated = {}
     total = 0
 
+    # TaxonName role objects are loaded once, with their data, see Shared::Taxonomy::Store (#5213)
+    taxon_names = TaxonName.where(id: roles.where(role_object_type: 'TaxonName').select(:role_object_id)).index_by(&:id)
+    store = Shared::Taxonomy::Store.new(taxon_names.values)
+
     roles.reload.find_each do |r|
+      if r.role_object_type == 'TaxonName' && (t = taxon_names[r.role_object_id])
+        r.association(:role_object).target = t
+      end
+
       i = r.role_object.class.base_class.to_s + r.role_object.to_param
       next if updated[i]
       r.send(:set_cached)
@@ -625,6 +635,8 @@ class Person < ApplicationRecord
     end
 
     total
+  ensure
+    store&.release
   end
 
   # @return [Boolean]

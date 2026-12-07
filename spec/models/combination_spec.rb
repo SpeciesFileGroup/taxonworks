@@ -299,6 +299,12 @@ describe Combination, type: :model, group: :nomenclature do
       expect(basic_combination.reload.cached_author_year).to eq('Zord, 1951')
     end
 
+    specify 'cached_author on protonym author update' do
+      basic_combination.save
+      species.update!(verbatim_author: 'Zord')
+      expect(basic_combination.reload.cached_author).to eq('Zord')
+    end
+
     context 'cached_html' do
       specify 'with genus and species' do
         basic_combination.save
@@ -486,5 +492,29 @@ describe Combination, type: :model, group: :nomenclature do
 
   context 'concerns' do
     it_behaves_like 'citations'
+  end
+
+  context 'cached_author_year, with the iczn hierarchy' do
+    include_context 'iczn hierarchy'
+
+    specify 'ICZN combination' do
+      g1 = FactoryBot.create(:relationship_genus, parent: family, name: 'Aus')
+      s = FactoryBot.create(:relationship_species, parent: g1, name: 'aus', year_of_publication: 1900, verbatim_author: 'McAtee')
+      s.save! # WHY!?
+      c1 = Combination.create!(genus: g1, species: s)
+      expect(c1.cached_author_year).to eq('McAtee, 1900')
+    end
+
+    specify 'ICZN combination different genus' do
+      g1 = FactoryBot.create(:relationship_genus, parent: family, name: 'Aus')
+      g2 = FactoryBot.create(:relationship_genus, parent: family, name: 'Bus')
+      s = FactoryBot.create(:relationship_species, parent: g1, name: 'aus', year_of_publication: 1900, verbatim_author: 'McAtee')
+      s.original_genus = g2
+      s.save!
+      s.reload
+      c1 = Combination.create!(genus: g1, species: s)
+      expect(c1.cached_author_year).to eq('(McAtee, 1900)')
+    end
+
   end
 end

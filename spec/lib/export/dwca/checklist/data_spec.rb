@@ -1722,7 +1722,7 @@ describe Export::Dwca::Checklist::Data, type: :model, group: :darwin_core do
         # terminal TaxonName data. They're extracted from rank columns and
         # should be marked as accepted because DwcOccurrence builds
         # classification from valid_taxon_name (see
-        # Shared::Taxonomy#taxonomy_for_object).
+        # Shared::Taxonomy::Classification#taxonomy_for_object).
         kingdom_taxon = accepted_csv.find { |row| row['scientificName'] == 'Animalia' && row['taxonRank'] == 'kingdom' }
         family_taxon = accepted_csv.find { |row| row['scientificName'] == 'Felidae' && row['taxonRank'] == 'family' }
         genus_taxon = accepted_csv.find { |row| row['scientificName'] == 'Felis' && row['taxonRank'] == 'genus' }

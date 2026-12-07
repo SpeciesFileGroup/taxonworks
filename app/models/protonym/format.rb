@@ -33,9 +33,13 @@ module Protonym::Format
       #     .order(Arel.sql("ARRAY_POSITION(ARRAY[#{ORIGINAL_COMBINATION_RANKS.collect{|a| "'" + a + "'"}.join(',')}], taxon_name_relationships.type)"))
 
       # order the relationships
-      r = original_combination_relationships
-        .eager_load(:subject_taxon_name)
-        .sort{|a,b| ORIGINAL_COMBINATION_RANKS.values.index(a.type) <=> ORIGINAL_COMBINATION_RANKS.values.index(b.type) }
+      r = (
+        if taxonomy_store_complete?
+          taxonomy_store.relationships_as_object(id).select { |x| x.type.start_with?('TaxonNameRelationship::OriginalCombination::') }
+        else
+          original_combination_relationships.eager_load(:subject_taxon_name)
+        end
+      ).sort{|a,b| ORIGINAL_COMBINATION_RANKS.values.index(a.type) <=> ORIGINAL_COMBINATION_RANKS.values.index(b.type) }
 
       # This is using the memoized version, but needs to always reload at this point. If we can work this
       # into an early call then we can re-use the relationship load.
@@ -218,7 +222,7 @@ module Protonym::Format
 
     # Faster to sort in memory.
     r = TaxonName.rank_order(
-      self_and_ancestors.unscope(:order)
+      taxonomy_store_complete? ? taxonomy_store.self_and_ancestors(id) : self_and_ancestors.unscope(:order)
     )
 
     # In the first pass we build out the known vectors

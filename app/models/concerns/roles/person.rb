@@ -26,8 +26,12 @@ module Roles::Person
     if is_last_role? && role_object_type == 'Source'
       add_touch = false
       if type == 'SourceAuthor'
-        role_object.update_columns(author: nil, cached_author_string: nil)
+        role_object.update_columns(author: nil)
         add_touch = true
+
+        # Source#set_cached recalculates cached_author_string and refreshes the
+        # TaxonNames citing the source (#5213)
+        role_object.send(:set_cached) unless destroyed_by_association
       end
       if type == 'SourceEditor'
         add_touch = true

@@ -1,6 +1,6 @@
 require 'rails_helper'
 
-describe TaxonName, typein_scope_observation_matrix_row_items: :model, group: [:observation_matrix] do
+describe TaxonName, type: :model, group: [:observation_matrix] do
 
   let!(:root) { FactoryBot.create(:root_taxon_name) }
   let!(:family) { Protonym.create!(name: 'Traidae', parent: root, rank_class: Ranks.lookup(:iczn, :family)) }

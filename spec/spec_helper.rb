@@ -86,6 +86,12 @@ RSpec.configure do |config|
     test_excludes.merge!(lint: true)
   end
 
+  # Benchmarks report query counts/timing, they do not assert behaviour.
+  # Run with TAXONWORKS_TEST_BENCHMARK=true
+  unless ENV['TAXONWORKS_TEST_BENCHMARK'] == 'true'
+    test_excludes.merge!(benchmark: true)
+  end
+
   # Tests that require a specific screen resolution to work no .travis
   # unless ENV['TAXONWORKS_TEST_RESOLUTION']
   #   test_excludes.merge!(resolution: true)

@@ -278,7 +278,12 @@ class Protonym < TaxonName
 
         #  r = TaxonNameRelationship.where_subject_is_taxon_name(self).with_type_array(TAXON_NAME_RELATIONSHIP_NAMES_MISSPELLING)
         #  if !search_name.nil? && r.empty?
-        if !search_name.blank? && cached_is_available
+        if !search_name.blank? && cached_is_available && taxonomy_store_complete? &&
+            taxonomy_store.coordinated_name_candidates(id, search_rank, search_name)&.empty?
+          # The store found no candidates, so the query below would return none.
+          # When there are candidates we use the query, which defines their order.
+          list = []
+        elsif !search_name.blank? && cached_is_available
           list = Protonym
             .ancestors_and_descendants_of(self)
             .with_rank_class_including(search_rank)
@@ -298,11 +303,11 @@ class Protonym < TaxonName
   # @return [Boolean]
   def has_misspelling_or_misapplication_relationship?
     # TODO: Looping the constant and meomizing the taxon_name_relationships prevents another query
-    taxon_name_relationships.where(type: TAXON_NAME_RELATIONSHIP_NAMES_MISSPELLING_AND_MISAPPLICATION).any?
+    subject_relationships_of_type(TAXON_NAME_RELATIONSHIP_NAMES_MISSPELLING_AND_MISAPPLICATION).any?
   end
 
   def has_unavailable_relationship?
-    taxon_name_relationships.where(type: TAXON_NAME_RELATIONSHIP_UNAVAILABLE).any?
+    subject_relationships_of_type(TAXON_NAME_RELATIONSHIP_UNAVAILABLE).any?
   end
 
   # @return [Boolean]
@@ -361,12 +366,14 @@ class Protonym < TaxonName
 
   # @return [Protonym]
   def lowest_rank_coordinated_taxon
-    list = [self] + list_of_coordinated_names
-    if list.count == 1
-      self
-    else
-      parents = list.collect{|i| i.parent.id}
-      list.detect{|t| !parents.include?(t.id)}
+    taxonomy_memo(:lowest_rank_coordinated_taxon) do
+      list = [self] + list_of_coordinated_names
+      if list.count == 1
+        self
+      else
+        parents = list.collect{|i| i.parent.id}
+        list.detect{|t| !parents.include?(t.id)}
+      end
     end
   end
 
@@ -716,22 +723,20 @@ class Protonym < TaxonName
     nil
   end
 
-  def update_cached_original_combinations
-    # if @pp
-    #   @pp += 1
-    # else
-    #   @pp = 1
-    # end
-    update_columns(
+  # @param writer [Shared::Taxonomy::BulkUpdate, nil] when provided values are buffered there
+  def update_cached_original_combinations(writer = nil)
+    v = {
       cached_original_combination: get_original_combination,
       cached_original_combination_html: get_original_combination_html,
       cached_primary_homonym: get_genus_species(:original, :self),
-      cached_primary_homonym_alternative_spelling: get_genus_species(:original, :alternative))
-    # puts Rainbow(@pp).orange.bold
+      cached_primary_homonym_alternative_spelling: get_genus_species(:original, :alternative)
+    }
+
+    writer ? writer.add(self, v) : update_columns(v)
   end
 
   def set_cached_species_homonym
-    update_columns(
+    write_cached_columns(
       cached_secondary_homonym: get_genus_species(:current, :self),
       cached_secondary_homonym_alternative_spelling: get_genus_species(:current, :alternative)
     )
@@ -742,12 +747,18 @@ class Protonym < TaxonName
 
   def set_cached_names_for_descendants
     dependants = []
+    store = nil
 
     TaxonName.transaction_with_retry do
 
       if is_genus_or_species_rank?
         dependants = Protonym.unscoped.descendants_of(self).to_a
       end
+
+      # Load the data needed to build the dependants' names in a fixed number
+      # of queries, see Shared::Taxonomy::Store (#5213).
+      store = Shared::Taxonomy::Store.new(dependants, registered: [self]) if dependants.any?
+      writer = Shared::Taxonomy::BulkUpdate.new
 
       dependants.each do |i|
         n = i.get_full_name
@@ -763,14 +774,19 @@ class Protonym < TaxonName
           columns_to_update[:cached_secondary_homonym_alternative_spelling] = i.get_genus_species(:current, :alternative)
         end
 
-        i.update_columns(columns_to_update)
+        writer.add(i, columns_to_update)
       end
+
+      writer.flush
     end
+  ensure
+    store&.release
   end
 
   def set_cached_names_for_dependants
     related_through_original_combination_relationships = []
     combination_relationships = []
+    store = nil
 
     all_names = []
 
@@ -787,21 +803,44 @@ class Protonym < TaxonName
 
       classified_as_relationships = TaxonNameRelationship.where_object_is_taxon_name(self).with_type_contains('SourceClassifiedAs')
 
-      related_through_original_combination_relationships.collect{|i| i.object_taxon_name}.uniq.each do |i|
+      # Freshly loaded (formerly #reload), with their data in a store (#5213)
+      original_combination_names = TaxonName.where(
+        id: related_through_original_combination_relationships.collect(&:object_taxon_name_id).uniq
+      ).to_a
+
+      store = Shared::Taxonomy::Store.new(original_combination_names, registered: [self]) if original_combination_names.any?
+
+      writer = Shared::Taxonomy::BulkUpdate.new
+
+      original_combination_names.each do |i|
         all_names.push i
-        i.reload
-        i.update_cached_original_combinations
+        i.update_cached_original_combinations(writer)
       end
 
-      # Update values in Combinations
-      combination_relationships.collect{|i| i.object_taxon_name}.uniq.each do |j|
-        all_names.push j
-        n = j.get_full_name
-        j.update_columns(
-          cached: n,
-          cached_html: j.get_full_name_html(n),
-          cached_author_year: j.get_author_and_year,     # !! Only if it changed?
-          cached_nomenclature_date: j.nomenclature_date) # !! Only if it changed?
+      writer.flush
+      store&.release
+      store = nil
+
+      # Update values in Combinations, with their data (and their Protonyms') in a store (#5213)
+      combination_names = TaxonName.where(id: combination_relationships.collect(&:object_taxon_name_id).uniq).to_a
+
+      if combination_names.any?
+        store = Shared::Taxonomy::Store.new(combination_names, registered: [self], complete_combination_protonyms: true)
+        writer = Shared::Taxonomy::BulkUpdate.new
+
+        combination_names.each do |j|
+          all_names.push j
+          n = j.get_full_name
+          writer.add(j,
+            cached: n,
+            cached_html: j.get_full_name_html(n),
+            **j.author_cached_values,                      # !! Only if it changed?
+            cached_nomenclature_date: j.nomenclature_date) # !! Only if it changed?
+        end
+
+        writer.flush
+        store.release
+        store = nil
       end
 
       classified_as_relationships.collect{|i| i.subject_taxon_name}.uniq.each do |i|
@@ -814,7 +853,7 @@ class Protonym < TaxonName
         i.update_columns(
           cached: n,
           cached_html: i.get_full_name_html(n),
-          cached_author_year: i.get_author_and_year,
+          **i.author_cached_values,
           cached_nomenclature_date: i.nomenclature_date)
       end
 
@@ -822,11 +861,13 @@ class Protonym < TaxonName
       misspelling_relationships.collect{|i| i.subject_taxon_name}.uniq.each do |i|
         all_names.push i
         i.update_columns(
-          cached_author_year: i.get_author_and_year,
+          **i.author_cached_values,
           cached_nomenclature_date: i.nomenclature_date)
       end
 
     end
+  ensure
+    store&.release
   end
 
   # @return [boolean]
@@ -994,27 +1035,39 @@ class Protonym < TaxonName
 
   def set_cached
     return true if destroyed?
+    return true if Shared::Taxonomy::Batch.defer(self)
+
     old_cached_author_year = cached_author_year.to_s # why to_s?
     old_cached = cached.to_s # why to_s?
 
-    super
+    is_not_root = parent_id || parent # Don't do this for Root!!
 
-    if parent_id || parent # Don't do this for Root!!
-      set_original_combination_cached_fields
-      set_cached_homonymy
-      set_cached_species_homonym if is_species_rank?
-      set_cached_misspelling
+    # All values for self are written in a single UPDATE when this block exits.
+    with_taxonomy_store do
+      deferring_cached_writes do
+        super
 
-      # Here we start to calculate off of what was previously set
-      tn = TaxonName.find(id) # Why not "reload" (maybe OK with re-initialize)
-      set_cached_names_for_descendants if tn.cached != old_cached
-      set_cached_names_for_dependants if tn.cached.to_s != old_cached || tn.cached_author_year.to_s != old_cached_author_year
+        if is_not_root
+          set_original_combination_cached_fields
+          set_cached_homonymy
+          set_cached_species_homonym if is_species_rank?
+          set_cached_misspelling
+        end
+      end
+    end
+
+    # A Shared::Taxonomy::Rebuild rebuilds every impacted name itself
+    if is_not_root && !taxonomy_rebuilding
+      # Here we start to calculate off of what was previously set.
+      # In-memory values are those just written.
+      set_cached_names_for_descendants if cached != old_cached
+      set_cached_names_for_dependants if cached.to_s != old_cached || cached_author_year.to_s != old_cached_author_year
     end
     true
   end
 
   def set_cached_homonymy
-    update_columns(
+    write_cached_columns(
       cached_primary_homonym: get_genus_species(:original, :self),
       cached_primary_homonym_alternative_spelling: get_genus_species(:original, :alternative)
     )
@@ -1024,15 +1077,15 @@ class Protonym < TaxonName
   # of the verbatim_name checks, otherwise we could drive
   # it from the TaxonNameRelationship creation.
   def set_cached_misspelling
-    update_column(:cached_misspelling, get_cached_misspelling)
+    write_cached_columns(cached_misspelling: get_cached_misspelling)
   end
 
   def set_cached_original_combination
-    update_column(:cached_original_combination, get_original_combination)
+    write_cached_columns(cached_original_combination: get_original_combination)
   end
 
   def set_cached_original_combination_html
-    update_column(:cached_original_combination_html, get_original_combination_html)
+    write_cached_columns(cached_original_combination_html: get_original_combination_html)
   end
 
   # All cached values that relate to an original combination should

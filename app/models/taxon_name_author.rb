@@ -12,7 +12,7 @@ class TaxonNameAuthor < Role::ProjectRole
 
   # TaxonName authors should only trigger author related updates, not name structure!
   def cached_triggers
-    return { TaxonName: [:set_cached_author_columns ] }
+    return { TaxonName: [:set_cached_authorship] }
   end
 
 end

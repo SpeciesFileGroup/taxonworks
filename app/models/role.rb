@@ -52,6 +52,7 @@ class Role < ApplicationRecord
   # Must come after belongs_to associations
   # !! This is only code isolation, not a shared library, probably should be removed
   include Roles::Person
+  include Role::Taxonomy
 
   validates :person, presence: true, unless: Proc.new { organization.present? }
   validates :organization, presence: true, unless: Proc.new { person.present? }
