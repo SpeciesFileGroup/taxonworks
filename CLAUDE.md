@@ -14,6 +14,7 @@ TaxonWorks is a Biodiversity Informatics workbench.
 ### Conventions in `ARCHITECTURE.md`
 - Read conventions when operating in/on on those paths
 - Models: `app/models/ARCHITECTURE.md`
+- Tests: `spec/ARCHITECTURE.md`
 - Javascript: `app/javascript/ARCHITECTURE.md`
 - Style: `app/assets/stylesheets/ARCHITECTURE.md` (also contains rules for `app/javascript/` styles)
 - Queries and filters `lib/queries/ARCHITECTURE.md`
@@ -42,7 +43,6 @@ TaxonWorks is a Biodiversity Informatics workbench.
 - DO us a comment when you have provide > 50% of the code for a class " 
 - DO follow conventions in ARCHITECTURE.md
 - When requesting clarification from a user, propose to add it to an ARCHITECTURE.md file if it appears systemic
-
 
 ### UI
 - DO NOT style buttons, links, or fonts independently, USE guidance and reference existing classes as in the Style ARCHITECTURE
