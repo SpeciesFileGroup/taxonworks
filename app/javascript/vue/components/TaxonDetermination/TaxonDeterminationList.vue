@@ -22,10 +22,10 @@
       v-model="determinationList"
       @end="updatePosition"
     >
-      <template #item="{ element }">
+      <template #item="{ element, index }">
         <tr>
           <td>
-            <div class="padding-small-top">
+            <div class="padding-small-top horizontal-left-content middle gap-small">
               <a
                 v-if="element.id"
                 v-html="element.object_tag"
@@ -34,6 +34,13 @@
               <span
                 v-else
                 v-html="element.object_tag"
+              />
+              <VIcon
+                v-if="index === 0"
+                name="check"
+                color="green"
+                small
+                v-tooltip="'Current determination'"
               />
             </div>
           </td>
@@ -91,6 +98,7 @@
 import { computed } from 'vue'
 import { RouteNames } from '@/routes/routes'
 import { TaxonDetermination } from '@/routes/endpoints'
+import { vTooltip } from '@/directives'
 import RadialAnnotator from '@/components/radials/annotator/annotator.vue'
 import VLock from '@/components/ui/VLock/index.vue'
 import Draggable from 'vuedraggable'
