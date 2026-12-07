@@ -195,8 +195,15 @@ module Queries::Concerns::Identifiers
   end
 
   # @return [Array]
+  #   the list's non-blank values
+  def match_identifiers_entries
+    match_identifiers.strip.split(match_identifiers_delimiter).flatten.map(&:strip).reject(&:blank?).uniq
+  end
+
+  # @return [Array]
+  #   the values that can be matched, see also `match_identifiers_entries`
   def identifiers_to_match
-    ids = match_identifiers.strip.split(match_identifiers_delimiter).flatten.map(&:strip).reject(&:blank?).uniq
+    ids = match_identifiers_entries
     if match_identifiers_type == 'internal'
       ids = ids.select{|i| i =~ /^\d+$/}
     end
@@ -275,7 +282,12 @@ module Queries::Concerns::Identifiers
     return nil if match_identifiers.blank?
     ids = identifiers_to_match
 
-    return nil if ids.empty?
+    if ids.empty?
+      # Values that can't be matched (e.g. non-numeric internal ids, values
+      # too short for partial matching) match nothing; a list of only blank
+      # lines doesn't restrict
+      return match_identifiers_entries.empty? ? nil : referenced_klass.none
+    end
 
     a = nil
 

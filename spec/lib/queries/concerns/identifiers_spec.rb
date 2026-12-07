@@ -166,6 +166,12 @@ describe Queries::Concerns::Identifiers, type: :model, group: [:identifiers, :fi
       expect(query.all).to contain_exactly()
     end
 
+    specify 'non-numeric internal ids match nothing' do
+      query.match_identifiers = 'abc'
+      query.match_identifiers_type = 'internal'
+      expect(query.all).to contain_exactly()
+    end
+
     specify 'is ignored for internal ids' do
       query.match_identifiers = co1.id.to_s
       query.match_identifiers_type = 'internal'
@@ -196,9 +202,18 @@ describe Queries::Concerns::Identifiers, type: :model, group: [:identifiers, :fi
       expect(query.all).to contain_exactly(co1, co2)
     end
 
-    specify 'with every value ignored, behaves as an empty list' do
-      query.match_identifiers = '45'
+    specify 'matches nothing when every value is ignored' do
+      query.match_identifiers = "45\nh 4"
+      query.match_identifiers_delimiter = '\n'
       query.match_identifiers_partial = true
+      expect(query.all).to contain_exactly()
+    end
+
+    specify 'a list of only blank entries does not restrict' do
+      # Not blank itself, only its entries are
+      query.match_identifiers = ' , ,  '
+      query.match_identifiers_partial = true
+      expect(query.match_identifiers_facet).to be_nil
       expect(query.all).to contain_exactly(co1, co2)
     end
 
