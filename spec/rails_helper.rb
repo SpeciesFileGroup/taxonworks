@@ -1,10 +1,11 @@
 if !ENV['NO_COVERAGE_REPORT'] && ENV['CI']
   require 'simplecov'
-  SimpleCov.start
-
-  require 'codecov'
-  SimpleCov.formatter = SimpleCov::Formatter::Codecov
-  Codecov.pass_ci_if_error = true
+  require 'simplecov-cobertura'
+  SimpleCov.formatters = [SimpleCov::Formatter::HTMLFormatter, SimpleCov::Formatter::CoberturaFormatter]
+  SimpleCov.start do
+    # Keep the pre-1.0 coverage scope, including spec and test helpers.
+    remove_filter %r{\A(test|features|spec|autotest)/}
+  end
 end
 
 ENV['RAILS_ENV'] ||= 'test'
