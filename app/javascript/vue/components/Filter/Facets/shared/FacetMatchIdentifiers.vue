@@ -162,7 +162,8 @@ const props = defineProps({
     default: 5
   },
 
-  // Off where each listed value must pair with a single record
+  // Whether to offer the Exact/Partial choice; when false matching is
+  // always exact.
   allowPartial: {
     type: Boolean,
     default: true
@@ -174,7 +175,7 @@ const emit = defineEmits(['update:modelValue'])
 const type = ref()
 const delimiter = ref()
 const isPartial = ref(false)
-// The server ignores case unless match_identifiers_caseless is false
+// The 'Match case' checkbox
 const matchCase = ref(false)
 const isSortedByMatch = ref(true)
 const isModalVisible = ref(false)
@@ -198,6 +199,13 @@ const identifiersCount = computed(
       ?.split(delimiter.value.replace(/\\n/g, '\n').replace(/\\t/g, '\t'))
       .filter((i) => i.trim()).length
 )
+
+// The server parameter is the opposite of the checkbox, and ignores case
+// when absent: 'Match case' checked sends `match_identifiers_caseless:
+// false`, unchecked sends nothing.
+function caselessParam() {
+  return matchCase.value ? false : undefined
+}
 
 // Partial only applies to identifier matching
 function partialParam() {
@@ -238,7 +246,7 @@ const matchIdentifiers = computed({
           .replace(/\\n/g, '\n')
           .replace(/\\t/g, '\t'),
         match_identifiers_partial: partialParam(),
-        match_identifiers_caseless: matchCase.value ? false : undefined,
+        match_identifiers_caseless: caselessParam(),
         order_by: isSortedByMatch.value ? SORT_BY_VALUE : undefined
       })
     } else {
@@ -281,9 +289,10 @@ watch([isPartial, type], () => {
     : undefined
 })
 
-watch(matchCase, (newVal) => {
-  params.value.match_identifiers_caseless =
-    matchIdentifiers.value && newVal ? false : undefined
+watch(matchCase, () => {
+  params.value.match_identifiers_caseless = matchIdentifiers.value
+    ? caselessParam()
+    : undefined
 })
 
 onBeforeMount(() => {
@@ -293,6 +302,7 @@ onBeforeMount(() => {
   delimiter.value = SPECIAL_CHAR[delimiterValue] || delimiterValue || '\\n'
   // Booleans restored from the URL arrive as strings
   isPartial.value = String(params.value.match_identifiers_partial) === 'true'
+  // Checked only when the URL had `match_identifiers_caseless=false`
   matchCase.value = String(params.value.match_identifiers_caseless) === 'false'
 })
 
