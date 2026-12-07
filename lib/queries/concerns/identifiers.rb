@@ -239,10 +239,11 @@ module Queries::Concerns::Identifiers
 
     condition =
       if match_identifiers_partial?
-        # Case sensitive `NOT LIKE`, as in the index's WHERE clause, so the
-        # planner can use the index
+        # `NOT LIKE` rather than `NOT ILIKE`, as in the index's WHERE clause,
+        # so the planner can use the index
+        type_case_sensitive = true
         cached.matches_any(patterns, nil, !match_identifiers_caseless?)
-          .and(identifier_table[:type].does_not_match(MATCH_IDENTIFIERS_PARTIAL_EXCLUDED_TYPES, nil, true))
+          .and(identifier_table[:type].does_not_match(MATCH_IDENTIFIERS_PARTIAL_EXCLUDED_TYPES, nil, type_case_sensitive))
       elsif match_identifiers_caseless?
         Arel::Nodes::NamedFunction.new('LOWER', [cached]).in(patterns)
       else
@@ -518,6 +519,7 @@ module Queries::Concerns::Identifiers
         when 'identifier', 'dwc_occurrence_id'
           # Position of the first listed value each object's identifiers
           # match, one row per object.
+
           patterns = match_identifiers_patterns
             .collect { |i| ApplicationRecord.connection.quote(i) }.join(',')
 
@@ -540,7 +542,9 @@ module Queries::Concerns::Identifiers
             .group('sid.identifier_object_id')
             .select('sid.identifier_object_id, MIN(p.position) AS s')
           # As in match_identifiers_cached_condition
-          i = i.where.not('sid.type LIKE ?', MATCH_IDENTIFIERS_PARTIAL_EXCLUDED_TYPES) if match_identifiers_partial?
+          if match_identifiers_partial?
+            i = i.where.not('sid.type LIKE ?', MATCH_IDENTIFIERS_PARTIAL_EXCLUDED_TYPES)
+          end
 
           target_query = referenced_klass
             .with(matched_objects: target_query.select("#{table.name}.id"), sid: i)

@@ -141,6 +141,23 @@ describe Queries::Query::Filter, type: [:model] do
         expect(query.all.count).to eq 3
       end
 
+      specify 'returns an object whose identifiers match several values once, at the first' do
+        Identifier::Local::RecordNumber.create!(
+          namespace: namespace,
+          identifier: '444',
+          identifier_object: co1
+        )
+        query.match_identifiers = [
+          "#{namespace.short_name} 222",
+          "#{namespace.short_name} 111",
+          "#{namespace.short_name} 333",
+          "#{namespace.short_name} 444" # also co1
+        ].join(',')
+
+        expect(query.all.to_a).to eq [co2, co1, co3]
+        expect(query.all.count).to eq 3
+      end
+
       specify 'orders results with match_identifiers_caseless false' do
         id1.update!(identifier: 'A111')
         query.match_identifiers = [
