@@ -51,7 +51,7 @@
               name="attention"
               small
               class="separate-left"
-              :title="partialIgnoredMessage"
+              v-tooltip="partialIgnoredMessage"
             />
           </li>
         </ul>
@@ -122,7 +122,7 @@
 <script setup>
 import { computed, ref, useTemplateRef, onBeforeMount, watch } from 'vue'
 import { useHotkey } from '@/composables'
-import { vTabkey } from '@/directives'
+import { vTabkey, vTooltip } from '@/directives'
 import { getPlatformKey } from '@/helpers'
 import FacetContainer from '@/components/Filter/Facets/FacetContainer.vue'
 import VModal from '@/components/ui/Modal.vue'
