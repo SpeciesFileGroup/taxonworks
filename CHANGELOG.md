@@ -7,7 +7,15 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 
 ## [unreleased]
 
-\-
+### Added
+
+- Add modal to the type material panel to create a taxon determination after creating a type, if one doesn't already exist. [#5210]
+
+### Fixed
+
+- Taxon determination panel doesn't preserve the correct order when users reorder the list before createing determinations.
+
+[#5210]: https://github.com/SpeciesFileGroup/taxonworks/issues/5210
 
 ## [0.68.0] - 2026-12-04
 
