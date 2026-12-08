@@ -36,6 +36,11 @@ export default defineStore('quickMobileMaterial', {
   }),
 
   getters: {
+    // All three inputs are required before a QR code can be issued
+    isReady(state) {
+      return !!(state.composition && state.repository && state.namespace)
+    },
+
     isQrCodeLive(state) {
       return (
         !!state.qrCode &&
@@ -108,12 +113,13 @@ export default defineStore('quickMobileMaterial', {
       )
     },
 
-    // Changing a setting ends the live token and renders a new QR code
+    // Changing a setting ends the live token, its attributes are stale.
+    // A new QR code is issued only on request (QrCodeButton).
     async setSetting(name, value) {
       this[name] = value
       this.saveSettings()
 
-      if (this.composition) await this.issueTaskToken()
+      if (this.taskToken) await this.invalidateTaskToken()
     },
 
     async loadComposition(id) {
@@ -137,7 +143,14 @@ export default defineStore('quickMobileMaterial', {
 
       this.composition = body
       this.items = []
-      await this.issueTaskToken()
+    },
+
+    // The live token points to the prior composition, end it
+    async unsetComposition() {
+      this.composition = null
+      this.items = []
+
+      if (this.taskToken) await this.invalidateTaskToken()
     },
 
     // Never called automatically, it would end an active Mobile session

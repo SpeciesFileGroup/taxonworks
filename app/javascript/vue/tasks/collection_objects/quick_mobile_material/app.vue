@@ -5,20 +5,22 @@
       full-screen
       legend="Loading..."
     />
-    <div class="flex-separate align-start gap-medium margin-medium-bottom">
-      <div class="flex-col gap-small">
-        <h1>Quick mobile material</h1>
-        <h2 v-if="store.composition">{{ store.composition.name }}</h2>
-        <CompositionPicker
-          v-else
-          @select="({ id }) => store.loadComposition(id)"
-          @create="(name) => store.createComposition(name)"
-        />
-      </div>
-      <TaskTokenPanel @select="({ id }) => store.loadComposition(id)" />
-    </div>
+    <TaskTokenBar />
 
-    <SettingsPanel class="margin-medium-bottom" />
+    <div
+      class="horizontal-left-content align-start gap-medium flex-wrap-row margin-medium-bottom"
+    >
+      <CompositionPicker
+        :composition="store.composition"
+        @select="({ id }) => store.loadComposition(id)"
+        @create="(name) => store.createComposition(name)"
+        @unset="store.unsetComposition()"
+      />
+      <SettingsPanel />
+      <div class="align-self-center">
+        <QrCodeButton />
+      </div>
+    </div>
 
     <ItemsTable
       v-if="store.composition"
@@ -36,8 +38,9 @@ import useStore from './store/store'
 import VSpinner from '@/components/ui/VSpinner.vue'
 import CompositionPicker from './components/CompositionPicker.vue'
 import ItemsTable from './components/ItemsTable.vue'
+import QrCodeButton from './components/QrCodeButton.vue'
 import SettingsPanel from './components/SettingsPanel.vue'
-import TaskTokenPanel from './components/TaskTokenPanel.vue'
+import TaskTokenBar from './components/TaskTokenBar.vue'
 
 const store = useStore()
 
