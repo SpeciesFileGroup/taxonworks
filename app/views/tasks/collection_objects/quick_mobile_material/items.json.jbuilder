@@ -22,10 +22,8 @@ json.array! @task_items do |item|
     json.catalog_number nil
   end
 
+  # Full Depiction (with nested Image) for ImageViewer
   json.depictions co.depictions.sort_by(&:id) do |depiction|
-    json.id depiction.id
-    json.image_id depiction.image_id
-    json.thumb_url root_url + depiction.image.image_file.url(:thumb)[1..-1]
-    json.medium_url root_url + depiction.image.image_file.url(:medium)[1..-1]
+    json.partial! '/depictions/attributes', depiction: depiction
   end
 end

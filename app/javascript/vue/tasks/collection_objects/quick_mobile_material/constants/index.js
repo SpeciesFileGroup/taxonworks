@@ -5,9 +5,9 @@ export const TASK_TOKEN_STATE = {
 
 // Displayed status of the task_token, see store getter `status`
 export const STATUS = {
-  NotStarted: 'Not started',
+  NotStarted: 'Sync not started, scan QR with mobile app',
   Waiting: 'Waiting for scan',
   Connected: 'Connected',
   Expired: 'Expired',
-  Invalidated: 'Invalidated'
+  Invalidated: 'Rescan new mobile QR code'
 }

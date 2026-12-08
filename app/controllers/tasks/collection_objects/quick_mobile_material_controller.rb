@@ -63,7 +63,7 @@ class Tasks::CollectionObjects::QuickMobileMaterialController < ApplicationContr
     @composition = Layout::Task.where(project_id: sessions_current_project_id).find(params.require(:composition_id))
     @task_items = LayoutItem::TaskItem
       .where(composition_id: @composition.id)
-      .includes(composition_item_object: [:identifiers, { depictions: :image }])
+      .includes(composition_item_object: [:identifiers, { depictions: [:sqed_depiction, { image: :sled_image }] }])
       .order(:position)
   end
 

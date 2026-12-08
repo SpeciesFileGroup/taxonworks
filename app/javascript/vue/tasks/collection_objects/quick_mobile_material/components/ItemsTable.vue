@@ -1,5 +1,5 @@
 <template>
-  <table class="full_width table-striped">
+  <table class="quick-mobile-material-items full_width table-striped">
     <thead>
       <tr>
         <th>Namespace</th>
@@ -31,17 +31,19 @@
         </td>
         <td>
           <div class="horizontal-left-content gap-xsmall flex-wrap-row">
-            <a
+            <ImageViewer
               v-for="depiction in item.depictions"
               :key="depiction.id"
-              :href="depiction.medium_url"
-              target="_blank"
+              :depiction="depiction"
             >
-              <img
-                :src="depiction.thumb_url"
-                alt="Thumbnail"
-              />
-            </a>
+              <template #default="{ url }">
+                <img
+                  class="img-thumb"
+                  :src="url"
+                  alt="Thumbnail"
+                />
+              </template>
+            </ImageViewer>
           </div>
         </td>
         <td>
@@ -58,6 +60,7 @@
 
 <script setup>
 // Kept free of fetching, so a later Cable subscription can update `items`.
+import ImageViewer from '@/components/ui/ImageViewer/ImageViewer.vue'
 import RadialAnnotator from '@/components/radials/annotator/annotator.vue'
 import RadialNavigator from '@/components/radials/navigation/radial.vue'
 import RadialObject from '@/components/radials/object/radial.vue'
@@ -69,3 +72,10 @@ defineProps({
   }
 })
 </script>
+
+<style scoped>
+/* Keep the thumbnail's own size, ImageViewer's wrapper margin grows the row */
+.quick-mobile-material-items :deep(.depiction-thumb-container) {
+  margin: 0;
+}
+</style>

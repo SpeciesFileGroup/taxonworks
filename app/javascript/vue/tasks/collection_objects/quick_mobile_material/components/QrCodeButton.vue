@@ -10,7 +10,7 @@
     "
     @click="open"
   >
-    QR code
+    Generate mobile QR code
   </VBtn>
   <VModal
     v-if="isModalVisible"
