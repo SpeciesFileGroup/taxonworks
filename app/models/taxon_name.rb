@@ -1271,8 +1271,7 @@ class TaxonName < ApplicationRecord
   end
 
   def set_cached_is_available
-    # TODO: @proceps vs. hybrids? Confirm combinations, Hybrid class vs. TaxonName Hybrid
-    v = (is_combination? || is_hybrid?) ? false : get_is_available
+    v = is_combination? ? false : get_is_available
     update_column(:cached_is_available, v)
   end
 
