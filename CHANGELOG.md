@@ -13,8 +13,10 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 
 ### Fixed
 
-- Taxon determination panel doesn't preserve the correct order when users reorder the list before createing determinations.
+- Taxon determination panel doesn't preserve the correct order when users reorder the list before creating determinations.
+- Searching for an AssertedDistribution by its internal id [#4780]
 
+[#4780]: https://github.com/SpeciesFileGroup/taxonworks/issues/4780
 [#5210]: https://github.com/SpeciesFileGroup/taxonworks/issues/5210
 
 ## [0.68.0] - 2026-12-04
