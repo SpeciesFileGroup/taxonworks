@@ -14,6 +14,7 @@ TaxonWorks is a Biodiversity Informatics workbench.
 ### Conventions in `ARCHITECTURE.md`
 - Read conventions when operating in/on on those paths
 - Models: `app/models/ARCHITECTURE.md`
+- Tests: `spec/ARCHITECTURE.md`
 - Javascript: `app/javascript/ARCHITECTURE.md`
 - Style: `app/assets/stylesheets/ARCHITECTURE.md` (also contains rules for `app/javascript/` styles)
 - Queries and filters `lib/queries/ARCHITECTURE.md`
@@ -72,11 +73,12 @@ TaxonWorks is a Biodiversity Informatics workbench.
 - DO NOT try to commit unless asked
 - DO remind after significant work to commit
 - DO include a concise summary in the commit log when asked to commit
+- DO NOT `git push`, ask to `push`, or agree to `push`
 
 ## Tips
 - USE the Otu model and its related views etc. can be used as a template when determining conventions
 - USE Filters (`lib/queries/*`) to gather data
-- Only consider raw SQL for performance 
+- Only consider raw SQL for performance
 
 ## Claude interactions
 - Write plans,logs, summaries etc. to `./claude/log/<git_branch_name>_<date_time>

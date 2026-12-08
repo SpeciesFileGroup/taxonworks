@@ -64,4 +64,12 @@ describe Vocabulary, type: :model do
 
     expect(words).to eq({"jaundice" => 1})
   end
+
+  specify '.words is nil for an unknown attribute' do
+    expect(::Vocabulary.words(model: 'CollectionObject', attribute: 'nope', project_id: Current.project_id)).to be_nil
+  end
+
+  specify '.get_model is nil for a name that is not a model' do
+    expect(::Vocabulary.get_model('Kernel')).to be_nil
+  end
 end

@@ -1,4 +1,4 @@
-# Changelog
+
 
 All (hopefully) notable changes to this project will be documented in this file.
 
@@ -9,38 +9,70 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 
 ### Added
 
-- Light table task
 - Solid Cache (`Rails.cache`) and Solid Cable (Action Cable) on a new `solid` database [#5195]
-
-### Upgrade notes
-
-- BREAKING: `config/database.yml` is now multi-database (`primary`, `solid`) in every environment. Update your local, untracked `database.yml` from `config/database.yml.example`, then run `bin/rails db:create db:migrate` (creates and migrates the new `taxonworks_solid_<environment>` databases). In test also run `RAILS_ENV=test bin/rails db:create db:migrate`.
-- `TW_SOLID_DB=sqlite3` optionally puts the `solid` database in SQLite (development/test only)
-- Production (Kubernetes, see `config/docker/database.yml.erb`): create a dedicated role and a `taxonworks_solid` database owned by it on the `POSTGRES_HOST` server (or grant the role `CREATEDB`), then set `POSTGRES_SOLID_USER`, `POSTGRES_SOLID_PASSWORD` (and optionally `POSTGRES_SOLID_DB`). Check `max_connections`, each replica now connects to two databases.
-- The `solid` database holds only cache/cable data. It is not backed up and `tw:db:dump`/`tw:db:restore` never touch it.
 
 ### Changed
 
+- BREAKING: `config/database.yml` is now multi-database (`primary`, `solid`) in every environment. Update your local, untracked `database.yml` from `config/database.yml.example`, then run `bin/rails db:create db:migrate` (creates and migrates the new `taxonworks_solid_<environment>` databases). In test also run `RAILS_ENV=test bin/rails db:create db:migrate`.
+- Production (Kubernetes, see `config/docker/database.yml.erb`): create a dedicated role and a `taxonworks_solid` database owned by it on the `POSTGRES_HOST` server (or grant the role `CREATEDB`), then set `POSTGRES_SOLID_USER`, `POSTGRES_SOLID_PASSWORD` (and optionally `POSTGRES_SOLID_DB`). Check `max_connections`, each replica now connects to two databases.
+- The `solid` database holds only cache/cable data. It is not backed up and `tw:db:dump`/`tw:db:restore` never touch it.
+
+## [0.68.0] - 2026-12-04
+
+### Added
+
+- Light table task
+- Organizations can be tagged
+- Require type and description to initiate DwC Importer [#5198]
+- `api/v1/preparation_types.json|csv`
+- Occurrences importer: Cite imported Otu, TaxonName, CollectionObject, FieldOccurrence, CollectingEvent, and TypeMaterial records via `TW:<Model>:source_id`, `TW:<Model>:source_pages`, and `TW:<Model>:source_is_original` (e.g. `TW:TaxonName:source_id`) [#2153]
+- Asserted distribution batch load: `pages` and `is_original` columns, and an option to make the citation of each new asserted distribution original [#5186]
+- Light table task [#42]
+- Match Sources task (match citation strings to Sources in TaxonWorks) [#5002]
+- Filter images: with/without attribution facet
+- Filter sounds: attribution facets (creator, editor, owner, copyright holder, license, copyright year, with/without attribution)
+- Browse OTU: synonyms to descendants panel
+
+### Changed
+
+- The API endpoints `api/v1/biological_associations/extended` and `api/v1/biological_associations/simple` now separate their `subject_properties` and `object_properties` with ' | ' instead of '|'
 - Replaced the jQuery tablesorter plugin with a native sorter.
 - System news bar: titles are now always underlined and the whole bar is clickable, making it clear that news items are links
+- `/api/v1/otus/:id/taxonomy`: include non-synonym invalid names in OTU taxonomy inventory descendant [#5201]
+- Uniformized some UI labels: always use the full "Data Attributes" when referring to a model's user-created Data Attributes, use just "Attributes" when referring to non-DataAttribute/built-in model values [#4974]
+- Updated Ruby gems
 
 ### Fixed
 
+- Fixed some annotator scoping issues (e.g. Verifiers showing up on Community data)
+- Restore Batch Descriptor preview functionality [#5185]
+- Serial name change doesn't cascade to Source cached [#5192]
 - Darwin Core Media Extension Preview
 - Browse OTU link in OTU show page (Report) and taxon determination links not loading the OTU in the task
 - Pinboard buttons do not synchronize across browser tabs [#5167]
 - Fix some table columns sorting by text rather than number (Project page's 'last seen', 'time in project'; Data tab list tables' 'last updated'; Downloads list table's 'expires') [#5175]
 - Keyboard shortcuts: Alt key stays active after typing a character with an Alt + number [#5181]
-- Asserted distribution batch load only imported one citation per OTU/area pair [#5131]
+- Asserted distribution batch load could only import one citation per OTU/area pair [#5131]
+- Asserted distribution batch load: 'Preferred gazetteer' chosen for preview was not kept for create [#5186]
 - Include id of the existing Document when error message "Error uploading document: has already been taken" is shown
+- `api/v1/biological_associations/extended` error when a Biological Association isn't from and to an OTU
 
+[#42]: https://github.com/SpeciesFileGroup/taxonworks/issues/42
+[#2153]: https://github.com/SpeciesFileGroup/taxonworks/issues/2153
+[#4974]: https://github.com/SpeciesFileGroup/taxonworks/issues/4974
+[#5002]: https://github.com/SpeciesFileGroup/taxonworks/issues/5002
+[#5198]: https://github.com/SpeciesFileGroup/taxonworks/issues/5198
+[#5185]: https://github.com/SpeciesFileGroup/taxonworks/issues/5192
+[#5192]: https://github.com/SpeciesFileGroup/taxonworks/issues/5192
 [#5131]: https://github.com/SpeciesFileGroup/taxonworks/issues/5131
 [#5195]: https://github.com/SpeciesFileGroup/taxonworks/issues/5195
 [#5167]: https://github.com/SpeciesFileGroup/taxonworks/issues/5167
 [#5175]: https://github.com/SpeciesFileGroup/taxonworks/issues/5175
 [#5181]: https://github.com/SpeciesFileGroup/taxonworks/issues/5181
+[#5186]: https://github.com/SpeciesFileGroup/taxonworks/issues/5186
+[#5201]: https://github.com/SpeciesFileGroup/taxonworks/issues/5201
 
-## [0.67.0] - 2026-11-4
+## [0.67.0] - 2026-11-04
 
 ### Added
 
@@ -60,6 +92,7 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 - New source: Italic button to Abstract field
 - Taxon name pills to OTU tags
 - `/taxon_names/<id>/inventory/catalog` includes `nomenclatural_synonyms_otu_id`
+- Radial annotator: highlight annotations shared across projects on community data
 
 ### Changed
 
@@ -89,6 +122,7 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 - The PDF toolbar overlaps the scroll button
 - Outdated Names linker task from Filter Collection Objects reported wrong results for invalid names under a subgenus [#5115]
 - Improved coverage at https://rdoc.taxonworks.org/
+- Taxon determinations not consistently returned in position order
 
 [#200]: https://github.com/SpeciesFileGroup/taxonpages/issues/200
 [#5115]: https://github.com/SpeciesFileGroup/taxonworks/issues/5115
@@ -6713,7 +6747,8 @@ _Special thanks to Tom Klein for his amazing open-source contributions on this r
 - Loosing input page numbers when switching tabs on New Taxon Name task
 
 [#1532]: https://github.com/SpeciesFileGroup/taxonworks/issues/1532
-[unreleased]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.67.0...development
+[unreleased]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.68.0...development
+[0.68.0]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.67.0...v0.68.0
 [0.67.0]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.66.1...v0.67.0
 [0.66.1]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.66.0...v0.66.1
 [0.66.0]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.65.0...v0.66.0

@@ -10,11 +10,15 @@ module Shared::IsData
     include Shared::Pinnable
     include Shared::LayoutItems
     include Levenshtein
-    include Annotation
     include Scopes
     include Shared::Metamorphosize
-    include HasRoles
-    include Shared::Verifiers
+
+    if !is_community? && !is_application_data?
+      include HasRoles # Add individual to community classes with roles
+      include Shared::Verifiers
+    end
+
+    include Annotation
     include Shared::Unify
     include Shared::IsSteppable
   end
@@ -24,6 +28,11 @@ module Shared::IsData
     # @return [Boolean]
     def is_community?
       self < Shared::SharedAcrossProjects ? true : false
+    end
+
+    # @return [Boolean]
+    def is_application_data?
+      self < Shared::IsApplicationData ? true : false
     end
 
     def is_containable?
@@ -200,6 +209,11 @@ module Shared::IsData
   # @return [Boolean]
   def is_community?
     self.class < Shared::SharedAcrossProjects ? true : false
+  end
+
+  # @return [Boolean]
+  def is_application_data?
+    self.class < Shared::IsApplicationData ? true : false
   end
 
   # @param [Symbol] keys

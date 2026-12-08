@@ -1,5 +1,35 @@
 <template>
   <div class="lt-toolbar">
+    <LightTableToolbarGroup>
+      <VBtn
+        variant="outline"
+        color="default"
+        :disabled="!hasItems"
+        :title="`Select all images (${selectAllShortcut})`"
+        @click="lightTable.selectOnly(lightTable.items.map((it) => it.id))"
+      >
+        Select all
+      </VBtn>
+      <VBtn
+        variant="outline"
+        color="default"
+        :disabled="!hasItems"
+        :title="`Deselect the selected images and select the rest (${invertShortcut})`"
+        @click="lightTable.invertSelection()"
+      >
+        Invert selection
+      </VBtn>
+      <VBtn
+        variant="outline"
+        color="default"
+        :disabled="!hasSelection"
+        title="Clear selection (Esc)"
+        @click="lightTable.clearSelection()"
+      >
+        Clear selection
+      </VBtn>
+    </LightTableToolbarGroup>
+
     <template v-if="!readonly">
       <LightTableToolbarGroup>
         <VBtn
@@ -132,6 +162,7 @@
 
 <script setup>
 import { inject, computed, ref } from 'vue'
+import { capitalize, getPlatformKey } from '@/helpers'
 import VBtn from '@/components/ui/VBtn/index.vue'
 import VIcon from '@/components/ui/VIcon/index.vue'
 import LightTableMenu from './LightTableMenu.vue'
@@ -158,6 +189,10 @@ const orderMenuRef = ref(null)
 
 const regionLabel = computed(() => labels.value.region.toLowerCase())
 const hasSelection = computed(() => lightTable.selection.size > 0)
+const hasItems = computed(() => lightTable.items.length > 0)
+const platformKey = capitalize(getPlatformKey())
+const selectAllShortcut = `${platformKey}+A`
+const invertShortcut = `${platformKey}+I`
 
 const opacity = computed(() => lightTable.selectedItems.value[0]?.opacity ?? 1)
 

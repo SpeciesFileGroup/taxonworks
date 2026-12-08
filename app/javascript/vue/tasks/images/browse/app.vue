@@ -1,5 +1,6 @@
 <template>
   <VNavbar
+    ref="navbarRef"
     class="margin-medium-top"
     @select="loadImage"
   />
@@ -34,9 +35,9 @@
 </template>
 
 <script setup>
-import { onBeforeMount, ref } from 'vue'
-import { usePopstateListener } from '@/composables/usePopstateListener'
-import { setParam, URLParamsToJSON } from '@/helpers'
+import { onBeforeMount, ref, useTemplateRef } from 'vue'
+import { useHotkey, usePopstateListener } from '@/composables'
+import { getPlatformKey, setParam, URLParamsToJSON } from '@/helpers'
 import VSpinner from '@/components/ui/VSpinner.vue'
 import VNavbar from './components/Navbar.vue'
 import ViewerImage from './components/Viewer/ViewerImage.vue'
@@ -50,6 +51,7 @@ import { RouteNames } from '@/routes/routes'
 const store = useStore()
 const mode = ref('pan')
 const isLoading = ref(false)
+const navbarRef = useTemplateRef('navbarRef')
 
 function loadFromUrlParam() {
   const { image_id: imageId } = URLParamsToJSON(location.href)
@@ -71,6 +73,22 @@ function loadImage(imageId) {
       setParam(RouteNames.BrowseImage, 'image_id', imageId)
     })
 }
+
+useHotkey([
+  {
+    keys: [getPlatformKey(), 'f'],
+    preventDefault: true,
+    handler() {
+      navbarRef.value?.setFocus()
+    }
+  }
+])
+
+TW.workbench.keyboard.createLegend(
+  `${getPlatformKey()}+f`,
+  'Search an image',
+  'Browse image'
+)
 
 usePopstateListener(loadFromUrlParam)
 onBeforeMount(loadFromUrlParam)

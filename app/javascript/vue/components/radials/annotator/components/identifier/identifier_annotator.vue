@@ -11,6 +11,15 @@
         :types="typeList[listSelected]"
       />
 
+      <div
+        v-if="isSharedGlobal"
+        class="feedback feedback-warning feedback-thin margin-small-top margin-small-bottom"
+      >
+        Global identifiers are shared with all projects: anything added,
+        edited or deleted here is seen by every project. Local identifiers
+        belong only to this project.
+      </div>
+
       <IdentifierLocal
         v-if="isLocal"
         :type="typeIdentifier"
@@ -54,10 +63,20 @@ const props = defineProps({
   radialEmit: {
     type: Object,
     required: true
+  },
+
+  metadata: {
+    type: Object,
+    default: () => ({})
   }
 })
 
 const isLocal = computed(() => listSelected.value === 'local')
+const isSharedGlobal = computed(
+  () =>
+    listSelected.value === 'global' &&
+    props.metadata?.endpoints?.identifiers?.scope === 'mixed'
+)
 const typeList = ref([])
 const listSelected = ref()
 const typeIdentifier = ref(null)

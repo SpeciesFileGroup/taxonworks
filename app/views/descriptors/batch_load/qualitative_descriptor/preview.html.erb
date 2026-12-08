@@ -7,27 +7,29 @@
 <% end %>
 
 <%= content_for :line_breakdown do -%>
-  <table class="top_align_text"> 
+  <table class="top_align_text">
     <tr>
       <th class="four_character_width">line</th>
       <th class="four_character_width">data count</th>
       <th> Descriptor name </th>
-      <th class=""> data errors* </th>
-      <th class=""> parse errors </th>
+      <th> data errors* </th>
+      <th> parse errors </th>
     </tr>
 
     <% @result.sorted_processed_rows.each do |i, rp| -%>
       <tr>
-        <%= batch_line_link_td(i) -%> 
+        <%= batch_line_link_td(i) -%>
         <%= batch_all_objects_count_td(rp) -%>
+
         <td>
           <%= tag.span rp.objects[:descriptor].first.name.html_safe, class: [:feedback, 'feedback-info', 'feedback-thin'] %>
           <%= rp.objects[:character_states].each_with_index.collect{|n, i| tag.span("#{n.label}: " + n.name, class: [:feedback, 'feedback-secondary', 'feedback-thin']) }.join('<br>').html_safe -%>
-        </td> 
+        </td>
+
         <%= batch_data_errors_td(rp) -%>
         <%= batch_parse_errors_td(rp) -%>
       </tr>
-    <% end -%> 
+    <% end -%>
   </table>
 <% end %>
 

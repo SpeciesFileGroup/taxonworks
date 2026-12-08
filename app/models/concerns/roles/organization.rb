@@ -22,4 +22,3 @@ module Roles::Organization
   end
 
 end
-

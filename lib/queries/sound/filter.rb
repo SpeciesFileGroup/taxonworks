@@ -1,6 +1,7 @@
 module Queries
   module Sound
     class Filter < Query::Filter
+      include Queries::Concerns::Attributions
       include Queries::Concerns::Tags
       include Queries::Concerns::Citations
       include Queries::Concerns::DataAttributes
@@ -83,6 +84,7 @@ module Queries
         @sound_id = params[:sound_id]
         @with_name = boolean_param(params, :with_name)
 
+        set_attributions_params(params)
         set_citations_params(params)
         set_data_attributes_params(params)
         set_notes_params(params)

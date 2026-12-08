@@ -535,8 +535,12 @@ describe GeographicArea, type: :model, group: [:geo, :shared_geo] do
     end
   end
 
+  specify 'a GeographicArea can NOT be verified' do
+    o = FactoryBot.create(:valid_geographic_area)
+    expect { Verifier.new(role_object: o, person: FactoryBot.create(:valid_person))  }.to raise_error
+  end
+
   context 'concerns' do
     it_behaves_like 'is_data'
   end
-
 end

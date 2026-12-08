@@ -1,6 +1,6 @@
 <template>
   <div>
-    <h2>Attributes (predicates) to include</h2>
+    <h2>Data attributes (predicates) to include</h2>
     <div class="margin-small-bottom">
       * Drag the predicates to change their order in the list.
     </div>
