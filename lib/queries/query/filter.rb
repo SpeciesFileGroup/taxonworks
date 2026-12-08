@@ -290,7 +290,7 @@ module Queries
     # Supported values:
     #   * `match_identifiers` - sort by the order of the identifiers in provided
     #
-    # !! Does not sub-sort
+    # Ties (e.g. several objects matching one partial value) are ordered by id.
     #
     attr_accessor :order_by
 

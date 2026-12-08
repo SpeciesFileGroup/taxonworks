@@ -25,6 +25,7 @@ module Queries::Concerns::Identifiers
       :match_identifiers,
       :match_identifiers_caseless,
       :match_identifiers_delimiter,
+      :match_identifiers_partial,
       :match_identifiers_type,
       :namespace_id,
       identifier_type: [],
@@ -90,6 +91,13 @@ module Queries::Concerns::Identifiers
     # '\n' is translated to "\n"
     attr_accessor :match_identifiers_delimiter
 
+    # @param match_identifiers_partial [Boolean]
+    # @return [Boolean, nil] default nil (exact)
+    #   if true then each value matches any identifier whose cached
+    #   contains it (wildcards both ends), e.g. 'ABC 12' matches 'ABC 123'.
+    #   Only applies when match_identifiers_type is 'identifier'.
+    attr_accessor :match_identifiers_partial
+
     # @return [String, nil]
     #  one of 'internal' or 'identifier'
     # if 'internal' then references the internal id of the object
@@ -119,7 +127,8 @@ module Queries::Concerns::Identifiers
     end
 
     def match_identifiers_delimiter
-      return ',' if @match_identifiers_delimiter.nil?
+      # '' would split the list into single characters
+      return ',' if @match_identifiers_delimiter.nil? || @match_identifiers_delimiter == ''
 
       case @match_identifiers_delimiter
       when '\n', "\n"
@@ -153,6 +162,7 @@ module Queries::Concerns::Identifiers
     @match_identifiers_delimiter = params[:match_identifiers_delimiter]
     @match_identifiers_type = params[:match_identifiers_type]
     @match_identifiers_caseless = boolean_param(params, :match_identifiers_caseless)
+    @match_identifiers_partial = boolean_param(params, :match_identifiers_partial)
     @namespace_id = params[:namespace_id]
   end
 
@@ -185,19 +195,99 @@ module Queries::Concerns::Identifiers
   end
 
   # @return [Array]
+  #   the list's non-blank values
+  def match_identifiers_entries
+    match_identifiers.strip.split(match_identifiers_delimiter).flatten.map(&:strip).reject(&:blank?).uniq
+  end
+
+  # @return [Array]
+  #   the values that can be matched, see also `match_identifiers_entries`
   def identifiers_to_match
-    ids = match_identifiers.strip.split(match_identifiers_delimiter).flatten.map(&:strip).uniq
+    ids = match_identifiers_entries
     if match_identifiers_type == 'internal'
       ids = ids.select{|i| i =~ /^\d+$/}
     end
+    if match_identifiers_partial?
+      ids = ids.select { |i| i.match?(MATCH_IDENTIFIERS_PARTIAL_MINIMUM) }
+    end
     ids
+  end
+
+  # Partial matching ignores values the trigram index on `cached` can't
+  # narrow down a search for: one such value slows the whole list to a scan
+  # of the project's identifiers. The index needs 3 letters or digits in a
+  # row, or 2 next to a separator within the value (e.g. 'AB_12', 'AB 12'),
+  # so e.g. '12', 'a-1' and '%' are ignored. The facet warns about them, see
+  # `FacetMatchIdentifiers.vue`.
+  MATCH_IDENTIFIERS_PARTIAL_MINIMUM =
+    /[[:alnum:]]{3}|[[:alnum:]]{2}[^[:alnum:]]|[^[:alnum:]][[:alnum:]]{2}/
+
+  # Partial matching skips identifiers whose type matches this (LIKE)
+  # pattern: a fragment of a UUID isn't a meaningful match, and leaving
+  # UUIDs (over half of all identifiers) out keeps the trigram index on
+  # `cached` small. Must stay in step with that index's WHERE clause.
+  MATCH_IDENTIFIERS_PARTIAL_EXCLUDED_TYPES = 'Identifier::Global::Uuid%'.freeze
+
+  # @return [Boolean]
+  #   partial matching only applies to match_identifiers_type 'identifier'
+  def match_identifiers_partial?
+    match_identifiers_partial == true && match_identifiers_type == 'identifier'
+  end
+
+  # @return [Boolean]
+  def match_identifiers_caseless?
+    match_identifiers_caseless != false # nil or true
+  end
+
+  # @return [Array]
+  #   the values that identifiers.cached is compared to:
+  #   downcased when caseless, wrapped in wildcards when partial
+  def match_identifiers_patterns
+    ids = identifiers_to_match
+    ids = ids.map(&:downcase) if match_identifiers_caseless?
+    # Values are matched literally, `_` and `%` are not wildcards
+    ids = ids.map { |i| "%#{ApplicationRecord.sanitize_sql_like(i)}%" } if match_identifiers_partial?
+    ids
+  end
+
+  # @return [Arel::Nodes::Node]
+  #   the identifiers.cached condition for match_identifiers_type 'identifier'
+  def match_identifiers_cached_condition
+    patterns = match_identifiers_patterns
+    cached = identifier_table[:cached]
+
+    condition =
+      if match_identifiers_partial?
+        # `NOT LIKE` rather than `NOT ILIKE`, as in the index's WHERE clause,
+        # so the planner can use the index
+        type_case_sensitive = true
+        cached.matches_any(patterns, nil, !match_identifiers_caseless?)
+          .and(identifier_table[:type].does_not_match(MATCH_IDENTIFIERS_PARTIAL_EXCLUDED_TYPES, nil, type_case_sensitive))
+      elsif match_identifiers_caseless?
+        Arel::Nodes::NamedFunction.new('LOWER', [cached]).in(patterns)
+      else
+        cached.in(patterns)
+      end
+
+    return condition if project_id.blank?
+
+    # Limits the scan to the project's identifiers; the outer project
+    # restriction is applied too late to help. Global identifiers on
+    # community objects (e.g. ORCIDs) have no project.
+    project = identifier_table[:project_id]
+    condition.and(project.in([*project_id]).or(project.eq(nil)))
   end
 
   def match_identifiers_facet
     return nil if match_identifiers.blank?
     ids = identifiers_to_match
 
-    return nil if ids.empty?
+    if ids.empty?
+      # Values that can't be matched (e.g. non-numeric internal ids, values
+      # too short for partial matching) match nothing; a list of only blank
+      # lines doesn't restrict
+      return match_identifiers_entries.empty? ? nil : referenced_klass.none
+    end
 
     a = nil
 
@@ -205,11 +295,7 @@ module Queries::Concerns::Identifiers
     when 'internal'
       a = referenced_klass.where(id: ids)
     when 'identifier'
-      if match_identifiers_caseless != false # nil or true
-        a = referenced_klass.joins(:identifiers).where('LOWER(identifiers.cached) IN (?)', ids.map(&:downcase)).distinct
-      else
-        a = referenced_klass.joins(:identifiers).where(identifiers: {cached: ids}).distinct
-      end
+      a = referenced_klass.joins(:identifiers).where(match_identifiers_cached_condition).distinct
     when 'dwc_occurrence_id'
       a = referenced_klass.joins(:identifiers).where(identifiers: {cached: ids, type: 'Identifier::Global::Uuid::TaxonworksDwcOccurrence' }).distinct
     else
@@ -447,49 +533,47 @@ module Queries::Concerns::Identifiers
     when :match_identifiers
       if match_identifiers.present?
 
-        ids = if match_identifiers_caseless != false # nil or true
-                identifiers_to_match.map(&:downcase)
-              else
-                identifiers_to_match
-              end
-
+        ids = identifiers_to_match
         return target_query if ids.empty?
 
         case match_identifiers_type # rubocop:disable Metrics/BlockNesting
         when 'internal'
           o = "array_position(ARRAY[#{ids.join(',')}], #{table.name}.id)"
           target_query = target_query.order(Arel.sql(o))
-        else
+        when 'identifier', 'dwc_occurrence_id'
+          # Position of the first listed value each object's identifiers
+          # match, one row per object.
 
-          if match_identifiers_caseless != false # nil or true
-            # caseless
+          patterns = match_identifiers_patterns
+            .collect { |i| ApplicationRecord.connection.quote(i) }.join(',')
 
-            # TODO: optimize, this was done hastily
-            o = "array_position(ARRAY[#{ids.collect{|i| ApplicationRecord.connection.quote(i)}.join(',')}], LOWER(sid.cached)) s"
-
-            i = ::Identifier
-              .from('identifiers sid')
-              .where('LOWER(sid.cached) IN (?)', ids) # This is required to de-duplicate for some reason ?!
-              .select("sid.*, #{o}")
-
-            target_query = target_query.with(sid: i)
-              .joins("JOIN sid on sid.identifier_object_id = #{table.name}.id AND sid.identifier_object_type = '#{referenced_klass.base_class.name}'")
-              .order('sid.s')
-
+          # As in match_identifiers_cached_condition
+          if match_identifiers_partial?
+            cached = 'sid.cached'
+            comparison = match_identifiers_caseless? ? 'ILIKE' : 'LIKE'
           else
-
-            # TODO: optimize, this was done hastily
-            o = "array_position(ARRAY[#{ids.collect{|i| ApplicationRecord.connection.quote(i)}.join(',')}], sid.cached) s"
-
-            i = ::Identifier
-              .from('identifiers sid')
-              .where(sid: {cached: ids}) # This is required to de-duplicate for some reason ?!
-              .select("sid.*, #{o}")
-
-            target_query = target_query.with(sid: i)
-              .joins("JOIN sid on sid.identifier_object_id = #{table.name}.id AND sid.identifier_object_type = '#{referenced_klass.base_class.name}'")
-              .order('sid.s')
+            cached = match_identifiers_caseless? ? 'LOWER(sid.cached)' : 'sid.cached'
+            comparison = '='
           end
+
+          # Only the identifiers of objects the filter matched are compared,
+          # not every identifier of the type.
+          i = ::Identifier
+            .from('identifiers sid')
+            .joins('JOIN matched_objects ON matched_objects.id = sid.identifier_object_id')
+            .joins("JOIN unnest(ARRAY[#{patterns}]::text[]) WITH ORDINALITY AS p(pattern, position) ON #{cached} #{comparison} p.pattern")
+            .where(sid: { identifier_object_type: referenced_klass.base_class.name })
+            .group('sid.identifier_object_id')
+            .select('sid.identifier_object_id, MIN(p.position) AS s')
+          # As in match_identifiers_cached_condition
+          if match_identifiers_partial?
+            i = i.where.not('sid.type LIKE ?', MATCH_IDENTIFIERS_PARTIAL_EXCLUDED_TYPES)
+          end
+
+          target_query = referenced_klass
+            .with(matched_objects: target_query.select("#{table.name}.id"), sid: i)
+            .joins("JOIN sid on sid.identifier_object_id = #{table.name}.id")
+            .order('sid.s', "#{table.name}.id") # id breaks ties so pages are stable
         end
       end
     end

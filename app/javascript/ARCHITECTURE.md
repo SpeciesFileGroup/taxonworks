@@ -69,6 +69,12 @@ Examples:
 - Icons
 - Generic layout components
 
+### Tooltips
+
+- DO use the `v-tooltip` directive (`@/directives`) for text tooltips, e.g. `v-tooltip="message"` or `v-tooltip="{ content: message, placement: 'top' }"`
+- DO use the `VTooltip` component (`@/components/ui/VTooltip/VTooltip.vue`) when the tooltip needs markup (its `content` slot)
+- DO NOT use the `title` attribute (including `VIcon`'s `title` prop) for hover help; existing uses are legacy
+
 ---
 
 ## 4. Task-based Applications

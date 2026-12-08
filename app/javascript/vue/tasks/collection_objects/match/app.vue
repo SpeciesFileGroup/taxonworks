@@ -31,6 +31,7 @@
         </div>
         <FacetMatchIdentifiers
           :rows="10"
+          :allow-partial="false"
           v-model="params"
         />
       </div>
