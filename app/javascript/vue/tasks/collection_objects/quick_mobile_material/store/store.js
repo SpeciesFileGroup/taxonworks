@@ -5,22 +5,12 @@ import {
   QuickMobileMaterial,
   Repository
 } from '@/routes/endpoints'
-import { getCurrentProjectId, getCurrentUserId } from '@/helpers'
+import { getCurrentProjectId } from '@/helpers'
+import { useUserPreferences } from '@/composables'
 import { LAYOUT_TASK } from '@/constants'
 import { STATUS, TASK_TOKEN_STATE } from '../constants'
 
-// Settings persist client-side per User + Project until the User changes them
-function settingsKey() {
-  return `quickMobileMaterial-u${getCurrentUserId()}-p${getCurrentProjectId()}`
-}
-
-function readSettings() {
-  try {
-    return JSON.parse(localStorage.getItem(settingsKey())) || {}
-  } catch {
-    return {}
-  }
-}
+const KEY_STORAGE_SETTINGS = 'Task::QuickMobileMaterial::Settings'
 
 export default defineStore('quickMobileMaterial', {
   state: () => ({
@@ -88,7 +78,14 @@ export default defineStore('quickMobileMaterial', {
     },
 
     async loadSettings() {
-      const { repository_id, namespace_id } = readSettings()
+      const { preferences, loadPreferences } = useUserPreferences()
+
+      await loadPreferences()
+
+      const { repository_id, namespace_id } =
+        preferences.value?.layout?.[KEY_STORAGE_SETTINGS]?.[
+          getCurrentProjectId()
+        ] || {}
 
       const [repository, namespace] = await Promise.all([
         repository_id
@@ -104,13 +101,15 @@ export default defineStore('quickMobileMaterial', {
     },
 
     saveSettings() {
-      localStorage.setItem(
-        settingsKey(),
-        JSON.stringify({
+      const { preferences, setPreference } = useUserPreferences()
+
+      setPreference(KEY_STORAGE_SETTINGS, {
+        ...preferences.value?.layout?.[KEY_STORAGE_SETTINGS],
+        [getCurrentProjectId()]: {
           repository_id: this.repository?.id || null,
           namespace_id: this.namespace?.id || null
-        })
-      )
+        }
+      })
     },
 
     // Changing a setting ends the live token, its attributes are stale.
