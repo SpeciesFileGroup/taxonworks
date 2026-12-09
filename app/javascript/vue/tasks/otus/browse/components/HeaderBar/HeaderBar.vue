@@ -249,10 +249,12 @@ onBeforeMount(() => {
 })
 
 function switchBrowse() {
-  browseTaxonRef.value.redirect()
+  browseTaxonRef.value?.redirect()
 }
 
 function switchNewTaxonName() {
+  if (!props.otu.taxon_name_id) return
+
   window.open(
     `${RouteNames.NewTaxonName}?taxon_name_id=${props.otu.taxon_name_id}`,
     '_self'
@@ -260,6 +262,8 @@ function switchNewTaxonName() {
 }
 
 function switchTypeMaterial() {
+  if (!props.otu.taxon_name_id) return
+
   window.open(
     `${RouteNames.TypeMaterial}?taxon_name_id=${props.otu.taxon_name_id}`,
     '_self'
@@ -267,6 +271,8 @@ function switchTypeMaterial() {
 }
 
 function switchComprehensive() {
+  if (!props.otu.taxon_name_id) return
+
   window.open(
     `${RouteNames.DigitizeTask}?taxon_name_id=${props.otu.taxon_name_id}`,
     '_self'
@@ -293,6 +299,8 @@ function showForRanks(title) {
   if (!componentSection) return true
 
   const { rankGroup } = componentSection
+
+  if (componentSection.taxonName && !taxonName.value) return false
 
   return rankGroup
     ? taxonName.value

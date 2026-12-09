@@ -15,9 +15,11 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 
 - Taxon determination panel doesn't preserve the correct order when users reorder the list before creating determinations.
 - Searching for an AssertedDistribution by its internal id [#4780]
+- Browse OTU doesn't load OTUs without a taxon name [#5219]
 
 [#4780]: https://github.com/SpeciesFileGroup/taxonworks/issues/4780
 [#5210]: https://github.com/SpeciesFileGroup/taxonworks/issues/5210
+[#5219]: https://github.com/SpeciesFileGroup/taxonworks/issues/5219
 
 ## [0.68.0] - 2026-12-04
 
