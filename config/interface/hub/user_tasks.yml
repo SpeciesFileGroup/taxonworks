@@ -586,7 +586,7 @@ images_packager_task:
   description: 'Bundle Images into size-limited download packages.'
 project_data_task:
   hub: true
-  name: 'Project data overview and download'
+  name: 'Project download and overview'
   related:
   categories:
   status: prototype
