@@ -99,8 +99,8 @@ const props = defineProps({
   },
 
   taxonName: {
-    type: String,
-    required: true
+    type: Object,
+    default: undefined
   }
 })
 

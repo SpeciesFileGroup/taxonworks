@@ -4,6 +4,9 @@ module Shared::IsApplicationData
   extend ActiveSupport::Concern
 
   included do
+   #def is_community?
+   #  true
+   #end
   end
 
   module ClassMethods

@@ -38,7 +38,7 @@
 
 <script setup>
 import { computed, ref, watch, onBeforeMount } from 'vue'
-import { setParam } from '@/helpers'
+import { setParam, getPlatformKey } from '@/helpers'
 import { RouteNames } from '@/routes/routes'
 import { useBeforeUnloadListener } from '@/composables'
 import { useQueryParam } from '@/tasks/data_attributes/field_synchronize/composables'
@@ -94,7 +94,16 @@ function addShortcutsDescription() {
     TASK
   )
   TW.workbench.keyboard.createLegend('esc', 'Clear selection', TASK)
-  TW.workbench.keyboard.createLegend('ctrl+a', 'Select all images', TASK)
+  TW.workbench.keyboard.createLegend(
+    `${getPlatformKey()}+a`,
+    'Select all images',
+    TASK
+  )
+  TW.workbench.keyboard.createLegend(
+    `${getPlatformKey()}+i`,
+    'Invert selection',
+    TASK
+  )
 }
 
 onBeforeMount(async () => {

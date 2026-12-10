@@ -29,6 +29,34 @@
           <td>
             <div class="horizontal-right-content gap-small">
               <VBtn
+                color="primary"
+                icon
+                variant="tonal"
+                circle
+                class="handle"
+                title="Press and hold to drag identifier"
+              >
+                <VIcon
+                  title="Press and hold to drag identifier"
+                  color="white"
+                  name="scrollV"
+                  small
+                />
+              </VBtn>
+              <VBtn
+                v-if="isEditable(element)"
+                icon
+                variant="tonal"
+                color="primary"
+                title="Edit"
+                @click="() => emit('edit', { ...element })"
+              >
+                <VIcon
+                  x-small
+                  name="pencil"
+                />
+              </VBtn>
+              <VBtn
                 icon
                 variant="tonal"
                 color="destroy"
@@ -51,12 +79,23 @@ import DragHandle from '@/components/ui/DragHandle/DragHandle.vue'
 import IconTrash from '@/components/Icon/IconTrash.vue'
 import VDraggable from 'vuedraggable'
 
+const props = defineProps({
+  editableTypes: {
+    type: Array,
+    default: () => []
+  }
+})
+
 const list = defineModel({
   type: Array,
   default: () => []
 })
 
 const emit = defineEmits(['edit', 'delete'])
+
+function isEditable(item) {
+  return props.editableTypes.includes(item.type)
+}
 
 function updatePosition() {
   if (list.value.length > 1) {

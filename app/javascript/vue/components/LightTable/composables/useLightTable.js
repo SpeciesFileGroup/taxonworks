@@ -322,6 +322,10 @@ export function useLightTable() {
     selection.clear()
   }
 
+  function invertSelection() {
+    selectOnly(items.filter((it) => !selection.has(it.id)).map((it) => it.id))
+  }
+
   function resetTransform(ids = [...selection]) {
     ids.forEach((id) => {
       const it = findById(id)
@@ -746,6 +750,7 @@ export function useLightTable() {
     toggleSelect,
     addToSelection,
     clearSelection,
+    invertSelection,
     createRegion,
     updateRegion,
     moveRegion,

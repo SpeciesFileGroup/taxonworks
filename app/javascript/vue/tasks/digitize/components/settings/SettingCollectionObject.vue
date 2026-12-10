@@ -77,7 +77,7 @@ import VModal from '@/components/ui/Modal.vue'
 import IconSettings from '@/components/Icon/IconSettings.vue'
 
 const LAYOUT_SETTING = {
-  [COMPREHENSIVE_COLLECTION_OBJECT_LAYOUT_ATTRIBUTES]: 'Attributes',
+  [COMPREHENSIVE_COLLECTION_OBJECT_LAYOUT_ATTRIBUTES]: 'Data attributes',
   [COMPREHENSIVE_COLLECTION_OBJECT_LAYOUT_BUFFERED]: 'Buffered',
   [COMPREHENSIVE_COLLECTION_OBJECT_LAYOUT_CATALOG_NUMBER]: 'Catalog number',
   [COMPREHENSIVE_COLLECTION_OBJECT_LAYOUT_RECORD_NUMBER]: 'Record number',

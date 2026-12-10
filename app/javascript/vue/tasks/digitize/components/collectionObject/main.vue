@@ -74,7 +74,7 @@
             v-if="!layout[COMPREHENSIVE_COLLECTION_OBJECT_LAYOUT_ATTRIBUTES]"
             class="panel content column-attribute"
           >
-            <h2 class="tw-section-title">Attributes</h2>
+            <h2 class="tw-section-title">Data attributes</h2>
             <div>
               <VSpinner
                 v-if="!collectionObject.id"

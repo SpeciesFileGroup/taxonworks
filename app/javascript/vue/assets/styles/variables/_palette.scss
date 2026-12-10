@@ -184,6 +184,12 @@
     black
   );
 
+  --color-shared-bg: color-mix(
+    in srgb,
+    var(--data-shared-bg) 65%,
+    var(--bg-foreground)
+  );
+
   --color-accent: #1f7e9a;
 
   --news-blogpost-bg: var(--badge-blue-bg);
@@ -205,6 +211,12 @@
 
 .dark {
   color-scheme: dark;
+
+  --color-shared-bg: color-mix(
+    in srgb,
+    var(--data-shared-bg) 35%,
+    var(--bg-foreground)
+  );
 
   --header-sandbox-bg-color: #201e2e;
   --header-bg-color: #1b2326;
