@@ -10,7 +10,6 @@
     wrapTableInCard()
     initRowDoubleClick()
     initPaginationShortcuts()
-    orderLists()
   }
 
   function wrapTableInCard() {
@@ -159,23 +158,6 @@
           '<th class="row-actions-th sorter-false"></th>'
         )
       }
-    })
-  }
-
-  function orderLists() {
-    var jq = window.jQuery
-    if (!jq) return
-
-    document.querySelectorAll('table').forEach(function (table) {
-      var options = { widgets: ['zebra'] }
-
-      if (table.querySelector('.row-actions-th')) {
-        var lastIndex = table.querySelectorAll('thead th').length - 1
-        options.headers = {}
-        options.headers[lastIndex] = { sorter: false }
-      }
-
-      jq(table).tablesorter(options)
     })
   }
 

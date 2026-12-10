@@ -1,6 +1,6 @@
 import { sortTableByHeader } from '../utils'
 
-const HEADER_SELECTOR = 'table.tablesorter > thead th'
+const HEADER_SELECTOR = 'table.tablesorter > thead th:not(.sorter-false)'
 const INTERACTIVE_SELECTOR = 'a, button, input, select, textarea, label'
 
 function getSortableHeader(event) {
