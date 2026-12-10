@@ -79,6 +79,16 @@ class Georeference < ApplicationRecord
 
   GRAPH_ENTRY_POINTS = [:georeferencer_roles].freeze
 
+  # @return [Boolean]
+  #   true if predicate is the one DwC import files verbatim georeferencedBy
+  #   values under (matched by URI, or by name as the importer does)
+  def self.georeferenced_by_predicate?(predicate)
+    return false if predicate.nil?
+
+    predicate.uri == DWC_GEOREFERENCED_BY_URI ||
+      predicate.name.to_s.casecmp?('georeferencedBy')
+  end
+
   attr_accessor :iframe_response # used to handle the geolocate from Tulane response
   attr_accessor :geographic_item_id_for_cleanup, :error_geographic_item_id_for_cleanup
 

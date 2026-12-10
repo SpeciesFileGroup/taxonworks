@@ -27,6 +27,34 @@ describe InternalAttribute, type: :model do
     expect(s.dwc_occurrence.reload.waterBody).to eq('foo')
   end
 
+  context '#dwc_occurrences on a georeference' do
+    let(:georeference) { FactoryBot.create(:valid_georeference) }
+    let!(:specimen) { Specimen.create!(collecting_event: georeference.collecting_event) }
+    let(:georeferenced_by) { FactoryBot.create(:valid_predicate, uri: 'http://rs.tdwg.org/dwc/terms/georeferencedBy') }
+
+    specify 'georeferencedBy, no georeferencers' do
+      d = FactoryBot.create(:valid_data_attribute_internal_attribute, attribute_subject: georeference, predicate: georeferenced_by)
+      expect(d.dwc_occurrences).to contain_exactly(specimen.dwc_occurrence)
+    end
+
+    specify 'georeferencedBy by predicate name' do
+      p = FactoryBot.create(:valid_predicate, name: 'georeferencedBy')
+      d = FactoryBot.create(:valid_data_attribute_internal_attribute, attribute_subject: georeference, predicate: p)
+      expect(d.dwc_occurrences).to contain_exactly(specimen.dwc_occurrence)
+    end
+
+    specify 'georeferencedBy, with georeferencers' do
+      Georeferencer.create!(person: FactoryBot.create(:valid_person), role_object: georeference)
+      d = FactoryBot.create(:valid_data_attribute_internal_attribute, attribute_subject: georeference, predicate: georeferenced_by)
+      expect(d.dwc_occurrences).to be_empty
+    end
+
+    specify 'other predicates' do
+      d = FactoryBot.create(:valid_data_attribute_internal_attribute, attribute_subject: georeference, predicate:)
+      expect(d.dwc_occurrences).to be_empty
+    end
+  end
+
   specify '.add_value' do
     a = FactoryBot.create(:valid_data_attribute_internal_attribute, attribute_subject: otu, value: '22')
     b = FactoryBot.create(:valid_data_attribute_internal_attribute, attribute_subject: otu, value: '99')

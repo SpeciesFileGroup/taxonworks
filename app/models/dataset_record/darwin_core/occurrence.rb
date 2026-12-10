@@ -1264,7 +1264,7 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
 
     # georeferencedBy: [Not mapped]
     if georeferenced_by = get_field_value(:georeferencedBy)
-      predicate_base_props = {uri: 'http://rs.tdwg.org/dwc/terms/georeferencedBy', project: self.project}
+      predicate_base_props = {uri: DWC_GEOREFERENCED_BY_URI, project: self.project}
       predicate = Predicate.find_by(predicate_base_props)
       predicate ||= Predicate.where(project:).find_by(
         Predicate.arel_table[:name].matches('georeferencedBy')
