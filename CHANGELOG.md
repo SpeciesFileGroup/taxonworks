@@ -11,6 +11,10 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 
 - Add modal to the type material panel to create a taxon determination after creating a type, if one doesn't already exist. [#5210]
 
+### Changed
+
+- Automatically remove expired download records and their stored files.
+
 ### Fixed
 
 - Taxon determination panel doesn't preserve the correct order when users reorder the list before creating determinations.
