@@ -14,7 +14,15 @@
       :disabled="!identifier || !type"
       @click="emitCreate"
     >
-      Create
+      {{ identifierRecord?.id ? 'Update' : 'Create' }}
+    </button>
+    <button
+      v-if="identifierRecord?.id"
+      type="button"
+      class="button normal-input button-default separate-bottom margin-small-left"
+      @click="emit('cancel')"
+    >
+      Cancel
     </button>
   </div>
 </template>
@@ -22,15 +30,20 @@
 <script setup>
 import { ref } from 'vue'
 
-defineProps({
+const props = defineProps({
   type: {
     type: [String, null],
     required: true
+  },
+
+  identifierRecord: {
+    type: Object,
+    default: undefined
   }
 })
 
-const emit = defineEmits(['create'])
-const identifier = ref(null)
+const emit = defineEmits(['create', 'cancel'])
+const identifier = ref(props.identifierRecord?.identifier ?? null)
 
 const emitCreate = () => {
   emit('create', {

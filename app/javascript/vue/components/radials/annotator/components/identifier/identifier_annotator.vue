@@ -1,10 +1,31 @@
 <template>
   <div class="identifier_annotator">
+    <div v-if="editingIdentifier">
+      <p class="capitalize">Type: {{ editingTypeLabel }}</p>
+      <IdentifierLocal
+        v-if="editingIdentifier.namespace_id"
+        :key="editingIdentifier.id"
+        :type="editingIdentifier.type"
+        :object-type="objectType"
+        :identifier-record="editingIdentifier"
+        @create="saveIdentifier"
+        @cancel="editingIdentifier = null"
+      />
+      <IdentifierForm
+        v-else
+        :key="editingIdentifier.id"
+        :type="editingIdentifier.type"
+        :identifier-record="editingIdentifier"
+        @create="saveIdentifier"
+        @cancel="editingIdentifier = null"
+      />
+    </div>
     <IdentifierList
+      v-else
       :list="typeList"
       v-model="listSelected"
     />
-    <div v-if="listSelected">
+    <div v-if="listSelected && !editingIdentifier">
       <IdentifierType
         v-model="typeIdentifier"
         :list="listSelected"
@@ -34,6 +55,8 @@
     </div>
     <IdentifierTable
       v-model="list"
+      :editable-types="creatableTypes"
+      @edit="(item) => (editingIdentifier = item)"
       @delete="removeItem"
     />
   </div>
@@ -80,6 +103,21 @@ const isSharedGlobal = computed(
 const typeList = ref([])
 const listSelected = ref()
 const typeIdentifier = ref(null)
+const editingIdentifier = ref(null)
+const creatableTypes = computed(() =>
+  Object.values(typeList.value).flatMap((group) => Object.keys(group.all))
+)
+const editingTypeLabel = computed(() => {
+  const type = editingIdentifier.value?.type
+
+  for (const group of Object.values(typeList.value)) {
+    if (group.all?.[type]) {
+      return group.all[type].label
+    }
+  }
+
+  return type
+})
 const { list, addToList, removeFromList } = useSlice({
   radialEmit: props.radialEmit
 })
@@ -106,6 +144,14 @@ watch(listSelected, (newVal) => {
 })
 
 function saveIdentifier(params) {
+  if (editingIdentifier.value) {
+    updateIdentifier(params)
+  } else {
+    createIdentifier(params)
+  }
+}
+
+function createIdentifier(params) {
   const identifier = {
     ...params,
     type: typeIdentifier.value,
@@ -121,8 +167,21 @@ function saveIdentifier(params) {
     .catch(() => {})
 }
 
+function updateIdentifier(params) {
+  Identifier.update(editingIdentifier.value.id, { identifier: params })
+    .then(({ body }) => {
+      addToList(body)
+      editingIdentifier.value = null
+    })
+    .catch(() => {})
+}
+
 function removeItem(item) {
   Identifier.destroy(item.id).then(() => {
+    if (editingIdentifier.value?.id === item.id) {
+      editingIdentifier.value = null
+    }
+
     removeFromList(item)
   })
 }
