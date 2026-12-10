@@ -82,7 +82,7 @@ Object.assign(TW.views.shared.slideout, {
             `[data-panel-name="${panelName}"]`
           )
 
-          panelEl.classList.remove('slide-panel-show')
+          panelEl?.classList.remove('slide-panel-show')
         }
       })
 

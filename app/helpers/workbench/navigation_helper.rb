@@ -7,8 +7,6 @@ module Workbench::NavigationHelper
   Citation Identifier DataAttribute AlternateValue TaxonNameClassification
   GeographicArea ContainerItem ProtocolRelationship Download ProjectOrganization}.freeze
 
-  NOT_DATA_PATHS = %w{/project /administration /user}.freeze
-
   def model_action_icon(name)
     content_tag(:span, icon(name), class: 'svg-icon', data: { icon: name })
   end
@@ -41,7 +39,7 @@ module Workbench::NavigationHelper
 
   # Slideout panels
   def slideouts
-    if sessions_current_project && sessions_signed_in? && on_workbench?
+    if sessions_current_project && sessions_signed_in?
       [ slideout_pinboard,
         slideout_pdf_viewer,
         slideout_clipboard ].join.html_safe
@@ -62,12 +60,6 @@ module Workbench::NavigationHelper
 
   def slideout_pdf_viewer
     render(partial: '/shared/data/slideout/document')
-  end
-
-  # @return [Boolean]
-  # TODO:  Should be IsData controller check, we don't want to maintain NOT_DATA_PATHS
-  def on_workbench?
-    !(request.path =~ /#{NOT_DATA_PATHS.join('|')}/)
   end
 
   def quick_bar

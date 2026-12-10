@@ -29,6 +29,7 @@
     <div class="horizontal-right-content middle" id="session_nav">
 
       <div class="horizontal-right-content middle gap-xsmall">
+        <% if sessions_current_project %>
         <button
           type="button" 
           class="button btn-white btn btn-large-circle btn-ghost cursor-pointer"
@@ -53,6 +54,7 @@
           data-tooltip-placement="bottom">
           <%= icon('paperclip', size: 18) %>
         </button>
+        <% end %>
 
         <% if sessions_project_selected? %>
           <div id="vue-bell-notifications"></div>
