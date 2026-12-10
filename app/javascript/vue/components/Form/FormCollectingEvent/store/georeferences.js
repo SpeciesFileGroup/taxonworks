@@ -81,8 +81,12 @@ export default defineStore('collectingEventForm:georeferences', {
 
       const unsaved = this.georeferences.filter((item) => item.isUnsaved)
       const requests = unsaved.map((item) => {
+        // Georeferencers chosen before the first save go in with the create;
+        // after that they're edited through the radial's Role endpoint.
+        const { roles_attributes, ...attributes } = item
         const georeference = {
-          ...item,
+          ...attributes,
+          ...(!item.id && { roles_attributes }),
           collecting_event_id: ceId
         }
 

@@ -77,6 +77,8 @@ class Georeference < ApplicationRecord
   include Shared::DwcOccurrenceHooks
   include Shared::IsData
 
+  GRAPH_ENTRY_POINTS = [:georeferencer_roles].freeze
+
   attr_accessor :iframe_response # used to handle the geolocate from Tulane response
   attr_accessor :geographic_item_id_for_cleanup, :error_geographic_item_id_for_cleanup
 

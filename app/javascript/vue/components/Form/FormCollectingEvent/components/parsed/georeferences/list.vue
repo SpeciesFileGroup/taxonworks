@@ -56,6 +56,14 @@
                 v-if="item.global_id"
                 :global-id="item.global_id"
               />
+              <RadialObject
+                v-if="item.global_id"
+                :global-id="item.global_id"
+              />
+              <GeoreferencersButton
+                v-else
+                v-model="item.roles_attributes"
+              />
               <VBtn
                 :color="item.id ? 'destroy' : 'primary'"
                 circle
@@ -76,6 +84,8 @@
 
 <script setup>
 import RadialAnnotator from '@/components/radials/annotator/annotator.vue'
+import RadialObject from '@/components/radials/object/radial.vue'
+import GeoreferencersButton from './GeoreferencersButton.vue'
 import EditInPlace from '@/components/editInPlace'
 import VDate from '@/components/ui/Date/DateFields.vue'
 import VBtn from '@/components/ui/VBtn/index.vue'

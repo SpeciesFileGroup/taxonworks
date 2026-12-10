@@ -174,6 +174,7 @@ class GeoreferencesController < ApplicationController
       :wkt,
       :gazetteer_id,
       geographic_item_attributes: [:shape],
+      roles_attributes: [:type, :person_id, :position],
       origin_citation_attributes: [:id, :_destroy, :source_id, :pages]
     )
   end
