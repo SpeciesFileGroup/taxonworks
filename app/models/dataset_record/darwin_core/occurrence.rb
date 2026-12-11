@@ -1290,9 +1290,10 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
 
     # georeferencedBy: [georeference.georeferencer_roles (see #parse_georeferencers) and verbatim InternalAttribute]
     if georeferenced_by = get_field_value(:georeferencedBy)
-      predicates = Georeference.georeferenced_by_predicates.where(project:)
-      predicate = predicates.find_by(uri: DWC_GEOREFERENCED_BY_URI) ||
-        predicates.find_by(name: Georeference::GEOREFERENCED_BY_PREDICATE_NAME) ||
+      # Prefer the DwC URI, then the exact name, then any case variant.
+      predicates = Georeference.georeferenced_by_predicates.where(project:).order(:id).to_a
+      predicate = predicates.find { |p| p.uri == DWC_GEOREFERENCED_BY_URI } ||
+        predicates.find { |p| p.name == Georeference::GEOREFERENCED_BY_PREDICATE_NAME } ||
         predicates.first
       predicate ||= Predicate.create!(
         uri: DWC_GEOREFERENCED_BY_URI,
