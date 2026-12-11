@@ -1951,7 +1951,7 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
       parse_agent_references(value, GEOREFERENCER_IDS_FIELD, { 'person' => Person })
     elsif get_field_value(:georeferencedBy)
       begin
-        parse_people(:georeferencedBy)
+        parse_people(:georeferencedBy).uniq # a repeated name finds the Person its first mention created
       rescue StandardError
         []
       end

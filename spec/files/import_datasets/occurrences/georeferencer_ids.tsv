@@ -13,3 +13,4 @@ event-names	PreservedSpecimen	811300	40.7	-77.7	Someone Else			GEO-EVENT-1
 bare-event-seed	PreservedSpecimen	811300						GEO-EVENT-2
 bare-event-match	PreservedSpecimen	811300				person/811301		GEO-EVENT-2
 unparseable	PreservedSpecimen	811300	40.8	-77.8	Smithsonian Institution			
+repeated-name	PreservedSpecimen	811300	40.9	-77.9	Repeat Person | Repeat Person			

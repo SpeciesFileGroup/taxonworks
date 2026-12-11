@@ -204,6 +204,11 @@ describe 'DatasetRecord::DarwinCore::Occurrence', type: :model do
       expect(imported_occurrence('unparseable').set_dwc_occurrence.georeferencedBy).to eq('Smithsonian Institution')
     end
 
+    it 'gives a person named twice in georeferencedBy one georeferencer role' do
+      expect(@georeferencer_rows['repeated-name'].status).to eq('Imported')
+      expect(imported_georeference('repeated-name').georeference_authors.map(&:last_name)).to eq(['Person'])
+    end
+
     it 'ignores georeferencers when there are no coordinates to georeference' do
       expect(@georeferencer_rows['no-coordinates'].status).to eq('Imported')
       expect(imported_occurrence('no-coordinates').collecting_event.georeferences).to be_empty
