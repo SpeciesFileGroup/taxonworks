@@ -537,12 +537,16 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
           location_hash = {}  # if requiring geographic area to exist, use hash of inputs for error message
 
           if collecting_event.verbatim_latitude && collecting_event.verbatim_longitude
+            # Only parsed (and so only validated) when there is a georeference.
+            # As for the georeference and its annotations, DwC is built once, after import.
+            georeferencer_roles = parse_georeferencers.map { |person| Georeferencer.new(person:, no_dwc_occurrence: true) }
+
             Georeference::VerbatimData.create!({
               collecting_event:,
               error_radius: get_field_value('coordinateUncertaintyInMeters'),
-              # Only parsed (and so only validated) when there is a georeference.
-              georeference_authors: parse_georeferencers,
-              no_cached: true
+              georeferencer_roles:,
+              no_cached: true,
+              no_dwc_occurrence: true
             }.merge(attributes[:georeference]))
           end
 
@@ -1286,16 +1290,15 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
 
     # georeferencedBy: [georeference.georeferencer_roles (see #parse_georeferencers) and verbatim InternalAttribute]
     if georeferenced_by = get_field_value(:georeferencedBy)
-      predicate_base_props = {uri: DWC_GEOREFERENCED_BY_URI, project: self.project}
-      predicate = Predicate.find_by(predicate_base_props)
-      predicate ||= Predicate.where(project:).find_by(
-        Predicate.arel_table[:name].matches('georeferencedBy')
-      )
-      predicate ||= Predicate.create!(predicate_base_props.merge(
-        {
-          name: 'georeferencedBy',
-          definition: 'A list (concatenated and separated) of names of people, groups, or organizations who determined the georeference (spatial representation) for the Location.'
-        })
+      predicates = Georeference.georeferenced_by_predicates.where(project:)
+      predicate = predicates.find_by(uri: DWC_GEOREFERENCED_BY_URI) ||
+        predicates.find_by(name: Georeference::GEOREFERENCED_BY_PREDICATE_NAME) ||
+        predicates.first
+      predicate ||= Predicate.create!(
+        uri: DWC_GEOREFERENCED_BY_URI,
+        project:,
+        name: Georeference::GEOREFERENCED_BY_PREDICATE_NAME,
+        definition: 'A list (concatenated and separated) of names of people, groups, or organizations who determined the georeference (spatial representation) for the Location.'
       )
 
       georeference[:data_attributes] = [
@@ -1303,7 +1306,8 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
           type: 'InternalAttribute',
           predicate:,
           value: georeferenced_by,
-          annotator_batch_mode: true
+          annotator_batch_mode: true,
+          no_dwc_occurrence: true
         )
       ]
     end
@@ -1318,7 +1322,7 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
 
     # georeferenceRemarks: [georeference note]
     note = get_field_value(:georeferenceRemarks)
-    georeference[:notes_attributes] = [{text: note, annotator_batch_mode: true}] if note
+    georeference[:notes_attributes] = [{text: note, annotator_batch_mode: true, no_dwc_occurrence: true}] if note
 
     {
       collecting_event:,

@@ -79,15 +79,27 @@ class Georeference < ApplicationRecord
 
   GRAPH_ENTRY_POINTS = [:georeferencer_roles].freeze
 
+  # Name (any case) of a georeferencedBy Predicate that lacks the DwC URI, see `georeferenced_by_predicates`.
+  GEOREFERENCED_BY_PREDICATE_NAME = 'georeferencedBy'.freeze
+
+  # @return [Scope]
+  #   the georeferencedBy Predicates, i.e. those whose URI is the DwC georeferencedBy
+  #   term or whose name is "georeferencedBy" (any case). Their InternalAttributes are
+  #   verbatim georeferencedBy values, e.g. as stored by the DwC-A import.
+  #   Must match the in-memory `georeferenced_by_predicate?`.
+  def self.georeferenced_by_predicates
+    t = Predicate.arel_table
+    Predicate.where(t[:uri].eq(DWC_GEOREFERENCED_BY_URI).or(t[:name].matches(GEOREFERENCED_BY_PREDICATE_NAME)))
+  end
+
+  # In memory (no query) for use in per-record callbacks; must match `georeferenced_by_predicates`.
   # @return [Boolean]
-  #   true if `predicate` is the georeferencedBy predicate, i.e. its URI is the
-  #   DwC georeferencedBy term or its name is "georeferencedBy" (any case).
-  #   The DwC-A import stores verbatim georeferencedBy values under this predicate.
+  #   true if `predicate` is a georeferencedBy Predicate
   def self.georeferenced_by_predicate?(predicate)
     return false if predicate.nil?
 
     predicate.uri == DWC_GEOREFERENCED_BY_URI ||
-      predicate.name.to_s.casecmp?('georeferencedBy')
+      predicate.name.to_s.casecmp?(GEOREFERENCED_BY_PREDICATE_NAME)
   end
 
   attr_accessor :iframe_response # used to handle the geolocate from Tulane response
@@ -345,12 +357,10 @@ class Georeference < ApplicationRecord
 
   # @return [String, nil]
   #   the value of the georeferencedBy InternalAttribute (see
-  #   `Georeference.georeferenced_by_predicate?`), e.g. a verbatim value from DwC-A import
+  #   `Georeference.georeferenced_by_predicates`), e.g. a verbatim value from DwC-A import
   def verbatim_georeferenced_by
-    predicates = Predicate.arel_table
     internal_attributes
-      .joins(:predicate)
-      .where(predicates[:uri].eq(DWC_GEOREFERENCED_BY_URI).or(predicates[:name].matches('georeferencedBy')))
+      .where(controlled_vocabulary_term_id: Georeference.georeferenced_by_predicates.select(:id))
       .pluck(:value)
       .join(Export::Dwca::DELIMITER)
       .presence

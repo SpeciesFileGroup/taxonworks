@@ -232,6 +232,22 @@ describe 'DatasetRecord::DarwinCore::Occurrence', type: :model do
       expect(imported_occurrence('bare-event-match').collecting_event.georeferences).to be_empty
     end
 
+    it 'does not run per-record DwC refresh hooks for the georeference and its annotations' do
+      [Georeference, Georeferencer, InternalAttribute, Note].each do |klass|
+        expect_any_instance_of(klass).not_to receive(:update_dwc_occurrence)
+      end
+      dataset = ImportDataset::DarwinCore::Occurrences.create!(
+        source: fixture_file_upload(Rails.root + 'spec/files/import_datasets/occurrences/georeferencer_ids.tsv', 'text/plain'),
+        description: 'Georeferencers, no refresh hooks'
+      ).tap(&:stage)
+      record = dataset.core_records.detect { |r| r.get_field_value(:occurrenceID) == 'names' }
+      record.import
+      expect(record.status).to eq('Imported')
+      georeference = record.metadata.fetch('imported_objects').first.then { |type, data| type.classify.constantize.find(data.fetch('id')) }
+        .collecting_event.georeferences.first
+      expect([georeference.georeferencer_roles.count, georeference.internal_attributes.count, georeference.notes.count]).to eq([2, 1, 1])
+    end
+
     it 'exports imported georeferencers and remarks instead of the importing user' do
       dwc_occurrence = imported_occurrence('names').set_dwc_occurrence
       expect(dwc_occurrence.georeferencedBy).to eq(imported_georeference('names').georeference_authors.map(&:cached).join('|'))
