@@ -2,7 +2,7 @@
   <FacetContainer>
     <h3>Determinations</h3>
     <div class="margin-medium-top">
-      <b>Otu</b>
+      <label>Otu</label>
       <autocomplete
         url="/otus/autocomplete"
         placeholder="Select an OTU"
@@ -50,7 +50,7 @@
         "
       >
         <template #title>
-          <h4>Determiner</h4>
+          <label>Determiner</label>
         </template>
       </FacetPeople>
     </div>

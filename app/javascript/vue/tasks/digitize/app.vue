@@ -1,7 +1,7 @@
 <template>
   <div id="vue-all-in-one">
     <task-header />
-    <collection-object />
+    <collection-object class="margin-medium-bottom" />
     <div class="horizontal-left-content align-start main-panel">
       <LeftColumn
         class="separate-right left-section"
