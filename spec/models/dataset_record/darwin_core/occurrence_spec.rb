@@ -188,8 +188,19 @@ describe 'DatasetRecord::DarwinCore::Occurrence', type: :model do
       expect(Person.where(last_name: 'Label')).to be_empty
     end
 
+    it 'accepts bare person ids, since georeferencers can only be people' do
+      expect(@georeferencer_rows['bare-ids'].status).to eq('Imported')
+      expect(imported_georeference('bare-ids').georeference_authors.pluck(:id)).to eq([@georeferencer_b.id, @georeferencer_a.id])
+    end
+
+    it 'rejects georeferencer_ids that mix bare and person/ ids' do
+      record = @georeferencer_rows.fetch('mixed-ids')
+      expect(record.status).to eq('Errored')
+      expect(record.metadata.dig('error_data', 'messages', 'TW:Georeference:georeferencer_ids').join).to match(/either all/)
+    end
+
     it 'rejects missing and organization georeferencers' do
-      %w[missing-id organization].each do |name|
+      %w[missing-id bare-missing-id organization].each do |name|
         record = @georeferencer_rows.fetch(name)
         expect(record.status).to eq('Errored')
         expect(record.metadata.dig('error_data', 'messages')).to have_key('TW:Georeference:georeferencer_ids')

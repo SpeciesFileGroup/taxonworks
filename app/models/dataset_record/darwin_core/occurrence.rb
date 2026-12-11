@@ -1965,13 +1965,30 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
   end
 
   # Resolve only the explicitly allowed shared agent types, preserving mixed-list order.
+  # When only one type is allowed, bare ids (`123 | 456`) are accepted as that type,
+  # but a value must use either all bare or all prefixed ids.
   def parse_agent_references(value, field, agent_types)
-    references = value.split('|', -1).map do |reference|
-      reference = reference.strip
-      match = /\A(person|organization)\/([0-9]+)\z/i.match(reference)
+    references = value.split('|', -1).map(&:strip)
+    single_type = agent_types.keys.first if agent_types.size == 1
+    bare = single_type && references.any? { |reference| reference.match?(/\A[0-9]+\z/) }
+
+    if bare && references.any? { |reference| reference.match?(/\A[a-z]+\/[0-9]+\z/i) }
+      raise DarwinCore::InvalidData.new({
+        field => ["Use either all bare ids or all #{single_type}/ ids, not both"]
+      })
+    end
+
+    references = references.map do |reference|
+      match =
+        if bare
+          [nil, single_type, reference] if reference.match?(/\A[0-9]+\z/)
+        else
+          /\A(person|organization)\/([0-9]+)\z/i.match(reference)
+        end
       unless match && agent_types.key?(match[1].downcase) && match[2].to_i.positive?
-        expected = agent_types.keys.map { |type| "#{type}/[positive integer]" }.join(' or ')
-        raise DarwinCore::InvalidData.new({ field => ["'#{reference}' is not a valid agent reference; expected #{expected}"] })
+        expected = agent_types.keys.map { |type| "#{type}/[positive integer]" }
+        expected.prepend('[positive integer]') if single_type
+        raise DarwinCore::InvalidData.new({ field => ["'#{reference}' is not a valid agent reference; expected #{expected.join(' or ')}"] })
       end
       [match[1].downcase, match[2].to_i]
     end.uniq

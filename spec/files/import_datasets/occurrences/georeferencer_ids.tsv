@@ -14,3 +14,6 @@ bare-event-seed	PreservedSpecimen	811300						GEO-EVENT-2
 bare-event-match	PreservedSpecimen	811300				person/811301		GEO-EVENT-2
 unparseable	PreservedSpecimen	811300	40.8	-77.8	Smithsonian Institution			
 repeated-name	PreservedSpecimen	811300	40.9	-77.9	Repeat Person | Repeat Person			
+bare-ids	PreservedSpecimen	811300	40.91	-77.91		 811302 | 811301 | 811302 		
+bare-missing-id	PreservedSpecimen	811300	40.92	-77.92		811399		
+mixed-ids	PreservedSpecimen	811300	40.93	-77.93		811302 | person/811301		
