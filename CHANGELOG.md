@@ -23,6 +23,7 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 [#5210]: https://github.com/SpeciesFileGroup/taxonworks/issues/5210
 [#5219]: https://github.com/SpeciesFileGroup/taxonworks/issues/5219
 [#5221]: https://github.com/SpeciesFileGroup/taxonworks/issues/5221
+[#5227]: https://github.com/SpeciesFileGroup/taxonworks/issues/5227
 
 ## [0.68.0] - 2026-12-04
 
