@@ -11,6 +11,7 @@
           <th class="word-keep-all">Inferred error radius</th>
           <th class="word-keep-all">Type</th>
           <th class="word-keep-all">Date</th>
+          <th class="word-keep-all">Georeferencers</th>
           <th />
         </tr>
       </thead>
@@ -51,6 +52,13 @@
             </div>
           </td>
           <td>
+            <span v-if="item.id">{{ georeferencerNames(item) }}</span>
+            <GeoreferencersButton
+              v-else
+              v-model="item.roles_attributes"
+            />
+          </td>
+          <td>
             <div class="vue-table-options gap-small">
               <RadialAnnotator
                 v-if="item.global_id"
@@ -59,10 +67,8 @@
               <RadialObject
                 v-if="item.global_id"
                 :global-id="item.global_id"
-              />
-              <GeoreferencersButton
-                v-else
-                v-model="item.roles_attributes"
+                @create="georeferencersChanged(item, $event)"
+                @delete="georeferencersChanged(item, $event)"
               />
               <VBtn
                 :color="item.id ? 'destroy' : 'primary'"
@@ -93,6 +99,8 @@ import VIcon from '@/components/ui/VIcon/index.vue'
 import { formatGeoJsonGeometryForDisplay } from '@/helpers/geojson'
 import { GEOREFERENCE_GEOLOCATE, GEOREFERENCE_WKT } from '@/constants/index.js'
 
+const GEOREFERENCER_ROLES_SLICE = 'georeferencer_roles'
+
 const props = defineProps({
   list: {
     type: Array,
@@ -100,7 +108,12 @@ const props = defineProps({
   }
 })
 
-const emit = defineEmits(['delete', 'update', 'dateChanged'])
+const emit = defineEmits([
+  'delete',
+  'update',
+  'dateChanged',
+  'georeferencersChanged'
+])
 
 function deleteItem(item) {
   if (item.id) {
@@ -115,6 +128,18 @@ function deleteItem(item) {
     emit('delete', item)
   }
 }
+function georeferencerNames(item) {
+  return (item.georeferencer_roles || [])
+    .map((role) => role.person.cached)
+    .join('; ')
+}
+
+function georeferencersChanged(item, { slice }) {
+  if (slice === GEOREFERENCER_ROLES_SLICE) {
+    emit('georeferencersChanged', item)
+  }
+}
+
 function geojsonObject(object) {
   return object.geo_json
     ? object.geo_json

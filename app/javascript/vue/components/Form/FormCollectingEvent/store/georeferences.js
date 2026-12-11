@@ -55,7 +55,10 @@ export default defineStore('collectingEventForm:georeferences', {
 
   actions: {
     async load(ceId) {
-      const request = Georeference.where({ collecting_event_id: ceId })
+      const request = Georeference.where({
+        collecting_event_id: ceId,
+        extend: ['roles']
+      })
 
       request.then(({ body }) => {
         this.georeferences = body.map((item) => ({
@@ -66,6 +69,17 @@ export default defineStore('collectingEventForm:georeferences', {
       })
 
       return request
+    },
+
+    async loadGeoreferencers(georeference) {
+      const { body } = await Georeference.find(georeference.id, {
+        extend: ['roles']
+      })
+      const item = this.georeferences.find((g) => g.uuid === georeference.uuid)
+
+      if (item) {
+        item.georeferencer_roles = body.georeferencer_roles
+      }
     },
 
     async remove(georeference) {
@@ -90,9 +104,10 @@ export default defineStore('collectingEventForm:georeferences', {
           collecting_event_id: ceId
         }
 
+        const payload = { georeference, extend: ['roles'] }
         const request = georeference.id
-          ? Georeference.update(georeference.id, { georeference })
-          : Georeference.create({ georeference })
+          ? Georeference.update(georeference.id, payload)
+          : Georeference.create(payload)
 
         request
           .then(({ body }) =>

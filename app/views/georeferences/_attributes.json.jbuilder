@@ -10,3 +10,14 @@ json.geo_json georeference.to_geo_json_feature # check this
 
 json.has_error_polygon georeference.error_geographic_item.present?
 json.inferred_error_radius georeference.error_geographic_item&.radius
+
+if extend_response_with('roles')
+  json.georeferencer_roles do
+    json.array! georeference.georeferencer_roles.order(:position).each do |role|
+      json.extract! role, :id, :position, :type
+      json.person do
+        json.partial! '/people/base_attributes', person: role.person
+      end
+    end
+  end
+end

@@ -5,7 +5,7 @@
       medium
       @click="isModalVisible = true"
     >
-      Georeferencers ({{ activeCount }})
+      Select ({{ activeCount }})
     </VBtn>
     <VModal
       v-if="isModalVisible"
