@@ -16,7 +16,7 @@ class InternalAttribute < DataAttribute
   validates_uniqueness_of :value, scope: [:attribute_subject_id, :attribute_subject_type, :controlled_vocabulary_term_id, :project_id]
 
   def dwc_occurrences
-    return georeference_dwc_occurrences if attribute_subject_type == 'Georeference'
+    return attribute_subject.dwc_occurrences_for_internal_attribute(predicate) if attribute_subject_type == 'Georeference'
 
     if DWC_ATTRIBUTE_URIS.values.flatten.include?(predicate&.uri)
       # TODO: probably use some generic interface here
@@ -146,18 +146,5 @@ class InternalAttribute < DataAttribute
       end
     end
     internal_attributes
-  end
-
-  private
-
-  # A Georeference exports its georeferencedBy data attribute only when it has
-  # no georeferencer roles.
-  def georeference_dwc_occurrences
-    if Georeference.georeferenced_by_predicate?(predicate) &&
-        !attribute_subject.georeferencer_roles.exists?
-      attribute_subject.dwc_occurrences
-    else
-      ::DwcOccurrence.none
-    end
   end
 end

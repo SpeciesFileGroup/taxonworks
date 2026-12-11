@@ -355,6 +355,19 @@ class Georeference < ApplicationRecord
     georeferencer_names || verbatim_georeferenced_by || creator.name
   end
 
+  # @return [Scope]
+  #   DwcOccurrences whose export reads an InternalAttribute with `predicate` on this
+  #   georeference. Only the georeferencedBy one is exported, and only while there
+  #   are no georeferencers: once there are, their names replace it in georeferencedBy
+  #   (see `georeferenced_by`), so changing the attribute changes no export.
+  def dwc_occurrences_for_internal_attribute(predicate)
+    if self.class.georeferenced_by_predicate?(predicate) && !georeferencer_roles.exists?
+      dwc_occurrences
+    else
+      ::DwcOccurrence.none
+    end
+  end
+
   # @return [String, nil]
   #   the value of the georeferencedBy InternalAttribute (see
   #   `Georeference.georeferenced_by_predicates`), e.g. a verbatim value from DwC-A import
