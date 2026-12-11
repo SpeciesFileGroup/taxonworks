@@ -189,6 +189,7 @@ module Workbench::SessionsHelper
       link_to('Account', sessions_current_user, data: {
         current_user_id: sessions_current_user.id.to_s,
         current_user_is_administrator: sessions_current_user.is_administrator,
+        current_user_person_id: sessions_current_user.person_id.to_s,
       }),
       link_to('Sign out', signout_path, method: :delete, id: 'sign_out')
     ]
