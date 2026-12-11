@@ -12,6 +12,10 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 - Add modal to the type material panel to create a taxon determination after creating a type, if one doesn't already exist. [#5210]
 - Radial annotator: Add edit option to identifiers annotator [#5221]
 
+### Changed
+
+- Browse taxon name: Soft validations are loaded automatically when the filter is active. [#5227]
+
 ### Fixed
 
 - Taxon determination panel doesn't preserve the correct order when users reorder the list before creating determinations.
