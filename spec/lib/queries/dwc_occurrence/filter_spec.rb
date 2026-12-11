@@ -21,6 +21,20 @@ describe Queries::DwcOccurrence::Filter, type: :model, group: [:dwc_occurrence] 
     expect(query.all).to contain_exactly(a.dwc_occurrence)
   end
 
+  specify '#person_id georeferencer' do
+    p = FactoryBot.create(:valid_person)
+    g = FactoryBot.create(:valid_georeference)
+    Georeferencer.create!(person: p, role_object: g)
+
+    s = Specimen.create!(collecting_event: g.collecting_event)
+    f = FactoryBot.create(:valid_field_occurrence, collecting_event: g.collecting_event)
+    Specimen.create!
+
+    query.person_id = [p.id]
+
+    expect(query.all).to contain_exactly(s.dwc_occurrence, f.dwc_occurrence)
+  end
+
   specify '#year' do
     c = FactoryBot.create(:valid_collecting_event, start_date_year: '1920')
     s = Specimen.create!(collecting_event: c)
