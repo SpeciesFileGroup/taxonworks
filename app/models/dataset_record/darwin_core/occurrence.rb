@@ -1943,6 +1943,8 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
   end
 
   # Georeferencers from `TW:Georeference:georeferencer_ids` if present, otherwise parsed from `georeferencedBy`.
+  # As for `recordedBy`, `georeferencedBy` that doesn't parse into people (it may also name
+  # organizations, machines, or software) gives no georeferencers; its verbatim value is kept.
   # @return [Array<Person>]
   def parse_georeferencers
     if (value = get_field_value(GEOREFERENCER_IDS_FIELD))
@@ -1950,8 +1952,8 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
     elsif get_field_value(:georeferencedBy)
       begin
         parse_people(:georeferencedBy)
-      rescue ActiveRecord::RecordInvalid => e
-        raise DarwinCore::InvalidData.new({ 'georeferencedBy' => [e.message] })
+      rescue StandardError
+        []
       end
     else
       []

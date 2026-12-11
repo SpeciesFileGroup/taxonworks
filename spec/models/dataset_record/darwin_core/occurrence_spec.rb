@@ -197,6 +197,13 @@ describe 'DatasetRecord::DarwinCore::Occurrence', type: :model do
       end
     end
 
+    it 'imports georeferencedBy that does not parse into people as verbatim only, as for recordedBy' do
+      expect(@georeferencer_rows['unparseable'].status).to eq('Imported')
+      expect(imported_georeference('unparseable').georeferencer_roles).to be_empty
+      expect(verbatim_georeferenced_by('unparseable')).to eq(['Smithsonian Institution'])
+      expect(imported_occurrence('unparseable').set_dwc_occurrence.georeferencedBy).to eq('Smithsonian Institution')
+    end
+
     it 'ignores georeferencers when there are no coordinates to georeference' do
       expect(@georeferencer_rows['no-coordinates'].status).to eq('Imported')
       expect(imported_occurrence('no-coordinates').collecting_event.georeferences).to be_empty
