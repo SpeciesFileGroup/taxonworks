@@ -80,8 +80,9 @@ class Georeference < ApplicationRecord
   GRAPH_ENTRY_POINTS = [:georeferencer_roles].freeze
 
   # @return [Boolean]
-  #   true if predicate is the one DwC import files verbatim georeferencedBy
-  #   values under (matched by URI, or by name as the importer does)
+  #   true if `predicate` is the georeferencedBy predicate, i.e. its URI is the
+  #   DwC georeferencedBy term or its name is "georeferencedBy" (any case).
+  #   The DwC-A import stores verbatim georeferencedBy values under this predicate.
   def self.georeferenced_by_predicate?(predicate)
     return false if predicate.nil?
 
@@ -343,8 +344,8 @@ class Georeference < ApplicationRecord
   end
 
   # @return [String, nil]
-  #   the value of a `georeferencedBy` InternalAttribute (e.g. from DwC-A import),
-  #   predicate matched by URI or name as in `Georeference.georeferenced_by_predicate?`
+  #   the value of the georeferencedBy InternalAttribute (see
+  #   `Georeference.georeferenced_by_predicate?`), e.g. a verbatim value from DwC-A import
   def verbatim_georeferenced_by
     predicates = Predicate.arel_table
     internal_attributes

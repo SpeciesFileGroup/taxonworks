@@ -537,15 +537,11 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
           location_hash = {}  # if requiring geographic area to exist, use hash of inputs for error message
 
           if collecting_event.verbatim_latitude && collecting_event.verbatim_longitude
-            # Georeferencers are only parsed (and so only validated) when there is a georeference.
-            georeferencer_roles = parse_georeferencers.each_with_index.map do |person, index|
-              Georeferencer.new(person:, position: index + 1)
-            end
-
             Georeference::VerbatimData.create!({
               collecting_event:,
               error_radius: get_field_value('coordinateUncertaintyInMeters'),
-              georeferencer_roles:,
+              # Only parsed (and so only validated) when there is a georeference.
+              georeference_authors: parse_georeferencers,
               no_cached: true
             }.merge(attributes[:georeference]))
           end
