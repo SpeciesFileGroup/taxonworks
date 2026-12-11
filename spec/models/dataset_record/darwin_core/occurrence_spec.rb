@@ -203,6 +203,28 @@ describe 'DatasetRecord::DarwinCore::Occurrence', type: :model do
       expect(Person.where(last_name: 'Here')).to be_empty
     end
 
+    it 'accepts georeferencer_ids matching the preferred georeference of a reused collecting event' do
+      expect(@georeferencer_rows['event-match'].status).to eq('Imported')
+      event = imported_occurrence('event-match').collecting_event
+      expect(event).to eq(imported_occurrence('event-seed').collecting_event)
+      expect(event.georeferences.count).to eq(1)
+    end
+
+    it 'rejects georeferencer_ids that differ from the preferred georeference of a reused collecting event' do
+      record = @georeferencer_rows.fetch('event-mismatch')
+      expect(record.status).to eq('Errored')
+      expect(record.metadata.dig('error_data', 'messages')).to have_key('TW:Georeference:georeferencer_ids')
+      expect(record.metadata['imported_objects']).to be_nil
+      expect(imported_georeference('event-seed').georeference_authors.pluck(:id)).to eq([@georeferencer_a.id, @georeferencer_b.id])
+    end
+
+    it 'does not check georeferencedBy names or a reused collecting event without a georeference' do
+      expect(@georeferencer_rows['event-names'].status).to eq('Imported')
+      expect(Person.where(last_name: 'Else')).to be_empty
+      expect(@georeferencer_rows['bare-event-match'].status).to eq('Imported')
+      expect(imported_occurrence('bare-event-match').collecting_event.georeferences).to be_empty
+    end
+
     it 'exports imported georeferencers and remarks instead of the importing user' do
       dwc_occurrence = imported_occurrence('names').set_dwc_occurrence
       expect(dwc_occurrence.georeferencedBy).to eq(imported_georeference('names').georeference_authors.map(&:cached).join('|'))

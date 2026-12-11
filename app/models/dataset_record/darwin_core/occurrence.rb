@@ -487,6 +487,14 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
             })
           end
 
+          if get_field_value(GEOREFERENCER_IDS_FIELD).present? &&
+              (preferred_georeference = collecting_event.preferred_georeference) &&
+              preferred_georeference.georeferencer_roles.order(:position).pluck(:person_id) != parse_georeferencers.map(&:id)
+            raise DarwinCore::InvalidData.new({
+              GEOREFERENCER_IDS_FIELD => ['Georeferencers do not match the preferred georeference of the existing collecting event in the supplied order']
+            })
+          end
+
           if field_number_identifier && event_id_identifier &&
             field_number_identifier.identifier_object != event_id_identifier.identifier_object
             raise DarwinCore::InvalidData.new({ 'eventID/fieldNumber' => ['eventId and fieldNumber refer to different collecting events'] })
