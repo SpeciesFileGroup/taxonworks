@@ -334,7 +334,7 @@ class Georeference < ApplicationRecord
       georeferenceVerificationStatus: confidences&.collect{|c| c.name}.join('; ').presence,
       georeferencedBy: georeferenced_by,
       georeferencedDate: created_at,
-      georeferenceProtocol: protocols.collect{|p| p.name}.join('|'),
+      georeferenceProtocol: protocols.collect{|p| p.name}.join(Export::Dwca::DELIMITER),
       georeferenceRemarks: notes.collect{|n| n.text}.join(Export::Dwca::DELIMITER).presence
     )
 
@@ -381,7 +381,7 @@ class Georeference < ApplicationRecord
 
   # @return [String, nil]
   def georeferencer_names
-    georeference_authors.collect{|a| a.cached}.join('|').presence
+    georeference_authors.collect{|a| a.cached}.join(Export::Dwca::DELIMITER).presence
   end
 
   # @return [String, nil]

@@ -266,7 +266,7 @@ describe 'DatasetRecord::DarwinCore::Occurrence', type: :model do
 
     it 'exports imported georeferencers and remarks instead of the importing user' do
       dwc_occurrence = imported_occurrence('names').set_dwc_occurrence
-      expect(dwc_occurrence.georeferencedBy).to eq(imported_georeference('names').georeference_authors.map(&:cached).join('|'))
+      expect(dwc_occurrence.georeferencedBy).to eq(imported_georeference('names').georeference_authors.map(&:cached).join(Export::Dwca::DELIMITER))
       expect(dwc_occurrence.georeferenceRemarks).to eq('Assumed distance by road')
 
       expect(imported_occurrence('none').set_dwc_occurrence.georeferencedBy).to be_nil

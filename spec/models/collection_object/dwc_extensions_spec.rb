@@ -130,7 +130,7 @@ describe CollectionObject::DwcExtensions, type: :model, group: [:collection_obje
     g = FactoryBot.create(:valid_georeference, georeference_authors: [p1,p2])
 
     s = Specimen.create!(collecting_event: g.collecting_event)
-    expect(s.dwc_georeferenced_by).to eq(p1.cached + '|' + p2.cached)
+    expect(s.dwc_georeferenced_by).to eq(p1.cached + Export::Dwca::DELIMITER + p2.cached)
   end
 
   specify '#dwc_georeferenced_by 2' do
