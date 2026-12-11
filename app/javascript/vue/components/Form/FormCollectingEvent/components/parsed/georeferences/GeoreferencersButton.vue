@@ -56,31 +56,19 @@ const currentUserPersonId = getCurrentUserPersonId()
 const isModalVisible = ref(false)
 const rolePicker = useTemplateRef('rolePicker')
 
-const activeCount = computed(
-  () => roles.value.filter((role) => !role._destroy).length
-)
+// Unsaved roles are removed from the list outright, never marked _destroy.
+const activeCount = computed(() => roles.value.length)
 
 const hasCurrentUser = computed(() =>
-  roles.value.some(
-    (role) => role.person_id === currentUserPersonId && !role._destroy
-  )
+  roles.value.some((role) => role.person_id === currentUserPersonId)
 )
 
 function addPerson(person) {
   rolePicker.value.addPerson(person)
 }
 
-// Same role shape as RolePicker's, so the Select modal shows it.
+// Same role shape as RolePicker's (position orders its list), so the Select modal shows it.
 async function addCurrentUser() {
-  const removed = roles.value.find(
-    (role) => role.person_id === currentUserPersonId && role._destroy
-  )
-
-  if (removed) {
-    delete removed._destroy
-    return
-  }
-
   const { body: person } = await People.find(currentUserPersonId)
 
   roles.value = [
