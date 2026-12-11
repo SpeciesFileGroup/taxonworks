@@ -67,10 +67,9 @@ class Georeference::VerbatimData < Georeference
       verbatimLongitude: collecting_event.verbatim_longitude,
       coordinateUncertaintyInMeters: error_radius,
       georeferenceSources: 'Transcribed from verbatim label, field note, or published data.',
-      georeferenceRemarks: notes.collect{|n| n.text}.join(Export::Dwca::DELIMITER).presence ||
-        "Derived from a instance of TaxonWorks' Georeference::VerbatimData.",
       geodeticDatum: nil  # TODO: check
     )
+    h[:georeferenceRemarks] = "Derived from a instance of TaxonWorks' Georeference::VerbatimData." if h[:georeferenceRemarks].blank?
     h[:georeferenceProtocol] = 'A geospatial point translated from verbatim values recorded on human-readable media (e.g. paper specimen label, field notebook).' if h[:georeferenceProtocol].blank?
     h
   end
@@ -80,18 +79,6 @@ class Georeference::VerbatimData < Georeference
   # @return [String, nil]
   def georeferenced_by
     georeferencer_names || verbatim_georeferenced_by
-  end
-
-  # @return [String, nil]
-  #   the value of a `georeferencedBy` InternalAttribute, matched by predicate URI or name
-  def verbatim_georeferenced_by
-    predicates = Predicate.arel_table
-    internal_attributes
-      .joins(:predicate)
-      .where(predicates[:uri].eq(DWC_GEOREFERENCED_BY_URI).or(predicates[:name].matches('georeferencedBy')))
-      .pluck(:value)
-      .join(Export::Dwca::DELIMITER)
-      .presence
   end
 
   # @return [Boolean]

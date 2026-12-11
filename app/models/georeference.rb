@@ -321,7 +321,8 @@ class Georeference < ApplicationRecord
       georeferenceVerificationStatus: confidences&.collect{|c| c.name}.join('; ').presence,
       georeferencedBy: georeferenced_by,
       georeferencedDate: created_at,
-      georeferenceProtocol: protocols.collect{|p| p.name}.join('|')
+      georeferenceProtocol: protocols.collect{|p| p.name}.join('|'),
+      georeferenceRemarks: notes.collect{|n| n.text}.join(Export::Dwca::DELIMITER).presence
     )
 
     if geographic_item.geo_object_type == :point
@@ -334,10 +335,24 @@ class Georeference < ApplicationRecord
   end
 
   # @return [String, nil]
-  #   Georeferencers if any, otherwise the creator, who for most georeference
-  #   types (e.g. shapes drawn on a map) is the one who determined it.
+  #   Georeferencers if any, then a verbatim georeferencedBy value, otherwise the
+  #   creator, who for most georeference types (e.g. shapes drawn on a map) is the
+  #   one who determined it.
   def georeferenced_by
-    georeferencer_names || creator.name
+    georeferencer_names || verbatim_georeferenced_by || creator.name
+  end
+
+  # @return [String, nil]
+  #   the value of a `georeferencedBy` InternalAttribute (e.g. from DwC-A import),
+  #   predicate matched by URI or name as in `Georeference.georeferenced_by_predicate?`
+  def verbatim_georeferenced_by
+    predicates = Predicate.arel_table
+    internal_attributes
+      .joins(:predicate)
+      .where(predicates[:uri].eq(DWC_GEOREFERENCED_BY_URI).or(predicates[:name].matches('georeferencedBy')))
+      .pluck(:value)
+      .join(Export::Dwca::DELIMITER)
+      .presence
   end
 
   # @return [String, nil]

@@ -9,9 +9,9 @@ class Georeference::Inaturalist < Georeference
     h = {}
     super(h)
     h.merge!(
-      georeferenceSources: 'iNaturalist',
-      georeferenceRemarks: 'Created from a TaxonWorks interface that imports from iNaturalist.'
+      georeferenceSources: 'iNaturalist'
     )
+    h[:georeferenceRemarks] = 'Created from a TaxonWorks interface that imports from iNaturalist.' if h[:georeferenceRemarks].blank?
     h[:georeferenceProtocol] = 'Extracted from iNaturalist API based on an iNaturalist observationID' if h[:georeferenceProtocol].blank?
     h
   end
