@@ -22,8 +22,8 @@ class Georeference::GeoLocate < Georeference
     h = {}
     super(h)
     h.merge!(
-      georeferenceSources: 'GEOLocate ',
-      georeferenceRemarks: 'Typically created by copy-pasting one or more values from a collecting event into a GEOLocate form.')
+      georeferenceSources: 'GEOLocate ')
+    h[:georeferenceRemarks] = 'Typically created by copy-pasting one or more values from a collecting event into a GEOLocate form.' if h[:georeferenceRemarks].blank?
     h[:georeferenceProtocol] = 'Generated via a query through the GEOLocate web interface' if h[:georeferenceProtocol].blank?
     h
   end

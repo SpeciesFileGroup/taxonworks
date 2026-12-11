@@ -92,6 +92,23 @@ describe Note, type: :model, group: :annotator do
     expect(note.text).to eq(s)
   end
 
+  context '#dwc_occurrences' do
+    specify 'on a georeference' do
+      g = FactoryBot.create(:valid_georeference)
+      s = Specimen.create!(collecting_event: g.collecting_event)
+      n = Note.create!(text: 'remarks', note_object: g)
+
+      expect(n.dwc_occurrences).to contain_exactly(s.dwc_occurrence)
+    end
+
+    specify 'on other objects' do
+      o = FactoryBot.create(:valid_otu)
+      n = Note.create!(text: 'remarks', note_object: o)
+
+      expect(n.dwc_occurrences).to be_empty
+    end
+  end
+
   context 'concerns' do
     it_behaves_like 'is_data'
   end

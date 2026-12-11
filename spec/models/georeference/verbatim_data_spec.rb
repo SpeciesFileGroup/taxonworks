@@ -124,5 +124,44 @@ describe Georeference::VerbatimData, type: :model, group: [:geo, :georeferences]
     expect(georeference2.save).to be_truthy
     expect(georeference1.geographic_item.id).to eq(georeference2.geographic_item.id)
   end
-end
+  context '#dwc_georeference_attributes' do
+    let(:georeference) { Georeference::VerbatimData.create!(collecting_event: c) }
 
+    let(:georeferenced_by_predicate) {
+      FactoryBot.create(:valid_predicate, name: 'georeferencedBy', uri: 'http://rs.tdwg.org/dwc/terms/georeferencedBy')
+    }
+
+    specify 'georeferencedBy is not the creator when there are no georeferencers' do
+      expect(georeference.dwc_georeference_attributes[:georeferencedBy]).to be_nil
+    end
+
+    specify 'georeferencedBy uses the georeferencedBy data attribute' do
+      InternalAttribute.create!(attribute_subject: georeference, predicate: georeferenced_by_predicate, value: 'J. Smith & Co.')
+      expect(Georeference.find(georeference.id).dwc_georeference_attributes[:georeferencedBy]).to eq('J. Smith & Co.')
+    end
+
+    specify 'georeferencedBy prefers georeferencers over the data attribute' do
+      InternalAttribute.create!(attribute_subject: georeference, predicate: georeferenced_by_predicate, value: 'J. Smith & Co.')
+      person = FactoryBot.create(:valid_person)
+      Georeferencer.create!(role_object: georeference, person:)
+      expect(Georeference.find(georeference.id).dwc_georeference_attributes[:georeferencedBy]).to eq(person.cached)
+    end
+
+    specify 'georeferenceRemarks uses notes when present' do
+      georeference.notes.create!(text: 'First remark')
+      georeference.notes.create!(text: 'Second remark')
+      expect(Georeference.find(georeference.id).dwc_georeference_attributes[:georeferenceRemarks]).to eq(
+        ['First remark', 'Second remark'].join(Export::Dwca::DELIMITER)
+      )
+    end
+
+    specify 'georeferenceRemarks defaults to a description of the georeference type' do
+      expect(georeference.dwc_georeference_attributes[:georeferenceRemarks]).to match(/Georeference::VerbatimData/)
+    end
+
+    specify 'other georeference types still fall back to the creator' do
+      other = Georeference.find(FactoryBot.create(:valid_georeference, type: 'Georeference::Leaflet').id)
+      expect(other.dwc_georeference_attributes[:georeferencedBy]).to eq(other.creator.name)
+    end
+  end
+end

@@ -114,6 +114,7 @@
             @delete="removeGeoreference"
             @update="updateRadius"
             @date-changed="addToQueue"
+            @georeferencers-changed="store.loadGeoreferencers"
           />
         </div>
       </template>

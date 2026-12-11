@@ -77,6 +77,31 @@ class Georeference < ApplicationRecord
   include Shared::DwcOccurrenceHooks
   include Shared::IsData
 
+  GRAPH_ENTRY_POINTS = [:georeferencer_roles].freeze
+
+  # Name (any case) of a georeferencedBy Predicate that lacks the DwC URI, see `georeferenced_by_predicates`.
+  GEOREFERENCED_BY_PREDICATE_NAME = 'georeferencedBy'.freeze
+
+  # @return [Scope]
+  #   the georeferencedBy Predicates, i.e. those whose URI is the DwC georeferencedBy
+  #   term or whose name is "georeferencedBy" (any case). Their InternalAttributes are
+  #   verbatim georeferencedBy values, e.g. as stored by the DwC-A import.
+  #   Must match the in-memory `georeferenced_by_predicate?`.
+  def self.georeferenced_by_predicates
+    t = Predicate.arel_table
+    Predicate.where(t[:uri].eq(DWC_GEOREFERENCED_BY_URI).or(t[:name].matches(GEOREFERENCED_BY_PREDICATE_NAME)))
+  end
+
+  # In memory (no query) for use in per-record callbacks; must match `georeferenced_by_predicates`.
+  # @return [Boolean]
+  #   true if `predicate` is a georeferencedBy Predicate
+  def self.georeferenced_by_predicate?(predicate)
+    return false if predicate.nil?
+
+    predicate.uri == DWC_GEOREFERENCED_BY_URI ||
+      predicate.name.to_s.casecmp?(GEOREFERENCED_BY_PREDICATE_NAME)
+  end
+
   attr_accessor :iframe_response # used to handle the geolocate from Tulane response
   attr_accessor :geographic_item_id_for_cleanup, :error_geographic_item_id_for_cleanup
 
@@ -304,17 +329,13 @@ class Georeference < ApplicationRecord
   #   The interface to DwcOccurrence writiing for Georeference based values.
   #   See subclasses for super extensions.
   def dwc_georeference_attributes(h = {})
-    georeferenced_by = if georeference_authors.any?
-                         georeference_authors.collect{|a| a.cached}.join('|')
-                       else
-                         creator.name
-                       end
     h.merge!(
       footprintWKT: geographic_item.to_wkt,
       georeferenceVerificationStatus: confidences&.collect{|c| c.name}.join('; ').presence,
       georeferencedBy: georeferenced_by,
       georeferencedDate: created_at,
-      georeferenceProtocol: protocols.collect{|p| p.name}.join('|')
+      georeferenceProtocol: protocols.collect{|p| p.name}.join(Export::Dwca::DELIMITER),
+      georeferenceRemarks: notes.collect{|n| n.text}.join(Export::Dwca::DELIMITER).presence
     )
 
     if geographic_item.geo_object_type == :point
@@ -324,6 +345,43 @@ class Georeference < ApplicationRecord
     end
 
     h
+  end
+
+  # @return [String, nil]
+  #   Georeferencers if any, then a verbatim georeferencedBy value, otherwise the
+  #   creator, who for most georeference types (e.g. shapes drawn on a map) is the
+  #   one who determined it.
+  def georeferenced_by
+    georeferencer_names || verbatim_georeferenced_by || creator.name
+  end
+
+  # @return [Scope]
+  #   DwcOccurrences whose export reads an InternalAttribute with `predicate` on this
+  #   georeference. Only the georeferencedBy one is exported, and only while there
+  #   are no georeferencers: once there are, their names replace it in georeferencedBy
+  #   (see `georeferenced_by`), so changing the attribute changes no export.
+  def dwc_occurrences_for_internal_attribute(predicate)
+    if self.class.georeferenced_by_predicate?(predicate) && !georeferencer_roles.exists?
+      dwc_occurrences
+    else
+      ::DwcOccurrence.none
+    end
+  end
+
+  # @return [String, nil]
+  #   the value of the georeferencedBy InternalAttribute (see
+  #   `Georeference.georeferenced_by_predicates`), e.g. a verbatim value from DwC-A import
+  def verbatim_georeferenced_by
+    internal_attributes
+      .where(controlled_vocabulary_term_id: Georeference.georeferenced_by_predicates.select(:id))
+      .pluck(:value)
+      .join(Export::Dwca::DELIMITER)
+      .presence
+  end
+
+  # @return [String, nil]
+  def georeferencer_names
+    georeference_authors.collect{|a| a.cached}.join(Export::Dwca::DELIMITER).presence
   end
 
   # @return [String, nil]
