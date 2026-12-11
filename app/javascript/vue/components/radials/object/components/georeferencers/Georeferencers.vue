@@ -1,5 +1,13 @@
 <template>
   <div>
+    <!-- wrapped so the slice's flex column doesn't stretch the disabled button's tooltip target -->
+    <div class="margin-small-bottom">
+      <MeButton
+        medium
+        :added="hasCurrentUser"
+        @add="createRole"
+      />
+    </div>
     <GeoreferencerSelector @selected="createRole($event.id)" />
     <TableList
       :list="sortedList"
@@ -13,10 +21,12 @@
 <script setup>
 import GeoreferencerSelector from './GeoreferencerSelector.vue'
 import TableList from '@/components/table_list.vue'
+import MeButton from './MeButton.vue'
 import { useSlice } from '@/components/radials/composables'
 import { Role } from '@/routes/endpoints'
 import { ROLE_GEOREFERENCER } from '@/constants'
 import { sortArray } from '@/helpers/arrays'
+import { getCurrentUserPersonId } from '@/helpers'
 import { computed } from 'vue'
 
 const props = defineProps({
@@ -40,7 +50,13 @@ const { list, addToList, removeFromList } = useSlice({
   radialEmit: props.radialEmit
 })
 
+const currentUserPersonId = getCurrentUserPersonId()
+
 const sortedList = computed(() => sortArray(list.value, 'position'))
+
+const hasCurrentUser = computed(() =>
+  list.value.some((role) => role.person_id === currentUserPersonId)
+)
 
 function createRole(personId) {
   const role = {

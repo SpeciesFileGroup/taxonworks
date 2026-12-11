@@ -1,21 +1,15 @@
 <template>
-  <div class="flex-col gap-xsmall">
+  <div class="horizontal-left-content gap-xsmall">
     <VBtn
       color="primary"
-      medium
       @click="isModalVisible = true"
     >
       Select ({{ activeCount }})
     </VBtn>
-    <VBtn
-      color="primary"
-      medium
-      :disabled="!currentUserPersonId || hasCurrentUser"
-      :title="meTitle"
-      @click="addCurrentUser"
-    >
-      Me
-    </VBtn>
+    <MeButton
+      :added="hasCurrentUser"
+      @add="addCurrentUser"
+    />
     <VModal
       v-if="isModalVisible"
       :container-style="{ width: '600px' }"
@@ -44,6 +38,7 @@
 
 <script setup>
 import GeoreferencerSelector from '@/components/radials/object/components/georeferencers/GeoreferencerSelector.vue'
+import MeButton from '@/components/radials/object/components/georeferencers/MeButton.vue'
 import RolePicker from '@/components/role_picker.vue'
 import VBtn from '@/components/ui/VBtn/index.vue'
 import VModal from '@/components/ui/Modal.vue'
@@ -70,16 +65,6 @@ const hasCurrentUser = computed(() =>
     (role) => role.person_id === currentUserPersonId && !role._destroy
   )
 )
-
-const meTitle = computed(() => {
-  if (!currentUserPersonId) {
-    return 'Your user account is not linked to a person (set it in your account settings)'
-  }
-
-  return hasCurrentUser.value
-    ? 'You are already a georeferencer'
-    : 'Add yourself as a georeferencer'
-})
 
 function addPerson(person) {
   rolePicker.value.addPerson(person)
