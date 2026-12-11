@@ -12,6 +12,10 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 - Add modal to the type material panel to create a taxon determination after creating a type, if one doesn't already exist. [#5210]
 - Radial annotator: Add edit option to identifiers annotator [#5221]
 
+### Changed
+
+- Browse taxon name: Soft validations are loaded automatically when the filter is active. [#5227]
+
 ### Fixed
 
 - Taxon determination panel doesn't preserve the correct order when users reorder the list before creating determinations.
@@ -23,6 +27,7 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 [#5210]: https://github.com/SpeciesFileGroup/taxonworks/issues/5210
 [#5219]: https://github.com/SpeciesFileGroup/taxonworks/issues/5219
 [#5221]: https://github.com/SpeciesFileGroup/taxonworks/issues/5221
+[#5227]: https://github.com/SpeciesFileGroup/taxonworks/issues/5227
 
 ## [0.68.0] - 2026-12-04
 
