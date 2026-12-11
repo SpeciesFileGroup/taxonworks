@@ -28,16 +28,20 @@
 import RolePicker from '@/components/role_picker.vue'
 import SmartSelector from '@/components/ui/SmartSelector.vue'
 import { GEOREFERENCE, ROLE_GEOREFERENCER } from '@/constants'
-import { ref } from 'vue'
+import { nextTick, ref } from 'vue'
 
 const emit = defineEmits(['selected'])
 
 // Scratch list for the picker's autocomplete/new-person form; emptied after
-// each pick so re-picking a removed person still emits.
+// each pick so re-picking a removed person still emits. RolePicker emits
+// `create` before writing its own list back to the model, so empty it on the
+// next tick, after that write.
 const pickedRoles = ref([])
 
 function selectFromPicker(role) {
-  pickedRoles.value = []
+  nextTick(() => {
+    pickedRoles.value = []
+  })
   emit('selected', {
     id: role.person_id,
     global_id: role.global_id,
