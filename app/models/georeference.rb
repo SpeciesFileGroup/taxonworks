@@ -316,11 +316,6 @@ class Georeference < ApplicationRecord
   #   The interface to DwcOccurrence writiing for Georeference based values.
   #   See subclasses for super extensions.
   def dwc_georeference_attributes(h = {})
-    georeferenced_by = if georeference_authors.any?
-                         georeference_authors.collect{|a| a.cached}.join('|')
-                       else
-                         creator.name
-                       end
     h.merge!(
       footprintWKT: geographic_item.to_wkt,
       georeferenceVerificationStatus: confidences&.collect{|c| c.name}.join('; ').presence,
@@ -336,6 +331,18 @@ class Georeference < ApplicationRecord
     end
 
     h
+  end
+
+  # @return [String, nil]
+  #   Georeferencers if any, otherwise the creator, who for most georeference
+  #   types (e.g. shapes drawn on a map) is the one who determined it.
+  def georeferenced_by
+    georeferencer_names || creator.name
+  end
+
+  # @return [String, nil]
+  def georeferencer_names
+    georeference_authors.collect{|a| a.cached}.join('|').presence
   end
 
   # @return [String, nil]

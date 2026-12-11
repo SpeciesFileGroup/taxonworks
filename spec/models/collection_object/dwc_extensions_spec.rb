@@ -134,9 +134,15 @@ describe CollectionObject::DwcExtensions, type: :model, group: [:collection_obje
   end
 
   specify '#dwc_georeferenced_by 2' do
-    g = FactoryBot.create(:valid_georeference)
+    g = FactoryBot.create(:valid_georeference, type: 'Georeference::Leaflet')
     s = Specimen.create!(collecting_event: g.collecting_event)
     expect(s.dwc_georeferenced_by).to eq(g.creator.name)  #
+  end
+
+  specify '#dwc_georeferenced_by is not the creator of a verbatim data georeference' do
+    g = FactoryBot.create(:valid_georeference)
+    s = Specimen.create!(collecting_event: g.collecting_event)
+    expect(s.dwc_georeferenced_by).to be_nil
   end
 
   specify '#is_fossil? no' do

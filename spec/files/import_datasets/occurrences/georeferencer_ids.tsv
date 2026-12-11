@@ -1,0 +1,8 @@
+occurrenceID	basisOfRecord	TW:TaxonDetermination:otu_id	decimalLatitude	decimalLongitude	georeferencedBy	TW:Georeference:georeferencer_ids	georeferenceRemarks
+names	PreservedSpecimen	811300	40.1	-77.1	John Doe | Jane Smith		Assumed distance by road
+names-reuse	PreservedSpecimen	811300	40.2	-77.2	John Doe		
+ids	PreservedSpecimen	811300	40.3	-77.3	Verbatim Label	 person/811302 | PERSON/811301 | person/811302 	
+missing-id	PreservedSpecimen	811300	40.4	-77.4		person/811399	
+organization	PreservedSpecimen	811300	40.5	-77.5		organization/811301	
+no-coordinates	PreservedSpecimen	811300			Nobody Here	person/811399	Remark without coordinates
+none	PreservedSpecimen	811300	40.6	-77.6			

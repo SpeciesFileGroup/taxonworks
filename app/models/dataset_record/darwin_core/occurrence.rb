@@ -82,6 +82,7 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
 
   COLLECTOR_IDS_FIELD = 'TW:CollectingEvent:collector_ids'.freeze
   DETERMINER_IDS_FIELD = 'TW:TaxonDetermination:determiner_ids'.freeze
+  GEOREFERENCER_IDS_FIELD = 'TW:Georeference:georeferencer_ids'.freeze
 
   ACCEPTED_ATTRIBUTES = {
     CollectionObject: %I(
@@ -109,6 +110,10 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
 
     TaxonDetermination: %I(
       otu_id determiner_ids
+    ).to_set.freeze,
+
+    Georeference: %I(
+      georeferencer_ids
     ).to_set.freeze
   }.freeze
 
@@ -260,6 +265,7 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
       get_tw_fields_for('FieldOccurrence') +
       get_tw_fields_for('CollectingEvent') +
       get_tw_fields_for('TaxonDetermination') +
+      get_tw_fields_for('Georeference') +
       get_tw_tag_fields_for('CollectionObject') +
       get_tw_tag_fields_for('FieldOccurrence') +
       get_tw_tag_fields_for('CollectingEvent')
@@ -523,9 +529,15 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
           location_hash = {}  # if requiring geographic area to exist, use hash of inputs for error message
 
           if collecting_event.verbatim_latitude && collecting_event.verbatim_longitude
+            # Georeferencers are only parsed (and so only validated) when there is a georeference.
+            georeferencer_roles = parse_georeferencers.each_with_index.map do |person, index|
+              Georeferencer.new(person:, position: index + 1)
+            end
+
             Georeference::VerbatimData.create!({
               collecting_event:,
               error_radius: get_field_value('coordinateUncertaintyInMeters'),
+              georeferencer_roles:,
               no_cached: true
             }.merge(attributes[:georeference]))
           end
@@ -1262,7 +1274,13 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
 
     # footprintSpatialFit: [Not mapped]
 
-    # georeferencedBy: [Not mapped]
+    get_tw_fields_for('Georeference').each do |attribute|
+      if get_field_value(attribute[:field]) && !ACCEPTED_ATTRIBUTES[:Georeference].include?(attribute[:name])
+        raise DarwinCore::InvalidData.new({ attribute[:field] => ["#{attribute[:name]} is not a valid Georeference attribute"] })
+      end
+    end
+
+    # georeferencedBy: [georeference.georeferencer_roles (see #parse_georeferencers) and verbatim InternalAttribute]
     if georeferenced_by = get_field_value(:georeferencedBy)
       predicate_base_props = {uri: DWC_GEOREFERENCED_BY_URI, project: self.project}
       predicate = Predicate.find_by(predicate_base_props)
@@ -1914,6 +1932,22 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
     {
       specimen: attributes
     }
+  end
+
+  # Georeferencers from `TW:Georeference:georeferencer_ids` if present, otherwise parsed from `georeferencedBy`.
+  # @return [Array<Person>]
+  def parse_georeferencers
+    if (value = get_field_value(GEOREFERENCER_IDS_FIELD))
+      parse_agent_references(value, GEOREFERENCER_IDS_FIELD, { 'person' => Person })
+    elsif get_field_value(:georeferencedBy)
+      begin
+        parse_people(:georeferencedBy)
+      rescue ActiveRecord::RecordInvalid => e
+        raise DarwinCore::InvalidData.new({ 'georeferencedBy' => [e.message] })
+      end
+    else
+      []
+    end
   end
 
   def parse_collector_ids(value)
