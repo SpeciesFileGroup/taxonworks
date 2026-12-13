@@ -22,12 +22,15 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 - Searching for an AssertedDistribution by its internal id [#4780]
 - Browse OTU doesn't load OTUs without a taxon name [#5219]
 - Light table: releasing the space bar after panning triggers the last clicked toolbar button
+- /api/v1/taxon_names/:id/inventory/summary endpoint doesn't show the subject's original combination. [#5230]
+- /api/v1/taxon_names/:id/inventory/catalog endpoint and Paper catalog show "classified as" names in original combination instead of current form [#5230]
 
 [#4780]: https://github.com/SpeciesFileGroup/taxonworks/issues/4780
 [#5210]: https://github.com/SpeciesFileGroup/taxonworks/issues/5210
 [#5219]: https://github.com/SpeciesFileGroup/taxonworks/issues/5219
 [#5221]: https://github.com/SpeciesFileGroup/taxonworks/issues/5221
 [#5227]: https://github.com/SpeciesFileGroup/taxonworks/issues/5227
+[#5230]: https://github.com/SpeciesFileGroup/taxonworks/issues/5230
 
 ## [0.68.0] - 2026-12-04
 
