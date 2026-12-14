@@ -32,6 +32,13 @@ json.asserted_distribution_object do
   end
 end
 
+if asserted_distribution.asserted_distribution_object_type == 'Otu' &&
+   extend_response_with('taxonomy')
+  json.taxonomy do
+    json.merge! asserted_distribution.otu.taxonomy
+  end
+end
+
 json.asserted_distribution_shape do
   json.type asserted_distribution.asserted_distribution_shape_type
 

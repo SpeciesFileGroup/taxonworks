@@ -7,7 +7,11 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 
 ## [unreleased]
 
-\-
+### Added
+
+- API: `extend[]=taxonomy` on `/asserted_distributions` (OTU objects only) [#5229]
+
+[#5229]: https://github.com/SpeciesFileGroup/taxonworks/issues/5229
 
 ## [0.68.1] - 2026-12-14
 
