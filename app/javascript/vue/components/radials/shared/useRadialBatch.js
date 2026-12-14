@@ -36,9 +36,12 @@ export function useRadialBatch({ props, slices, excludeParameters = [] }) {
   })
 
   const params = computed(() => {
+    // !! Only add ids when present, otherwise the (default) empty ids array
+    // overwrites the same-named facet in parameters (e.g. taxon_name_id),
+    // silently widening the query.
     const parameters = removeEmptyProperties({
       ...props.parameters,
-      [ID_PARAM_FOR[props.objectType]]: props.ids
+      ...(props.ids?.length && { [ID_PARAM_FOR[props.objectType]]: props.ids })
     })
 
     excludeParameters.forEach((param) => {
