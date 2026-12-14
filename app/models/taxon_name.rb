@@ -191,7 +191,6 @@ class TaxonName < ApplicationRecord
   include Shared::MatrixHooks::Dynamic
 
   include TaxonName::MatrixHooks
-  include Shared::DwcOccurrenceHooks
   include Shared::IsData
 
   # Allows users to provide arbitrary annotations that "over-ride" rank string
@@ -271,6 +270,10 @@ class TaxonName < ApplicationRecord
   # (though leave after_commit on TaxonNameRelationship)
   after_commit :set_cached, unless: Proc.new {|n| n.no_cached || n.errors.any? || TaxonName.no_cached_thread? }
   after_commit :set_cached_warnings, if: Proc.new {|n| n.no_cached }, unless: Proc.new {|n| n.errors.any? || TaxonName.no_cached_thread? } # Should definitely be after commit
+
+  # After set_cached: after_commit callbacks run in the order defined, and
+  # the DwcOccurrence rebuild needs the updated cached values.
+  include Shared::DwcOccurrenceHooks
 
   validate :validate_rank_class_class
   validate :check_new_rank_class
