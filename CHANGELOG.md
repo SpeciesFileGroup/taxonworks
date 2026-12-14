@@ -18,6 +18,7 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 
 ### Fixed
 
+- TaxonName filter by id not being passed through to batch operations
 - Taxon determination panel doesn't preserve the correct order when users reorder the list before creating determinations.
 - Searching for an AssertedDistribution by its internal id [#4780]
 - Browse OTU doesn't load OTUs without a taxon name [#5219]
