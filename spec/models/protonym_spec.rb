@@ -487,6 +487,33 @@ describe Protonym, type: :model, group: [:nomenclature, :protonym] do
       expect(t1.reload.parent).to eq genus2
       expect(t2.reload.parent).to eq genus2
     end
+
+    context 'without facets (params present, but none restrict the query)' do
+      let(:root) { Protonym.where(parent_id: nil, project_id: Current.project_id).first || FactoryBot.create(:root_taxon_name) }
+      let(:order1) { Protonym.create!(name: 'Nofacetorder', rank_class: Ranks.lookup(:iczn, :order), parent: root) }
+      let(:genus1) { Protonym.create!(name: 'Ausnofacet', rank_class: Ranks.lookup(:iczn, :genus), parent: order1) }
+      let(:genus2) { Protonym.create!(name: 'Busnofacet', rank_class: Ranks.lookup(:iczn, :genus), parent: order1) }
+      let!(:t1) { Protonym.create!(name: 'ausnofacet', rank_class: Ranks.lookup(:iczn, :species), parent: genus1) }
+
+      [
+        { paginate: true },
+        { descendants: false },
+        { per: 50, page: 1 }
+      ].each do |query|
+        specify "#{query} does not update" do
+          params = {
+            async_cutoff: 50,
+            taxon_name: { parent_id: genus2.id },
+            taxon_name_query: ActionController::Parameters.new(query)
+          }
+
+          response = Protonym.batch_update(params).to_json
+
+          expect(response[:updated]).to eq([])
+          expect(t1.reload.parent).to eq genus1
+        end
+      end
+    end
   end
 
 end
