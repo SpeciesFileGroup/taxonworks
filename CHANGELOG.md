@@ -7,6 +7,10 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 
 ## [unreleased]
 
+\-
+
+## [0.68.1] - 2026-12-14
+
 ### Added
 
 - Add modal to the type material panel to create a taxon determination after creating a type, if one doesn't already exist. [#5210]
@@ -6761,7 +6765,8 @@ _Special thanks to Tom Klein for his amazing open-source contributions on this r
 - Loosing input page numbers when switching tabs on New Taxon Name task
 
 [#1532]: https://github.com/SpeciesFileGroup/taxonworks/issues/1532
-[unreleased]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.68.0...development
+[unreleased]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.68.1...development
+[0.68.1]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.68.0...v0.68.1
 [0.68.0]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.67.0...v0.68.0
 [0.67.0]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.66.1...v0.67.0
 [0.66.1]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.66.0...v0.66.1
