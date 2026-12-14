@@ -11,6 +11,11 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 
 - API: `extend[]=taxonomy` on `/asserted_distributions` (OTU objects only) [#5229]
 
+### Fixed
+
+- DwC occurrences not rebuilt when an OTU's taxon name changes; the DwC filter's `otu_id` matched nothing, it now matches only the `otu_id` column
+- DwC occurrences of field occurrences and asserted distributions not rebuilt when a taxon name relationship changes, e.g. synonymy
+
 [#5229]: https://github.com/SpeciesFileGroup/taxonworks/issues/5229
 
 ## [0.68.1] - 2026-12-14
