@@ -116,6 +116,7 @@ module Queries
         # biological association one, which runs the BA autocomplete) don't
         # run once the results are filled
         queries = %i[
+          autocomplete_exact_id
           autocomplete_matching_source
           autocomplete_matching_otu_name
           autocomplete_matching_taxon_name

@@ -874,7 +874,7 @@ class Source::Bibtex < Source
   #   this source, rendered in the provided CSL style, as text
   def render_with_style(style = 'vancouver', format = 'text', normalize_names = true)
     s = ::Vendor::BibtexRuby.get_style(style)
-    cp = CiteProc::Processor.new(style: s, format:)
+    cp = CiteProc::Processor.new(style: s, locale: ::Vendor::BibtexRuby.locale, format:)
     cp.import( [to_citeproc(normalize_names)] )
     cp.render(:bibliography, id: cp.items.keys.first).first.strip
   end

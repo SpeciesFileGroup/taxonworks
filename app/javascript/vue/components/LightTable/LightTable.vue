@@ -185,7 +185,7 @@ function isActive() {
 function onKeyDown(e) {
   if (isTextTarget(e.target) || !isActive()) return
 
-  if (e.code === 'Space' && !panMode.value) {
+  if (e.code === 'Space') {
     panMode.value = true
     e.preventDefault()
   } else if (e.key === 'Delete' || e.key === 'Backspace') {
@@ -205,7 +205,10 @@ function onKeyDown(e) {
 }
 
 function onKeyUp(e) {
-  if (e.code === 'Space') panMode.value = false
+  if (e.code === 'Space' && panMode.value) {
+    panMode.value = false
+    e.preventDefault()
+  }
 }
 
 useEventListener(window, 'keydown', onKeyDown)

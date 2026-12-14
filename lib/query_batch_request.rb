@@ -75,8 +75,14 @@ class QueryBatchRequest
     filter.params
   end
 
+  # !! Params alone are not enough, at least one must be a facet that
+  # restricts the query, otherwise every record in the project would be
+  # updated (e.g. `paginate`, `per`, `descendants: false` are not facets).
   def unprocessable?
-    object_filter_params.blank? || object_params.blank? || (run_async? && preview)
+    object_filter_params.blank? ||
+      filter.only_project_or_less? ||
+      object_params.blank? ||
+      (run_async? && preview)
   end
 
   def filter

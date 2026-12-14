@@ -740,6 +740,7 @@ class Combination < TaxonName
 
     if is_cached && (
         cached_is_valid.nil? ||
+        cached_is_available ||
         cached != n ||
         cached_html != get_full_name_html(n) ||
         cached_nomenclature_date != nomenclature_date)

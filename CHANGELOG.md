@@ -9,6 +9,34 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 
 \-
 
+## [0.68.1] - 2026-12-14
+
+### Added
+
+- Add modal to the type material panel to create a taxon determination after creating a type, if one doesn't already exist. [#5210]
+- Radial annotator: Add edit option to identifiers annotator [#5221]
+
+### Changed
+
+- Browse taxon name: Soft validations are loaded automatically when the filter is active. [#5227]
+
+### Fixed
+
+- TaxonName filter by id not being passed through to batch operations
+- Taxon determination panel doesn't preserve the correct order when users reorder the list before creating determinations.
+- Searching for an AssertedDistribution by its internal id [#4780]
+- Browse OTU doesn't load OTUs without a taxon name [#5219]
+- Light table: releasing the space bar after panning triggers the last clicked toolbar button
+- /api/v1/taxon_names/:id/inventory/summary endpoint doesn't show the subject's original combination. [#5230]
+- /api/v1/taxon_names/:id/inventory/catalog endpoint and Paper catalog show "classified as" names in original combination instead of current form [#5230]
+
+[#4780]: https://github.com/SpeciesFileGroup/taxonworks/issues/4780
+[#5210]: https://github.com/SpeciesFileGroup/taxonworks/issues/5210
+[#5219]: https://github.com/SpeciesFileGroup/taxonworks/issues/5219
+[#5221]: https://github.com/SpeciesFileGroup/taxonworks/issues/5221
+[#5227]: https://github.com/SpeciesFileGroup/taxonworks/issues/5227
+[#5230]: https://github.com/SpeciesFileGroup/taxonworks/issues/5230
+
 ## [0.68.0] - 2026-12-04
 
 ### Added
@@ -6737,7 +6765,8 @@ _Special thanks to Tom Klein for his amazing open-source contributions on this r
 - Loosing input page numbers when switching tabs on New Taxon Name task
 
 [#1532]: https://github.com/SpeciesFileGroup/taxonworks/issues/1532
-[unreleased]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.68.0...development
+[unreleased]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.68.1...development
+[0.68.1]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.68.0...v0.68.1
 [0.68.0]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.67.0...v0.68.0
 [0.67.0]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.66.1...v0.67.0
 [0.66.1]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.66.0...v0.66.1

@@ -148,7 +148,7 @@ async function save() {
     }
     const requests = [
       citationStore.save(args),
-      determinationStore.load(args),
+      determinationStore.loadInListOrder(args),
       biocurationStore.save(args),
       originRelationshipStore.save(args),
       biologicalAssociationStore.save(args)
