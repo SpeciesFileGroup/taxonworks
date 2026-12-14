@@ -62,6 +62,13 @@ class DwcOccurrence < ApplicationRecord
     'dwcClass' => 'class',
   }.freeze
 
+  # Taxon columns, highest rank first
+  CLASSIFICATION_ATTRIBUTES = %w[
+    kingdom phylum dwcClass order superfamily family subfamily tribe subtribe
+    genus subgenus specificEpithet infraspecificEpithet
+    scientificName scientificNameAuthorship taxonRank
+  ].freeze
+
   CSV::HeaderConverters[:dwc_headers] = lambda do |field|
     d = DwcOccurrence::HEADER_CONVERTERS[field]
     d ? d : field
@@ -132,6 +139,16 @@ class DwcOccurrence < ApplicationRecord
 
   def api_attributes
     as_json.except(*API_EXCLUDED_ATTRIBUTES)
+  end
+
+  # @return [Hash]
+  #   the present CLASSIFICATION_ATTRIBUTES values, keyed by DwC term
+  #   (e.g. `class`, not `dwcClass`), highest rank first
+  def classification
+    CLASSIFICATION_ATTRIBUTES.each_with_object({}) do |attribute, h|
+      value = self[attribute]
+      h[HEADER_CONVERTERS.fetch(attribute, attribute)] = value if value.present?
+    end
   end
 
   def collection_object

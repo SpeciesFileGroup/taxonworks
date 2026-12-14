@@ -75,7 +75,7 @@ describe 'Api::V1::AssertedDistributions', type: :request do
       it 'includes the taxonomy of an OTU object' do
         row = JSON.parse(response.body).find { |r| r['id'] == asserted_distribution.id }
         expect(row['taxonomy']['family']).to eq('Aidae')
-        expect(row['taxonomy']['genus']).to eq([nil, 'Aus'])
+        expect(row['taxonomy']['genus']).to eq('Aus')
       end
 
       it 'does not include taxonomy for a non-OTU object' do

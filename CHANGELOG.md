@@ -9,7 +9,11 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 
 ### Added
 
-- API: `extend[]=taxonomy` on `/asserted_distributions` (OTU objects only) [#5229]
+- API: `extend[]=taxonomy` on `/asserted_distributions`, OTU objects only, read from the stored DwC occurrence [#5229]
+
+### Changed
+
+- `extend[]=taxonomy` on `/asserted_distributions.json` reads from the stored DwC occurrence; values are now strings keyed by DwC term [#5229]
 
 ### Fixed
 
