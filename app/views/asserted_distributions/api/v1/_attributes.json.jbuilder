@@ -32,6 +32,12 @@ json.asserted_distribution_object do
   end
 end
 
+# From the stored DwC occurrence, only OTU objects have one
+if asserted_distribution.asserted_distribution_object_type == 'Otu' &&
+   extend_response_with('taxonomy')
+  json.taxonomy asserted_distribution.dwc_occurrence&.classification
+end
+
 json.asserted_distribution_shape do
   json.type asserted_distribution.asserted_distribution_shape_type
 

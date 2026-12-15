@@ -9,9 +9,56 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 
 ### Added
 
+- `extend[]=taxonomy` on `/api/v1/asserted_distributions`, OTU objects only [#5229]
+
+### Changed
+
+### Fixed
+
+- DwC occurrences not rebuilt when an OTU's taxon name changes
+- DwC occurrences of field occurrences and asserted distributions not rebuilt when a taxon name relationship changes, e.g. synonymy
+
+[#5229]: https://github.com/SpeciesFileGroup/taxonworks/issues/5229
+
+## [0.68.1] - 2026-12-14
+
+### Added
+
+- Add modal to the type material panel to create a taxon determination after creating a type, if one doesn't already exist. [#5210]
+- Radial annotator: Add edit option to identifiers annotator [#5221]
+
+### Changed
+
+- Browse taxon name: Soft validations are loaded automatically when the filter is active. [#5227]
+
+### Fixed
+
+- TaxonName filter by id not being passed through to batch operations
+- Taxon determination panel doesn't preserve the correct order when users reorder the list before creating determinations.
+- Searching for an AssertedDistribution by its internal id [#4780]
+- Browse OTU doesn't load OTUs without a taxon name [#5219]
+- Light table: releasing the space bar after panning triggers the last clicked toolbar button
+- /api/v1/taxon_names/:id/inventory/summary endpoint doesn't show the subject's original combination. [#5230]
+- /api/v1/taxon_names/:id/inventory/catalog endpoint and Paper catalog show "classified as" names in original combination instead of current form [#5230]
+
+[#4780]: https://github.com/SpeciesFileGroup/taxonworks/issues/4780
+[#5210]: https://github.com/SpeciesFileGroup/taxonworks/issues/5210
+[#5219]: https://github.com/SpeciesFileGroup/taxonworks/issues/5219
+[#5221]: https://github.com/SpeciesFileGroup/taxonworks/issues/5221
+[#5227]: https://github.com/SpeciesFileGroup/taxonworks/issues/5227
+[#5230]: https://github.com/SpeciesFileGroup/taxonworks/issues/5230
+
+## [0.68.0] - 2026-12-04
+
+### Added
+
+- Organizations can be tagged
+- Require type and description to initiate DwC Importer [#5198]
+- `api/v1/preparation_types.json|csv`
+- Occurrences importer: Cite imported Otu, TaxonName, CollectionObject, FieldOccurrence, CollectingEvent, and TypeMaterial records via `TW:<Model>:source_id`, `TW:<Model>:source_pages`, and `TW:<Model>:source_is_original` (e.g. `TW:TaxonName:source_id`) [#2153]
 - Asserted distribution batch load: `pages` and `is_original` columns, and an option to make the citation of each new asserted distribution original [#5186]
-- Light table task
-- Match Sources task (match citation strings to Sources in TaxonWorks)
+- Light table task [#42]
+- Match Sources task (match citation strings to Sources in TaxonWorks) [#5002]
 - Filter images: with/without attribution facet
 - Filter sounds: attribution facets (creator, editor, owner, copyright holder, license, copyright year, with/without attribution)
 - Browse OTU: synonyms to descendants panel
@@ -22,20 +69,31 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 - Replaced the jQuery tablesorter plugin with a native sorter.
 - System news bar: titles are now always underlined and the whole bar is clickable, making it clear that news items are links
 - `/api/v1/otus/:id/taxonomy`: include non-synonym invalid names in OTU taxonomy inventory descendant [#5201]
+- Uniformized some UI labels: always use the full "Data Attributes" when referring to a model's user-created Data Attributes, use just "Attributes" when referring to non-DataAttribute/built-in model values [#4974]
 - Updated Ruby gems
 
 ### Fixed
 
+- Fixed some annotator scoping issues (e.g. Verifiers showing up on Community data)
+- Restore Batch Descriptor preview functionality [#5185]
+- Serial name change doesn't cascade to Source cached [#5192]
 - Darwin Core Media Extension Preview
 - Browse OTU link in OTU show page (Report) and taxon determination links not loading the OTU in the task
 - Pinboard buttons do not synchronize across browser tabs [#5167]
 - Fix some table columns sorting by text rather than number (Project page's 'last seen', 'time in project'; Data tab list tables' 'last updated'; Downloads list table's 'expires') [#5175]
 - Keyboard shortcuts: Alt key stays active after typing a character with an Alt + number [#5181]
-- Asserted distribution batch load only imported one citation per OTU/area pair [#5131]
+- Asserted distribution batch load could only import one citation per OTU/area pair [#5131]
 - Asserted distribution batch load: 'Preferred gazetteer' chosen for preview was not kept for create [#5186]
 - Include id of the existing Document when error message "Error uploading document: has already been taken" is shown
 - `api/v1/biological_associations/extended` error when a Biological Association isn't from and to an OTU
 
+[#42]: https://github.com/SpeciesFileGroup/taxonworks/issues/42
+[#2153]: https://github.com/SpeciesFileGroup/taxonworks/issues/2153
+[#4974]: https://github.com/SpeciesFileGroup/taxonworks/issues/4974
+[#5002]: https://github.com/SpeciesFileGroup/taxonworks/issues/5002
+[#5198]: https://github.com/SpeciesFileGroup/taxonworks/issues/5198
+[#5185]: https://github.com/SpeciesFileGroup/taxonworks/issues/5192
+[#5192]: https://github.com/SpeciesFileGroup/taxonworks/issues/5192
 [#5131]: https://github.com/SpeciesFileGroup/taxonworks/issues/5131
 [#5167]: https://github.com/SpeciesFileGroup/taxonworks/issues/5167
 [#5175]: https://github.com/SpeciesFileGroup/taxonworks/issues/5175
@@ -43,7 +101,7 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 [#5186]: https://github.com/SpeciesFileGroup/taxonworks/issues/5186
 [#5201]: https://github.com/SpeciesFileGroup/taxonworks/issues/5201
 
-## [0.67.0] - 2026-11-4
+## [0.67.0] - 2026-11-04
 
 ### Added
 
@@ -63,6 +121,7 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 - New source: Italic button to Abstract field
 - Taxon name pills to OTU tags
 - `/taxon_names/<id>/inventory/catalog` includes `nomenclatural_synonyms_otu_id`
+- Radial annotator: highlight annotations shared across projects on community data
 
 ### Changed
 
@@ -92,6 +151,7 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 - The PDF toolbar overlaps the scroll button
 - Outdated Names linker task from Filter Collection Objects reported wrong results for invalid names under a subgenus [#5115]
 - Improved coverage at https://rdoc.taxonworks.org/
+- Taxon determinations not consistently returned in position order
 
 [#200]: https://github.com/SpeciesFileGroup/taxonpages/issues/200
 [#5115]: https://github.com/SpeciesFileGroup/taxonworks/issues/5115
@@ -6716,7 +6776,9 @@ _Special thanks to Tom Klein for his amazing open-source contributions on this r
 - Loosing input page numbers when switching tabs on New Taxon Name task
 
 [#1532]: https://github.com/SpeciesFileGroup/taxonworks/issues/1532
-[unreleased]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.67.0...development
+[unreleased]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.68.1...development
+[0.68.1]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.68.0...v0.68.1
+[0.68.0]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.67.0...v0.68.0
 [0.67.0]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.66.1...v0.67.0
 [0.66.1]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.66.0...v0.66.1
 [0.66.0]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.65.0...v0.66.0

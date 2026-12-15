@@ -5,7 +5,7 @@ describe Serial, type: :model do
   let(:serial) { Serial.new }
 
   context 'associations' do
-    context 'belongs_to' do 
+    context 'belongs_to' do
       specify '.language' do
         expect(serial.language = Language.new).to be_truthy
       end
@@ -66,7 +66,7 @@ describe Serial, type: :model do
     let!(:eng) {FactoryBot.create(:english) }
     let!(:rus) {FactoryBot.create(:russian) }
     let!(:cre) {FactoryBot.create(:creole_eng) }
-    let(:s) {FactoryBot.build(:valid_serial) } 
+    let(:s) {FactoryBot.build(:valid_serial) }
 
     specify 'should be able to get & set language by 3 letter abbreviation' do
       s.language = Language.where(alpha_3_bibliographic: 'eng').first
@@ -79,7 +79,7 @@ describe Serial, type: :model do
     end
 
     specify 'should be able to get & set language by full name' do
-      s.language = eng 
+      s.language = eng
       expect(s.save).to be_truthy
       expect(s.primary_language_id).to eq(eng.id)
       expect(s.language.english_name).to eq('English')
@@ -182,6 +182,41 @@ describe Serial, type: :model do
         expect(@d.translations.order(:name).to_a).to eq([@a,@c])
       end
     end
+  end
+
+  context 'Source cached values' do
+    let(:original_serial) { FactoryBot.create(:valid_serial, name: 'Journal of Original Things') }
+    let!(:source) { FactoryBot.create(:valid_source_bibtex, serial: original_serial) }
+
+    specify 'source cached references serial name' do
+      expect(source.reload.cached).to match('Journal of Original Things')
+    end
+
+    specify 'updating serial name updates source cached' do
+      original_serial.update!(name: 'Journal of Renamed Things')
+      expect(source.reload.cached).to match('Journal of Renamed Things')
+      expect(source.cached).not_to match('Journal of Original Things')
+    end
+
+    specify 'updating serial name updates cached on all sources' do
+      source2 = FactoryBot.create(:valid_source_bibtex, title: 'Another title', serial: original_serial)
+      original_serial.update!(name: 'Journal of Renamed Things')
+      expect(source.reload.cached).to match('Journal of Renamed Things')
+      expect(source2.reload.cached).to match('Journal of Renamed Things')
+    end
+
+    specify 'updating serial name does not touch sources of other serials' do
+      other_source = FactoryBot.create(:valid_source_bibtex, serial: FactoryBot.create(:valid_serial, name: 'Other Journal'))
+      original_serial.update!(name: 'Journal of Renamed Things')
+      expect(other_source.reload.cached).to match('Other Journal')
+    end
+
+    specify 'updating a non-name attribute does not rebuild source cached' do
+      source.update_column(:cached, 'stale')
+      original_serial.update!(publisher: 'Some Publisher')
+      expect(source.reload.cached).to eq('stale')
+    end
+
   end
 
   context 'concerns' do

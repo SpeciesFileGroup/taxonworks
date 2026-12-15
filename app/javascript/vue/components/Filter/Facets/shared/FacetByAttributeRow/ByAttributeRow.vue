@@ -2,12 +2,12 @@
   <div class="flex-col gap-small padding-medium by-attribute-row">
     <div class="flex-separate">
       <div class="flex-col gap-small">
-        <label>Field</label>
+        <label>Attribute</label>
         <select
           v-model="attribute.fieldName"
           class="normal-input"
         >
-          <option :value="null">Select a field</option>
+          <option :value="null">Select an attribute</option>
           <option
             v-for="(type, name) in fieldNames"
             :key="type"

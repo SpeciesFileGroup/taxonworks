@@ -1,5 +1,6 @@
 <template>
   <autocomplete
+    ref="autocompleteRef"
     :array-list="lists.all"
     label="name"
     time="0"
@@ -10,6 +11,7 @@
 </template>
 
 <script setup>
+import { onMounted, useTemplateRef } from 'vue'
 import Autocomplete from '@/components/ui/Autocomplete.vue'
 
 const props = defineProps({
@@ -20,4 +22,10 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['select'])
+
+const autocompleteRef = useTemplateRef('autocompleteRef')
+
+onMounted(() => {
+  autocompleteRef.value?.setFocus()
+})
 </script>

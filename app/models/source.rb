@@ -195,6 +195,7 @@ class Source < ApplicationRecord
   include Shared::Notes
   include Shared::SharedAcrossProjects
   include Shared::Tags
+  include Shared::IsData::HasRoles # Community data with roles includes here
   include Shared::HasPapertrail
   include Shared::BiologicalAssociationIndexHooks
   include SoftValidation

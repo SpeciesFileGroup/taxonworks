@@ -1,9 +1,17 @@
-# Concern for models that annotate BOTH project and community data
+# Concern for models that annotate BOTH project and community data.
+#
+# The purpose of this module is to force the annotations on Community data to become community shared. No other
+# functionality should be included.
+#
+# To enumerate in IRB:
+#  ObjectSpace.each_object(Class).select { |c| c.ancestors.include?(Shared::DualAnnotator) }
+#
+#  Identifier (all), AlternateValue, DataAttribute (InternalAttribute, ImportAttribute) are always project
 #
 module Shared::DualAnnotator
   extend ActiveSupport::Concern
 
-  # Annotations on these objects are always COMMUNITY
+  # All annotations types on these objects are always COMMUNITY
   ALWAYS_COMMUNITY = [ 'GeographicArea', 'Person', 'Serial', 'Source', 'Organization', 'Repository'].freeze
 
   included do

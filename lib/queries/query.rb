@@ -103,11 +103,6 @@ module Queries
     end
   end
 
-  #  ----
-
-
-
-
   def no_terms?
     terms.blank?
   end

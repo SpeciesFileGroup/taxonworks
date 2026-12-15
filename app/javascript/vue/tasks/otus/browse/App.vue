@@ -33,7 +33,7 @@
         </ul>
       </div>
     </div>
-    <template v-if="otuStore.otu && otuStore.taxonName">
+    <template v-if="otuStore.otu">
       <HeaderBar
         ref="headerBar"
         class="separate-bottom"
@@ -246,6 +246,9 @@ function loadOtu({ id }) {
 
 function showForRanks(section) {
   const rankGroup = section.rankGroup
+
+  if (section.taxonName && !otuStore.taxonName) return false
+
   return rankGroup
     ? otuStore.taxonName
       ? ShowForThisGroup(rankGroup, otuStore.taxonName)

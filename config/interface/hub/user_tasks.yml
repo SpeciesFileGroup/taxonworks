@@ -586,7 +586,7 @@ images_packager_task:
   description: 'Bundle Images into size-limited download packages.'
 project_data_task:
   hub: true
-  name: 'Project data overview and download'
+  name: 'Project download and overview'
   related:
   categories:
   status: prototype
@@ -924,7 +924,7 @@ field_synchronize_task:
   related:
   categories:
   status: prototype
-  description: 'Batch edit or synchronize the values in one or two fields or data-attributes.'
+  description: 'Batch edit or synchronize the values in one or two attributes or data attributes.'
 collecting_events_spatial_summary_task:
   hub: false
   name: 'Collecting Event Spatial Summary'

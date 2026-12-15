@@ -2,6 +2,38 @@ require 'rails_helper'
 
 describe Queries::AssertedDistribution::Autocomplete, type: :model do
 
+  context 'exact id' do
+    let(:otu) { FactoryBot.create(:valid_otu) }
+    let(:ba) { FactoryBot.create(:valid_biological_association) }
+    let!(:otu_ad) { FactoryBot.create(:valid_asserted_distribution, asserted_distribution_object: otu) }
+    let!(:ba_ad) { FactoryBot.create(:valid_asserted_distribution, asserted_distribution_object: ba) }
+
+    specify 'finds an AssertedDistribution of an Otu by its id' do
+      q = Queries::AssertedDistribution::Autocomplete.new(otu_ad.id.to_s, project_id:)
+      expect(q.autocomplete).to include(otu_ad)
+    end
+
+    specify 'finds an AssertedDistribution of a BiologicalAssociation by its id' do
+      q = Queries::AssertedDistribution::Autocomplete.new(ba_ad.id.to_s, project_id:)
+      expect(q.autocomplete).to include(ba_ad)
+    end
+
+    specify 'ranks the exact id match first' do
+      named_otu = FactoryBot.create(:valid_otu, name: ba_ad.id.to_s)
+      named_otu_ad = FactoryBot.create(:valid_asserted_distribution, asserted_distribution_object: named_otu)
+
+      q = Queries::AssertedDistribution::Autocomplete.new(ba_ad.id.to_s, project_id:)
+      expect(q.autocomplete).to eq([ba_ad, named_otu_ad])
+    end
+
+    specify 'respects restrict_to' do
+      q = Queries::AssertedDistribution::Autocomplete.new(
+        ba_ad.id.to_s, project_id:, restrict_to: ::AssertedDistribution.where(id: otu_ad.id)
+      )
+      expect(q.autocomplete).to_not include(ba_ad)
+    end
+  end
+
   specify '#autocomplete_biological_association' do
     subject_otu = FactoryBot.create(:valid_otu, name: 'Zzyzxbasubjectotu')
     ba = FactoryBot.create(:valid_biological_association, biological_association_subject: subject_otu)

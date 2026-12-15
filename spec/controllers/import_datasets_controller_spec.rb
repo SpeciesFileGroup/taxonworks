@@ -31,7 +31,11 @@ RSpec.describe ImportDatasetsController, type: :controller do
   # ImportDataset. As you add validations to ImportDataset, be sure to
   # adjust the attributes here as well.
   let(:valid_attributes) {
-    { source: fixture_file_upload((Rails.root + 'spec/files/import_datasets/dwca_occurrences.txt'), 'text/plain'), description: 'Testing' }
+    {
+      source: fixture_file_upload((Rails.root + 'spec/files/import_datasets/dwca_occurrences.txt'), 'text/plain'),
+      description: 'Testing',
+      import_settings: { row_type: ImportDataset::DarwinCore::OCCURRENCES_ROW_TYPE }
+    }
   }
 
   let(:invalid_attributes) {
@@ -80,7 +84,7 @@ RSpec.describe ImportDatasetsController, type: :controller do
         {
           source: fixture_file_upload(Rails.root.join('spec/files/import_datasets/literal_quotes.tsv'), 'text/tab-separated-values'),
           description: 'Literal quotes regression',
-          import_settings: { col_sep: "\t", quote_char: 'none' }
+          import_settings: { row_type: ImportDataset::DarwinCore::OCCURRENCES_ROW_TYPE, col_sep: "\t", quote_char: 'none' }
         }
       end
 
@@ -116,6 +120,17 @@ RSpec.describe ImportDatasetsController, type: :controller do
       it "redirects to the created import_dataset" do
         post :create, params: {import_dataset: valid_attributes}, session: valid_session
         expect(response).to redirect_to(ImportDataset.last.becomes(ImportDataset))
+      end
+    end
+
+    context 'without a dataset type (row_type)' do
+      it 'does not create an ImportDataset' do
+        expect {
+          post :create, params: { import_dataset: valid_attributes.except(:import_settings) }, format: :json
+        }.not_to change(ImportDataset, :count)
+
+        expect(response).to have_http_status(422)
+        expect(JSON.parse(response.body)['source'].join(' ')).to include('dataset type (row_type) must be selected')
       end
     end
 

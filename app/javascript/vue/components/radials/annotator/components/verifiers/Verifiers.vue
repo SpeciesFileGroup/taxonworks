@@ -73,15 +73,19 @@ function createRole(id) {
     role_object_type: props.objectType
   }
 
-  Role.create({ role }).then(({ body }) => {
-    addToList(body)
-  })
+  Role.create({ role })
+    .then(({ body }) => {
+      addToList(body)
+    })
+    .catch(() => {})
 }
 
 function removeRole(role) {
-  Role.destroy(role.id).then((_) => {
-    removeFromList(role)
-  })
+  Role.destroy(role.id)
+    .then((_) => {
+      removeFromList(role)
+    })
+    .catch(() => {})
 }
 
 Role.where({

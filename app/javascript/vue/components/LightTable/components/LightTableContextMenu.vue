@@ -220,9 +220,15 @@
       <div class="lt-context-menu__section">
         <LightTableMenuItem
           label="Select all"
-          shortcut="Ctrl+A"
+          :shortcut="selectAllShortcut"
           :disabled="!lightTable.items.length"
           @click="lightTable.selectOnly(lightTable.items.map((it) => it.id))"
+        />
+        <LightTableMenuItem
+          label="Invert selection"
+          :shortcut="invertShortcut"
+          :disabled="!lightTable.items.length"
+          @click="lightTable.invertSelection()"
         />
         <LightTableMenuItem
           label="Clear selection"
@@ -250,6 +256,7 @@
 
 <script setup>
 import { inject, computed, ref } from 'vue'
+import { capitalize, getPlatformKey } from '@/helpers'
 import LightTableMenu from './LightTableMenu.vue'
 import LightTableMenuItem from './LightTableMenuItem.vue'
 import LightTableSubmenu from './LightTableSubmenu.vue'
@@ -285,6 +292,9 @@ const menuRef = ref(null)
 const target = ref(null)
 
 const regionLabel = computed(() => labels.value.region.toLowerCase())
+const platformKey = capitalize(getPlatformKey())
+const selectAllShortcut = `${platformKey}+A`
+const invertShortcut = `${platformKey}+I`
 const selectedItems = computed(() => lightTable.selectedItems.value)
 
 const region = computed(() =>

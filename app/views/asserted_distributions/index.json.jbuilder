@@ -1,9 +1,10 @@
-if extend_response_with('otu')
-  if extend_response_with('taxonomy')
-    @asserted_distributions = @asserted_distributions.includes(otu: :taxon_name)
-  else
-    @asserted_distributions = @asserted_distributions.includes(:otu)
-  end
+if extend_response_with('taxonomy')
+  @asserted_distributions = @asserted_distributions.includes(:dwc_occurrence)
+end
+
+if extend_response_with('asserted_distribution_object')
+  @asserted_distributions =
+    @asserted_distributions.includes(:asserted_distribution_object)
 end
 
 if extend_response_with('asserted_distribution_shape')
