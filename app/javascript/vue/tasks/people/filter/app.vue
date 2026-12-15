@@ -5,7 +5,7 @@
       :url-request="urlRequest"
       :object-type="PERSON"
       :pagination="pagination"
-      :button-unify="false"
+      :button-unify="{ route: RouteNames.UnifyPeople, max: UNIFY_PEOPLE_MAX }"
       :selected-ids="sortedSelectedIds"
       v-model:append="append"
       v-model="parameters"
@@ -58,6 +58,8 @@ import VIcon from '@/components/ui/VIcon/index.vue'
 import useFilter from '@/shared/Filter/composition/useFilter.js'
 import { ATTRIBUTES } from './constants/attributes.js'
 import { PERSON } from '@/constants/index.js'
+import { UNIFY_PEOPLE_MAX } from '@/tasks/unify/people/constants/maxPeople.js'
+import { RouteNames } from '@/routes/routes'
 import { People } from '@/routes/endpoints'
 import { ref } from 'vue'
 

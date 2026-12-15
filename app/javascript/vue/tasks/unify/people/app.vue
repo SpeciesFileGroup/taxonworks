@@ -74,6 +74,7 @@ import { GetterNames } from './store/getters/getters'
 import { MutationNames } from './store/mutations/mutations'
 import { useStore } from 'vuex'
 import { computed, ref, onBeforeMount } from 'vue'
+import { UNIFY_PEOPLE_MAX } from './constants/maxPeople.js'
 
 defineOptions({
   name: 'UnifyPeople'
@@ -114,8 +115,20 @@ const spinnerMessage = computed(() =>
 onBeforeMount(() => {
   const urlParams = new URLSearchParams(window.location.search)
   const personId = urlParams.get('person_id')
+  const personIds = [
+    ...new Set(
+      urlParams.getAll('person_id[]').filter((id) => /^\d+$/.test(id))
+    )
+  ].map(Number)
 
-  if (/^\d+$/.test(personId)) {
+  if (personIds.length > UNIFY_PEOPLE_MAX) {
+    TW.workbench.alert.create(
+      `Unify people accepts at most ${UNIFY_PEOPLE_MAX} people at once, none were loaded.`,
+      'error'
+    )
+  } else if (personIds.length) {
+    store.dispatch(ActionNames.LoadPeople, personIds)
+  } else if (/^\d+$/.test(personId)) {
     getPerson(personId)
   }
 })
