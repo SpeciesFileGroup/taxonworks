@@ -4,7 +4,7 @@
     color="primary"
     :disabled="disabled"
     @click="() => openUnify(false)"
-    @contextmenu="() => openUnify(true)"
+    @contextmenu.prevent="() => openUnify(true)"
     :title="title"
   >
     <VIcon
@@ -70,6 +70,6 @@ function openUnify(newTab) {
   const { route, idParam } = unifyTarget.value
   const params = props.ids.map((id) => `${idParam}[]=${id}`).join('&')
 
-  window.open(`${route}?${params}`, newTab ? '_blank' : 'self')
+  window.open(`${route}?${params}`, newTab ? '_blank' : '_self')
 }
 </script>
