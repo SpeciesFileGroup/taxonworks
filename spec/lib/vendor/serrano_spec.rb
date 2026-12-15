@@ -1,6 +1,7 @@
 require 'rails_helper'
 
 describe Vendor::Serrano, type: :model, group: [:sources] do
+  include VcrHelpers
 
   # needs VCR
   context '#new_from_citation' do
@@ -189,23 +190,6 @@ describe Vendor::Serrano, type: :model, group: [:sources] do
       expect(html).to include(
         'Watson', 'Crick', '1953', article_title, '10.1038/171737a0', '&amp;', '<i>Nature</i>'
       )
-    end
-  end
-
-
-  #TODO: Improve this, retry on network problems, not any exception.
-  def use_cassette_with_retry(name, &block)
-    attempts = 0
-
-    begin
-      attempts += 1
-
-      VCR.use_cassette(name, record_on_error: false, &block)
-    rescue => e
-      raise if attempts >= 6
-
-      sleep(2**(attempts - 1))
-      retry
     end
   end
 
