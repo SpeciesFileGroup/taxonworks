@@ -1,6 +1,7 @@
 require 'rails_helper'
 
 describe Source::Verbatim, type: :model, group: :sources do
+  include VcrHelpers
 
   let(:verbatim_source) { Source::Verbatim.new }
   let(:citation) { '111111111111111111111111111111' }
@@ -67,7 +68,7 @@ describe Source::Verbatim, type: :model, group: :sources do
     specify '#generate_bibtex for a non-resolvable reference returns false' do
       verbatim_source.update(verbatim: citation)
 
-      VCR.use_cassette('verbatim_source_is_not_resolvable') do
+      use_cassette_with_retry('verbatim_source_is_not_resolvable') do
         expect(verbatim_source.generate_bibtex).to be_falsey
       end
     end
@@ -79,20 +80,20 @@ describe Source::Verbatim, type: :model, group: :sources do
       end
 
       specify '#generate_bibtex for a non-resolvable reference returns a Source::Bibtex instance' do
-        VCR.use_cassette('verbatim_source_is_resolvable') do
+        use_cassette_with_retry('verbatim_source_is_resolvable') do
           expect(verbatim_source.generate_bibtex).to be_truthy
         end
       end
 
       specify '#to_bibtex 1' do
-        VCR.use_cassette('verbatim_source_is_resolvable') do
+        use_cassette_with_retry('verbatim_source_is_resolvable') do
           expect(verbatim_source.send(:to_bibtex)).to be_truthy
           expect(verbatim_source.type).to eq('Source::Bibtex')
         end
       end
 
       specify '#convert_to_bibtex 1' do
-        VCR.use_cassette('verbatim_source_is_resolvable') do
+        use_cassette_with_retry('verbatim_source_is_resolvable') do
           verbatim_source.convert_to_bibtex = true
           verbatim_source.save!
           expect(verbatim_source.type).to eq('Source::Bibtex')
@@ -100,7 +101,7 @@ describe Source::Verbatim, type: :model, group: :sources do
       end
 
       specify '#convert_to_bibtex 2' do
-        VCR.use_cassette('verbatim_source_is_resolvable') do
+        use_cassette_with_retry('verbatim_source_is_resolvable') do
           verbatim_source.convert_to_bibtex = nil 
           verbatim_source.save!
           expect(verbatim_source.type).to eq('Source::Verbatim')

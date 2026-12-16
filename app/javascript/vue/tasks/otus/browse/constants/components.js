@@ -24,7 +24,8 @@ export const PANEL_COMPONENTS = {
   PanelDescendants: {
     component: PanelDescendants,
     title: 'Descendants',
-    status: 'prototype'
+    status: 'prototype',
+    taxonName: true
   },
   PanelDepictions: {
     component: PanelDepictions,

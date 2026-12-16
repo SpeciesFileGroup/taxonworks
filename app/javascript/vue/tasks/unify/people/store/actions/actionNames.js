@@ -4,6 +4,7 @@ const ActionNames = {
   FindPeople: 'findPeople',
   FindMatchPeople: 'findMatchPeople',
   FlipPeople: 'flipPeople',
+  LoadPeople: 'loadPeople',
   MergePeople: 'mergePeople',
   ProcessMerge: 'processMerge',
   ResetStore: 'resetStore',
