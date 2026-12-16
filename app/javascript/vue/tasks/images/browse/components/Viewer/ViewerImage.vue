@@ -43,7 +43,7 @@
       />
     </g>
 
-    <ViewerScalebarOverlay
+    <VScalebar
       v-if="pixelsToCentimeters"
       :x="viewport.width / 2 - scalebarOverlay.screenWidth / 2"
       :y="viewport.height - 24"
@@ -55,7 +55,7 @@
 
 <script setup>
 import { ref, computed } from 'vue'
-import { useEventListener } from '@/composables'
+import { scalebarLabel, useEventListener } from '@/composables'
 
 import {
   useAutoScalebar,
@@ -72,7 +72,7 @@ import {
 } from '../../composables'
 
 import MeasurementLayer from './Measurement/MeasurementLayer.vue'
-import ViewerScalebarOverlay from './ViewerScalebarOverlay.vue'
+import VScalebar from '@/components/ui/VScalebar/VScalebar.vue'
 
 const props = defineProps({
   imageUrl: { type: String, required: true },
@@ -131,7 +131,7 @@ const scalebarOverlay = computed(() => {
   const cm = autoScale.value.cm
 
   return {
-    label: cm < 1 ? `${cm * 10} mm` : `${cm} cm`,
+    label: scalebarLabel(cm),
     screenWidth: autoScale.value.px
   }
 })

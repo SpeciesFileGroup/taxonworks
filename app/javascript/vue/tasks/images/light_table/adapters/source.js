@@ -15,6 +15,7 @@ export function imageToSource(
     alt: image.image_original_filename || `Image ${image.id}`,
     mediaWidth: image.width,
     mediaHeight: image.height,
+    pixelsPerUnit: image.pixels_to_centimeter || null,
     viewBox,
     clipPath,
     meta: {

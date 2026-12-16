@@ -1,4 +1,4 @@
-export * from './useAutoScalebar'
+export * from '@/composables/useAutoScalebar'
 export * from './useEraseMode'
 export * from './useMeasureMode'
 export * from './usePan'

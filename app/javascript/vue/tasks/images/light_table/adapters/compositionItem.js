@@ -2,8 +2,10 @@ import { itemBaseSize } from '@/components/LightTable'
 import { objectToSource } from './source'
 
 const PRECISION = 100
+const ZOOM_PRECISION = 10000
 
-const round = (n) => Math.round(n * PRECISION) / PRECISION
+const round = (n, precision = PRECISION) =>
+  Math.round(n * precision) / precision
 
 export const itemKey = (id) => `item-${id}`
 export const regionKey = (id) => `group-${id}`
@@ -98,7 +100,7 @@ export function itemAttributes(compositionItem) {
     z: compositionItem.z || 0,
     width: compositionItem.width || null,
     height: compositionItem.height || null,
-    zoom: round(compositionItem.zoom || 1),
+    zoom: round(compositionItem.zoom || 1, ZOOM_PRECISION),
     rotation_z: round(compositionItem.rotation_z || 0),
     opacity: compositionItem.opacity == null ? 100 : compositionItem.opacity,
     svg_view_box: compositionItem.svg_view_box || null,

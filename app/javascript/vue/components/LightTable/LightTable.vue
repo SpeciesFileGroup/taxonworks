@@ -36,6 +36,12 @@
           v-bind="slotProps"
         />
       </template>
+      <template #canvas-overlay="slotProps">
+        <slot
+          name="canvas-overlay"
+          v-bind="slotProps"
+        />
+      </template>
     </LightTableCanvas>
     <LightTableContextMenu
       ref="contextMenuRef"
@@ -241,6 +247,10 @@ defineExpose({
   assignToRegion: lightTable.assignToRegion,
   packRegion: lightTable.packRegion,
   arrangeStacks: lightTable.arrangeStacks,
+  scalableItems: lightTable.scalableItems,
+  matchScale: lightTable.matchScale,
+  scaleSpread: lightTable.scaleSpread,
+  sharedCanvasPixelsPerUnit: lightTable.sharedCanvasPixelsPerUnit,
   exportImage: (opts) =>
     lightTable.exportImage({
       unnamedRegion: `Unnamed ${labels.value.region.toLowerCase()}`,

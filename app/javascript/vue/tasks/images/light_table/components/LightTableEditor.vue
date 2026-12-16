@@ -28,6 +28,17 @@
               @arrange="arrangeStacks"
             />
           </LightTableToolbarGroup>
+          <LightTableToolbarGroup>
+            <ScaleControl
+              :items="layoutItems"
+              :selected-ids="selectedIds"
+              @match="(partitions) => lightTableRef.matchScale(partitions)"
+            />
+            <ScalebarMenu
+              v-model="scalebarOptions"
+              :disabled="!hasScale"
+            />
+          </LightTableToolbarGroup>
           <LightTableToolbarGroup end>
             <ExportControl
               :light-table="lightTableRef"
@@ -35,6 +46,26 @@
               :disabled="!layoutItems.length"
             />
           </LightTableToolbarGroup>
+        </template>
+        <template #item-overlay="{ item }">
+          <ItemScalebar
+            v-if="scalebarOptions.item"
+            :item="item"
+          />
+          <ItemScaleRank
+            v-if="scalebarOptions.rank"
+            :item="item"
+            :spread="scaleSpread"
+          />
+        </template>
+        <template #canvas-overlay="{ zoom }">
+          <GlobalScalebar
+            v-if="scalebarOptions.table"
+            :table-scale="tableScale"
+            :zoom="zoom"
+            :is-matching="isMatching"
+            @match="matchAll"
+          />
         </template>
         <template #item-context-menu="{ items }">
           <ItemContextMenu
@@ -77,7 +108,8 @@ import { Image } from '@/routes/endpoints'
 import { LightTable, LightTableToolbarGroup } from '@/components/LightTable'
 import { ANATOMICAL_PART, IMAGE } from '@/constants'
 import { DETERMINABLE_TYPES } from '../adapters/applyOtu'
-import { DRAG_TYPE, LABELS } from '../constants'
+import { hasScale as itemHasScale, scaleTargets } from '../adapters/scale'
+import { DRAG_TYPE, LABELS, SCALEBAR_DEFAULTS } from '../constants'
 import { imageKey, objectToSource } from '../adapters/source'
 import useStore from '../store/store'
 import SaveBar from './SaveBar.vue'
@@ -87,9 +119,16 @@ import ItemContextMenu from './ItemContextMenu.vue'
 import ApplyOtuModal from './ApplyOtuModal.vue'
 import ArrangeControl from './ArrangeControl.vue'
 import ExportControl from './ExportControl.vue'
+import ScaleControl from './ScaleControl.vue'
+import ScalebarMenu from './ScalebarMenu.vue'
+import ItemScalebar from './ItemScalebar.vue'
+import ItemScaleRank from './ItemScaleRank.vue'
+import GlobalScalebar from './GlobalScalebar.vue'
 import RadialAnnotator from '@/components/radials/annotator/annotator.vue'
 import RadialNavigator from '@/components/radials/navigation/radial.vue'
 import { useRadialOpener } from '../composables/useRadialOpener'
+import { useScaleMatch } from '../composables/useScaleMatch'
+import { useTableScale } from '../composables/useTableScale'
 
 const MAX_FILTER_IMAGES = 500
 const DROP_OFFSET = 20
@@ -112,6 +151,7 @@ const store = useStore()
 const lightTableRef = ref(null)
 const selectedIds = ref([])
 const isApplyOtuVisible = ref(false)
+const scalebarOptions = ref({ ...SCALEBAR_DEFAULTS })
 const { radial, radialRef, openRadial } = useRadialOpener()
 
 const layoutItems = computed(() => store.layout?.items || [])
@@ -122,6 +162,13 @@ const placedKeys = computed(
       layoutItems.value.map((it) => imageKey(it.meta.objectId))
     )
 )
+
+const hasScale = computed(() => layoutItems.value.some(itemHasScale))
+
+const scaleSpread = computed(() => lightTableRef.value?.scaleSpread() ?? null)
+
+const tableScale = useTableScale({ lightTable: lightTableRef, selectedIds })
+const { isLoading: isMatching, partitionsBy } = useScaleMatch()
 
 const selectedItems = computed(() => {
   const ids = new Set(selectedIds.value)
@@ -201,6 +248,12 @@ function onOtuApplied({ hasDeterminations }) {
 
   isApplyOtuVisible.value = false
   loadDepictions([...ids])
+}
+
+async function matchAll() {
+  const items = scaleTargets(layoutItems.value, selectedIds.value)
+
+  lightTableRef.value.matchScale(await partitionsBy('all', items))
 }
 
 function arrangeStacks(stacks) {

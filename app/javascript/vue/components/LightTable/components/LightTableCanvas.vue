@@ -39,6 +39,10 @@
         :style="marqueeStyle"
       />
     </div>
+    <slot
+      name="canvas-overlay"
+      :zoom="lightTable.viewport.state.zoom"
+    />
   </div>
 </template>
 

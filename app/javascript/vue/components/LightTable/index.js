@@ -5,6 +5,7 @@ import LightTableSubmenu from './components/LightTableSubmenu.vue'
 import LightTableToolbarGroup from './components/LightTableToolbarGroup.vue'
 
 export { MAX_ITEM_WIDTH, itemBaseSize } from './composables/useLightTable.js'
+export { itemCanvasPixelsPerUnit } from './utils/geometry.js'
 export {
   LightTable,
   LightTableMenu,

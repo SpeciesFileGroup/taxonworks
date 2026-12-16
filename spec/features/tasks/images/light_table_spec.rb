@@ -409,6 +409,87 @@ describe 'Light table task', type: :feature do
       item = Layout::LightTable.find_by(name: 'From OTU').composition_items.first
       expect(item.composition_item_object).to eq(depiction.image)
     end
+
+    context 'with images that have a scale', js: true do
+      let(:housekeeping) { {by: @user, project: @project} }
+      let(:light_table) { FactoryBot.create(:valid_layout_light_table, **housekeeping) }
+      let(:images) do
+        [37.3, 412.9].map do |pixels_to_centimeter|
+          FactoryBot.create(:tiny_random_image, pixels_to_centimeter:, **housekeeping)
+        end
+      end
+      let!(:items) do
+        images.each_with_index.map do |image, i|
+          LayoutItem::LightTableItem.create!(
+            composition: light_table, composition_item_object: image,
+            x: i * 300, y: 0, width: 200, height: 200, **housekeeping
+          )
+        end
+      end
+
+      before do
+        visit light_table_task_path(composition_id: light_table.id)
+        expect(page).to have_css('.lt-item', count: 2)
+      end
+
+      specify 'their scales are matched and saved as the item zoom' do
+        click_button 'Match scale'
+        find('.lt-menu-item', text: 'All').click
+        click_button 'Save'
+        expect(page).to have_text('All changes saved')
+
+        scales = items.zip(images).map do |item, image|
+          image.pixels_to_centimeter * item.reload.width * item.zoom / image.width
+        end
+        expect(scales.max / scales.min).to be < 1.02
+      end
+
+      specify 'scalebars on each image and the resolution rank are opt-in' do
+        expect(page).not_to have_css('.light-table-item-scalebar')
+        expect(page).not_to have_css('.light-table-item-scale-rank')
+
+        click_button 'Scalebars'
+        check 'On each image'
+        check 'Resolution rank'
+
+        expect(page).to have_css('.light-table-item-scalebar', count: 2)
+        expect(page).to have_css('.light-table-item-scale-rank', text: 'max')
+        expect(page).to have_css('.light-table-item-scale-rank', text: 'min')
+      end
+
+      specify 'the global scalebar asks to match scales until they are shared' do
+        within('.light-table-global-scalebar') do
+          expect(page).not_to have_css('svg')
+          click_button 'Scales differ · Match scale'
+          expect(page).to have_css('svg')
+          expect(page).not_to have_text('Selection')
+        end
+
+        click_button 'Save'
+        expect(page).to have_text('All changes saved')
+        visit light_table_task_path(composition_id: light_table.id)
+        expect(page).to have_css('.lt-item', count: 2)
+        expect(page).to have_css('.light-table-global-scalebar svg')
+      end
+
+      specify 'the global scalebar measures the selection when only it shares a scale' do
+        first('.lt-item').click
+
+        within('.light-table-global-scalebar') do
+          expect(page).to have_css('svg')
+          expect(page).to have_text('Selection')
+        end
+      end
+    end
+
+    specify 'scale options are disabled when no image has a scale', js: true do
+      image = FactoryBot.create(:tiny_random_image, by: @user, project: @project)
+      visit light_table_task_path(image_id: [image.id])
+
+      expect(page).to have_css('.lt-item', count: 1)
+      expect(page).to have_button('Match scale', disabled: true)
+      expect(page).to have_button('Scalebars', disabled: true)
+    end
 =end
   end
 end

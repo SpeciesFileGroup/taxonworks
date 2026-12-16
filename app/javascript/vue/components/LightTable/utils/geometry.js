@@ -1,3 +1,5 @@
+import { parseViewBox } from './svg.js'
+
 export const REGION_HEADER_H = 26
 export const REGION_PAD = 20
 export const REGION_EMPTY_W = 320
@@ -79,4 +81,16 @@ export function fitSize(w, h, maxWidth) {
   const factor = w > maxWidth ? maxWidth / w : 1
 
   return { w: w * factor, h: h * factor }
+}
+
+export function itemMediaWidth(item) {
+  return parseViewBox(item.viewBox)?.w || item.mediaWidth || null
+}
+
+export function itemCanvasPixelsPerUnit(item) {
+  const mediaWidth = itemMediaWidth(item)
+
+  if (!item.pixelsPerUnit || !mediaWidth) return null
+
+  return (item.pixelsPerUnit * item.w * item.scale) / mediaWidth
 }

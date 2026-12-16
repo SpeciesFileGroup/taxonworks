@@ -6,6 +6,8 @@ import {
   fitSize,
   gridDimsForCount,
   itemAABB,
+  itemCanvasPixelsPerUnit,
+  itemMediaWidth,
   pointInArea,
   regionAreaFor,
   unionBounds
@@ -70,6 +72,7 @@ function makeItem(img, z) {
     mediaHeight: img.mediaHeight ?? null,
     viewBox: img.viewBox ?? null,
     clipPath: img.clipPath ?? null,
+    pixelsPerUnit: img.pixelsPerUnit ?? null,
     w,
     h,
     loaded,
@@ -82,6 +85,15 @@ function makeItem(img, z) {
     z: img.z ?? z,
     regionId: img.regionId ?? null
   }
+}
+
+function median(values) {
+  const sorted = [...values].sort((a, b) => a - b)
+  const middle = Math.floor(sorted.length / 2)
+
+  return sorted.length % 2
+    ? sorted[middle]
+    : (sorted[middle - 1] + sorted[middle]) / 2
 }
 
 function makeRegion(r, paletteColor) {
@@ -555,6 +567,44 @@ export function useLightTable() {
     })
   }
 
+  function scalableItems(ids = items.map((it) => it.id)) {
+    return ids.map(findById).filter((it) => it && itemCanvasPixelsPerUnit(it))
+  }
+
+  function matchScale(partitions) {
+    partitions.forEach((ids) => {
+      const list = scalableItems(ids)
+      if (!list.length) return
+
+      const target = median(list.map(itemCanvasPixelsPerUnit))
+
+      list.forEach((it) => {
+        it.scale = (target * itemMediaWidth(it)) / (it.pixelsPerUnit * it.w)
+      })
+    })
+  }
+
+  function scaleSpread(ids = items.map((it) => it.id)) {
+    const values = scalableItems(ids).map((it) => it.pixelsPerUnit)
+
+    return values.length
+      ? { min: Math.min(...values), max: Math.max(...values) }
+      : null
+  }
+
+  function sharedCanvasPixelsPerUnit(
+    ids = items.map((it) => it.id),
+    { tolerance = 0.01 } = {}
+  ) {
+    const values = scalableItems(ids).map(itemCanvasPixelsPerUnit)
+    if (!values.length) return null
+
+    const min = Math.min(...values)
+    const max = Math.max(...values)
+
+    return max - min <= min * tolerance ? (min + max) / 2 : null
+  }
+
   async function exportImage({
     format = 'png',
     unnamedRegion = 'Unnamed region'
@@ -609,6 +659,7 @@ export function useLightTable() {
         label: it.label,
         viewBox: it.viewBox,
         clipPath: it.clipPath,
+        pixelsPerUnit: it.pixelsPerUnit,
         meta: it.meta
       })),
       regions: regions.map((r) => ({
@@ -761,6 +812,10 @@ export function useLightTable() {
     claimSelected,
     packRegion,
     arrangeStacks,
+    scalableItems,
+    matchScale,
+    scaleSpread,
+    sharedCanvasPixelsPerUnit,
     exportImage,
     regionArea,
     regionColor,

@@ -3,7 +3,7 @@ import { ANATOMICAL_PART, OTU } from '@/constants'
 import { stacksByOtu } from '../adapters/arrange'
 import { loadAnatomicalPartOrigins, loadCurrentOtuIds } from './useApplyOtu'
 
-async function otuStacks(items) {
+export async function otuStacks(items) {
   const depictions = items.flatMap((it) => it.meta.depictions || [])
   const otuLabels = new Map()
 
