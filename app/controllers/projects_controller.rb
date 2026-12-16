@@ -146,9 +146,16 @@ class ProjectsController < ApplicationController
       return
     end
 
-    # Best-effort: name that sorts first alphabetically and is unique
-    stamp = Time.now.utc.strftime('%Y-%m-%d:%H_%M_%S')
-    name = "0 - #{sessions_current_user.name}'s quick project #{stamp}"
+    # Best-effort: name that sorts near the top alphabetically and is unique
+    # (numbered per user per day).
+    prefix = "0 - #{sessions_current_user.name}'s quick project " \
+      "#{Time.now.utc.strftime('%Y-%m-%d')}:"
+    n = Project
+      .where('name LIKE ?', "#{Project.sanitize_sql_like(prefix)}%")
+      .pluck(:name)
+      .map { |name| name.delete_prefix(prefix).to_i }
+      .max.to_i + 1
+    name = "#{prefix}#{n}"
 
     @project = Project.new(name: name)
     #@project.set_new_api_access_token = true

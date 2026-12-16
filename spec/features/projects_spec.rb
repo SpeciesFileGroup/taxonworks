@@ -226,18 +226,32 @@ describe 'Project Handling', type: :feature do
         visit user_path(@user)
       end
 
-      specify 'a non-administrator user can create, administer and land in a quick project' do
+      specify 'a regular (non-site-admin) user can create a quick project, ' \
+        'becoming its project administrator' do
         expect {
           click_button 'Create a quick project'
         }.to change { Project.count }.by(1)
 
         project = Project.order(:id).last
-        expect(project.name).to start_with("0 - #{@user.name}'s quick project")
+        expect(project.name).to eq(
+          "0 - #{@user.name}'s quick project " \
+          "#{Time.now.utc.strftime('%Y-%m-%d')}:1"
+        )
         expect(
           ProjectMember.find_by(project:, user: @user).is_project_administrator
         ).to be true
         expect(page).to have_content(project.name)
         expect(page).to have_content('Quick project created and selected.')
+      end
+
+      specify 'a second quick project the same day gets the next number' do
+        click_button 'Create a quick project'
+        visit user_path(@user)
+        click_button 'Create a quick project'
+
+        expect(Project.order(:id).last.name).to end_with(
+          "#{Time.now.utc.strftime('%Y-%m-%d')}:2"
+        )
       end
     end
   end
