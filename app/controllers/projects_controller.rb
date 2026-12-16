@@ -140,7 +140,7 @@ class ProjectsController < ApplicationController
 
   # POST /projects/quick_create
   def quick_create
-    if !(Rails.env.development? || Settings.sandbox_mode?)
+    if !Settings.development_or_sandbox?
       redirect_to root_path,
         alert: 'Quick project is only available in development and sandboxes!'
       return
@@ -171,7 +171,8 @@ class ProjectsController < ApplicationController
 
     redirect_to select_project_path(@project), notice: 'Quick project created and selected.'
   rescue ActiveRecord::RecordInvalid => e
-    redirect_to projects_path, alert: "Could not create quick project: #{e.record.errors.full_messages.to_sentence}"
+    redirect_to root_path, alert: 'Could not create quick project: ' \
+      "#{e.record.errors.full_messages.to_sentence}"
   end
 
   private

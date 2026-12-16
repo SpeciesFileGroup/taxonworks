@@ -101,6 +101,11 @@ module Settings
     @@sandbox_mode
   end
 
+  # @return [Boolean]
+  def self.development_or_sandbox?
+    Rails.env.development? || sandbox_mode?
+  end
+
   # @return [String]
   def self.sandbox_commit_sha
     @@sandbox_commit_sha
