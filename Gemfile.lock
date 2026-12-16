@@ -736,7 +736,7 @@ GEM
       rake (~> 13.0)
       rmagick (~> 6.0)
       rtesseract (~> 3.1)
-    stringio (3.2.2)
+    stringio (3.2.3)
     strscan (3.2.0)
     taxonifi (0.6.2)
       csv (~> 3.3.5)
@@ -1233,7 +1233,7 @@ CHECKSUMS
   sprockets-es6 (0.9.2) sha256=c383e06a234dfe5f15f3b9d59bd47471ef653133ea87308961087c69f7800814
   sprockets-rails (3.5.2) sha256=a9e88e6ce9f8c912d349aa5401509165ec42326baf9e942a85de4b76dbc4119e
   sqed (0.8.3) sha256=8a2a565a6af1ae1f61b8f27b587c08fcbd7525c9dc2455640f4b0aada85be200
-  stringio (3.2.2) sha256=19ce388e43850eb4b346472acaa6c273913329216e3f2c971cb832a618aef9e8
+  stringio (3.2.3) sha256=a1efa290dd9230be713d21ea2108c34683e18b9a3e1a35c0dda62d9cda760be3
   strscan (3.2.0) sha256=602853681e6952472a74f79f3d50cdaac7dc23bdf658587d9505b8130af2f114
   taxonifi (0.6.2) sha256=34c3ed572be4e40e92ddd89e2037c9d4a6005854bffa33ecc9000f0edda11887
   terrapin (1.1.1) sha256=9cae91045cffe5764b2c02ed10ddd847c580346ddd193870558e99891fd75329
