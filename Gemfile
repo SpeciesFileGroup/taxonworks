@@ -221,5 +221,5 @@ end
 
 group :production do
   # gem 'execjs', '~> 2.8.1' - from babel, no need to force here.
-  gem 'passenger', '~> 6.1.0'
+  gem 'passenger', '~> 6.3.0'
 end

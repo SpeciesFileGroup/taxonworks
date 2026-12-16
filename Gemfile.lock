@@ -444,7 +444,7 @@ GEM
       ast (~> 2.4.1)
       racc
     parslet (2.0.0)
-    passenger (6.1.8)
+    passenger (6.3.0)
       logger (>= 1.7.0)
       rack (>= 1.6.13)
       rackup (>= 1.0.1)
@@ -881,7 +881,7 @@ DEPENDENCIES
   paperclip-meta!
   parallel (~> 1.23)
   parallel_tests
-  passenger (~> 6.1.0)
+  passenger (~> 6.3.0)
   pdf-reader (~> 2.2)
   pg (~> 1.1)
   postgresql_cursor (~> 0.6.1)
@@ -1123,7 +1123,7 @@ CHECKSUMS
   parallel_tests (5.9.0) sha256=593169873cfeefe54f233103238cb3b078320e6eac0155d0f1107b39233f98f8
   parser (3.3.14.0) sha256=62f8f76af7b919425ee2d811880e9dcb8011ab40bfd59970dfb583141697e58f
   parslet (2.0.0) sha256=d45130695d39b43d7e6a91f4d2ec66b388a8d822bae38de9b4de9a5fbde1f606
-  passenger (6.1.8) sha256=01e9b5173048aceb1dcfaeea92bbc7f90ef045ca4240fe98ed2bcddbb6a67a1f
+  passenger (6.3.0) sha256=c753883e1fb8a44e53a9716a80e865299beb88a49ba5966897effc2a87354b88
   pdf-core (0.10.0) sha256=0a5d101e2063c01e3f941e1ee47cbb97f1adfc1395b58372f4f65f1300f3ce91
   pdf-reader (2.16.0) sha256=bf1b5564c085264d8279bde3cf1467778b75841494d20c0fe7da3dad475f3732
   pg (1.7.1) sha256=e03adf331a67554b3123289a562878089f630d434a00c6980098ef54c2a70f42
