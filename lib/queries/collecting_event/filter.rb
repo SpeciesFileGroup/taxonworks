@@ -16,6 +16,7 @@ module Queries
       include Queries::Concerns::Geo
       include Queries::Concerns::Notes
       include Queries::Concerns::Protocols
+      include Queries::Concerns::Roles
       include Queries::Concerns::Tags
       include Queries::Helpers
 
@@ -303,33 +304,14 @@ module Queries
         ::CollectingEvent.where(collection_objects ? subquery : subquery.not)
       end
 
-      # TODO: dry with Source, TaxonName, etc.
       def collector_id_facet
         return nil if collector_id.empty?
-        o = table
-        r = ::Role.arel_table
 
-        a = o.alias('a_')
-        b = o.project(a[Arel.star]).from(a)
-
-        c = r.alias('r1')
-
-        b = b.join(c, Arel::Nodes::OuterJoin)
-          .on(
-            a[:id].eq(c[:role_object_id])
-          .and(c[:role_object_type].eq('CollectingEvent'))
-          .and(c[:type].eq('Collector'))
-          )
-
-        e = c[:id].not_eq(nil)
-        f = c[:person_id].in(collector_id)
-
-        b = b.where(e.and(f))
-        b = b.group(a['id'])
-        b = b.having(a['id'].count.eq(collector_id.length)) if collector_id_all
-        b = b.as('col_z_')
-
-        ::CollectingEvent.joins(Arel::Nodes::InnerJoin.new(b, Arel::Nodes::On.new(b['id'].eq(o['id']))))
+        ::CollectingEvent.where(
+          id: people_in_role(
+            ::CollectingEvent, :collector_roles, collector_id, all: collector_id_all
+          ).select(:id)
+        )
       end
 
       def wkt_facet

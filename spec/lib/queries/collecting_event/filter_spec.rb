@@ -93,6 +93,35 @@ describe Queries::CollectingEvent::Filter, type: :model, group: [:collecting_eve
     expect(query.all.map(&:id)).to contain_exactly(ce2.id)
   end
 
+  context 'people in roles' do
+    let(:p1) { FactoryBot.create(:valid_person) }
+    let(:p2) { FactoryBot.create(:valid_person) }
+
+    context '#collector_id' do
+      before do
+        Collector.create!(person: p1, role_object: ce1)
+        Collector.create!(person: p2, role_object: ce1)
+        Collector.create!(person: p1, role_object: ce2)
+      end
+
+      specify 'any' do
+        query.collector_id = [p1.id]
+        expect(query.all).to contain_exactly(ce1, ce2)
+      end
+
+      specify 'any of several' do
+        query.collector_id = [p1.id, p2.id]
+        expect(query.all).to contain_exactly(ce1, ce2)
+      end
+
+      specify 'all' do
+        query.collector_id = [p1.id, p2.id]
+        query.collector_id_all = true
+        expect(query.all).to contain_exactly(ce1)
+      end
+    end
+  end
+
   specify 'auto added accessors 1' do
     expect(query).to respond_to(:field_notes)
   end
