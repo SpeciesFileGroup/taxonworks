@@ -75,6 +75,7 @@ import { MutationNames } from './store/mutations/mutations'
 import { useStore } from 'vuex'
 import { computed, ref, onBeforeMount } from 'vue'
 import { UNIFY_PEOPLE_MAX } from './constants/maxPeople.js'
+import { pluralize } from '@/helpers/strings.js'
 
 defineOptions({
   name: 'UnifyPeople'
@@ -106,11 +107,13 @@ const mergeList = computed({
 const settings = computed(() => store.getters[GetterNames.GetSettings])
 const requestState = computed(() => store.getters[GetterNames.GetRequestState])
 
-const spinnerMessage = computed(() =>
-  requestState.value.isLoading
-    ? 'Loading...'
-    : `Merging... ${mergeList.value.length} persons remaining...`
-)
+const spinnerMessage = computed(() => {
+  if (requestState.value.isLoading) return 'Loading...'
+
+  const remaining = mergeList.value.length
+
+  return `Merging... ${remaining} ${pluralize(remaining, 'person', 'people')} remaining...`
+})
 
 onBeforeMount(() => {
   const urlParams = new URLSearchParams(window.location.search)

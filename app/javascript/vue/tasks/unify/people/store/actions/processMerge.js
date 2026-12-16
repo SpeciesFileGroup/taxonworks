@@ -34,6 +34,9 @@ export default ({ state, commit }) => {
       })
       .catch(() => {})
       .finally(() => {
+        // Keep the spinner's "remaining" count in step with the queue
+        commit(MutationNames.SetMergePeople, [...mergeList])
+
         if (mergeList.length) {
           processMerge(mergeList)
         } else {
