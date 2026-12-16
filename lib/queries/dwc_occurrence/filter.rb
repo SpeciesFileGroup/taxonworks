@@ -131,21 +131,16 @@ module Queries
       end
 
       def all_georeferenced_by
-        co = ::DwcOccurrence
-          .joins("JOIN collection_objects co on co.id = dwc_occurrences.dwc_occurrence_object_id AND dwc_occurrences.dwc_occurrence_object_type = 'CollectionObject'")
-          .joins('JOIN georeferences g on g.collecting_event_id = co.collecting_event_id')
-          .joins("JOIN roles r on r.role_object_id = g.id AND r.role_object_type = 'Georeference' AND r.type = 'Georeferencer'")
-          .where(r: {person_id:})
-          .distinct
+        queries = [::CollectionObject, ::FieldOccurrence].map do |klass|
+          q = "::Queries::#{klass.name}::Filter".constantize.new(georeferencer_id: person_id).all
 
-        fo = ::DwcOccurrence
-          .joins("JOIN field_occurrences fo ON fo.id = dwc_occurrences.dwc_occurrence_object_id AND dwc_occurrences.dwc_occurrence_object_type = 'FieldOccurrence'")
-          .joins('JOIN georeferences g on g.collecting_event_id = fo.collecting_event_id')
-          .joins("JOIN roles r on r.role_object_id = g.id AND r.role_object_type = 'Georeference' AND r.type = 'Georeferencer'")
-          .where(r: {person_id:})
-          .distinct
+          ::DwcOccurrence.where(
+            dwc_occurrence_object_type: klass.name,
+            dwc_occurrence_object_id: q.select(:id)
+          )
+        end
 
-        ::Queries.union(::DwcOccurrence, [co, fo])
+        ::Queries.union(::DwcOccurrence, queries)
       end
 
       def all_collected_by
