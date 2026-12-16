@@ -104,7 +104,7 @@ gem 'rack-proxy', '< 1.0'
 gem 'csl', '~> 2.0'
 gem 'bibtex-ruby', '~> 6.0'
 gem 'citeproc-ruby', '~> 2.0'
-gem 'csl-styles', '~> 2.0.1'
+gem 'csl-styles', '~> 2.1.0'
 gem 'serrano', '~> 1.4'
 # gem 'latex-decode', '~> 0.2.2'
 gem 'pdf-reader', '~> 2.2'
@@ -149,7 +149,7 @@ gem 'nexus_parser', '~> 1.2.2'
 gem 'gnfinder', '>= 1.0.4'
 
 # Minor Utils/helpers
-gem 'amazing_print', '~> 2.0'
+gem 'amazing_print', '~> 3.0'
 gem 'chronic', '~> 0.10.2'
 gem 'chunky_png', '~> 1.4.0'
 gem 'indefinite_article', '~> 0.2.4'
@@ -188,7 +188,7 @@ group :development do
   # gem 'tunemygc'
   gem 'better_errors', '~> 2.9'
   gem 'binding_of_caller'
-  gem 'brakeman', '~> 7.1',  require: false
+  gem 'brakeman', '~> 8.1',  require: false
   gem 'guard-rspec', '~> 4.7.3', require: false
   gem 'rubocop', '~> 1.20'
   gem 'rubocop-faker', '~> 1.3'
