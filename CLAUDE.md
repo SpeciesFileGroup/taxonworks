@@ -17,6 +17,7 @@ TaxonWorks is a Biodiversity Informatics workbench.
 - Tests: `spec/ARCHITECTURE.md`
 - Javascript: `app/javascript/ARCHITECTURE.md`
 - Style: `app/assets/stylesheets/ARCHITECTURE.md` (also contains rules for `app/javascript/` styles)
+- Library code placement (`lib/vendor/` vs `lib/utilities/`): `lib/ARCHITECTURE.md`
 - Queries and filters `lib/queries/ARCHITECTURE.md`
 - Exports: `lib/export/ARCHITECTURE.md`
 - Autoselects: `lib/autoselect/ARCHITECTURE.md`

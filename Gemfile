@@ -164,7 +164,7 @@ gem 'asciidoctor', '~> 2.0'
 # gem 'asciidoctor-epub3', '~> 1.5'
 
 # www
-gem 'wikidata-client', '~> 0.1.0', require: 'wikidata'
+gem 'faraday', '~> 2.2'
 
 # Maintenance
 gem 'parallel', '~> 1.23'
