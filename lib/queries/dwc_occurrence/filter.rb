@@ -144,12 +144,12 @@ module Queries
       end
 
       def all_collected_by
-        ::DwcOccurrence
-          .joins("JOIN collection_objects co on co.id = dwc_occurrences.dwc_occurrence_object_id AND dwc_occurrences.dwc_occurrence_object_type = 'CollectionObject'")
-          .joins('JOIN collecting_events ce on co.collecting_event_id = ce.id')
-          .joins("JOIN roles r on r.role_object_id = ce.id AND r.role_object_type = 'CollectingEvent' AND r.type = 'Collector'")
-          .where(r: {person_id:})
-          .distinct
+        co = ::Queries::CollectionObject::Filter.new(collector_id: person_id).all
+
+        ::DwcOccurrence.where(
+          dwc_occurrence_object_type: 'CollectionObject',
+          dwc_occurrence_object_id: co.select(:id)
+        )
       end
 
       def all_observed_by

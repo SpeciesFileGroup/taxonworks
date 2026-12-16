@@ -35,6 +35,34 @@ describe Queries::DwcOccurrence::Filter, type: :model, group: [:dwc_occurrence] 
     expect(query.all).to contain_exactly(s.dwc_occurrence, f.dwc_occurrence)
   end
 
+  specify '#person_id collector' do
+    p = FactoryBot.create(:valid_person)
+    c = FactoryBot.create(:valid_collecting_event)
+    Collector.create!(person: p, role_object: c)
+
+    s = Specimen.create!(collecting_event: c)
+    f = FactoryBot.create(:valid_field_occurrence, collecting_event: c)
+    Specimen.create!
+
+    query.person_id = [p.id]
+
+    expect(query.all).to contain_exactly(s.dwc_occurrence, f.dwc_occurrence)
+  end
+
+  specify '#all_collected_by' do
+    p = FactoryBot.create(:valid_person)
+    c = FactoryBot.create(:valid_collecting_event)
+    Collector.create!(person: p, role_object: c)
+
+    s = Specimen.create!(collecting_event: c)
+    FactoryBot.create(:valid_field_occurrence, collecting_event: c) # FOs are "observed by"
+    Specimen.create!
+
+    query.person_id = [p.id]
+
+    expect(query.send(:all_collected_by)).to contain_exactly(s.dwc_occurrence)
+  end
+
   specify '#year' do
     c = FactoryBot.create(:valid_collecting_event, start_date_year: '1920')
     s = Specimen.create!(collecting_event: c)
