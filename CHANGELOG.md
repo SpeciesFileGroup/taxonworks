@@ -10,6 +10,7 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 ### Added
 
 - `extend[]=taxonomy` on `/api/v1/asserted_distributions`, OTU objects only [#5229]
+- Unify people button on Filter People, to send from 2-50 checked people to the Unify People task [#5232]
 
 ### Changed
 
@@ -51,6 +52,7 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 [#5221]: https://github.com/SpeciesFileGroup/taxonworks/issues/5221
 [#5227]: https://github.com/SpeciesFileGroup/taxonworks/issues/5227
 [#5230]: https://github.com/SpeciesFileGroup/taxonworks/issues/5230
+[#5232]: https://github.com/SpeciesFileGroup/taxonworks/issues/5232
 
 ## [0.68.0] - 2026-12-04
 
