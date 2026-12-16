@@ -3,7 +3,29 @@
     <span>Editing image</span><%= link_to 'Show', @image, data: {icon: "show"}, "class" => "small-icon" %>
   </div>
   <div class="content">
-    <%= render 'form' %>
+    <%= image_tag(@image.image_file.url(:medium)) %>
+    <p><%= @image.width %> x <%= @image.height %> px</p>
+
+    <%= form_for(@image) do |f| %>
+      <%= render 'shared/errors', object: @image %>
+
+      <div class="field label-above">
+        <%= f.label :pixels_to_centimeter, data: {help: 'Number of pixels in one centimeter of the original image, used to draw scale bars. Leave blank if the scale is unknown.'} %>
+        <%= f.number_field :pixels_to_centimeter, step: 'any', min: 0 %>
+      </div>
+
+      <div class="actions">
+        <%= f.submit %>
+      </div>
+    <% end %>
   </div>
 </div>
 
+<div class="panel panels-container">
+  <div class="title action-line">
+    <span>Replace image file</span>
+  </div>
+  <div class="content">
+    <%= render 'form' %>
+  </div>
+</div>

@@ -97,6 +97,7 @@ class Image < ApplicationRecord
   validates_attachment_content_type :image_file, content_type: /\Aimage\/.*\Z/
   validates_attachment_presence :image_file
   validate :image_dimensions_too_short
+  validates :pixels_to_centimeter, numericality: { greater_than: 0 }, allow_nil: true
 
   validates_uniqueness_of :image_file_fingerprint, scope: :project_id
 
