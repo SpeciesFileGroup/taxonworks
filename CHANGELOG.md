@@ -1,4 +1,4 @@
-# Changelog
+
 
 All (hopefully) notable changes to this project will be documented in this file.
 
@@ -9,13 +9,15 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 
 ### Added
 
+- Solid Cache (`Rails.cache`) and Solid Cable (Action Cable) on a new `solid` database [#5195]
+
+### Changed
+
+- BREAKING: `config/database.yml` is now multi-database (`primary`, `solid`) in every environment. Update your local, untracked `database.yml` from `config/database.yml.example`, then run `bin/rails db:create db:migrate` (creates and migrates the new `taxonworks_solid_<environment>` databases). In test also run `RAILS_ENV=test bin/rails db:create db:migrate`.
+- Production (Kubernetes, see `config/docker/database.yml.erb`): create a dedicated role and a `taxonworks_solid` database owned by it on the `POSTGRES_HOST` server (or grant the role `CREATEDB`), then set `POSTGRES_SOLID_USER`, `POSTGRES_SOLID_PASSWORD` (and optionally `POSTGRES_SOLID_DB`). Check `max_connections`, each replica now connects to two databases.
+- The `solid` database holds only cache/cable data. It is not backed up and `tw:db:dump`/`tw:db:restore` never touch it.
 - `extend[]=taxonomy` on `/api/v1/asserted_distributions`, OTU objects only [#5229]
 - Unify people button on Filter People, to send from 2-50 checked people to the Unify People task [#5232]
-
-### Changed
-
-### Changed
-
 - Automatically remove expired download records and their stored files.
 
 ### Fixed
@@ -58,6 +60,7 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 
 ### Added
 
+- Light table task
 - Organizations can be tagged
 - Require type and description to initiate DwC Importer [#5198]
 - `api/v1/preparation_types.json|csv`
@@ -101,6 +104,7 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 [#5185]: https://github.com/SpeciesFileGroup/taxonworks/issues/5192
 [#5192]: https://github.com/SpeciesFileGroup/taxonworks/issues/5192
 [#5131]: https://github.com/SpeciesFileGroup/taxonworks/issues/5131
+[#5195]: https://github.com/SpeciesFileGroup/taxonworks/issues/5195
 [#5167]: https://github.com/SpeciesFileGroup/taxonworks/issues/5167
 [#5175]: https://github.com/SpeciesFileGroup/taxonworks/issues/5175
 [#5181]: https://github.com/SpeciesFileGroup/taxonworks/issues/5181
