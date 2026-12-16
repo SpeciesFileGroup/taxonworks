@@ -194,7 +194,10 @@ describe 'Project Handling', type: :feature do
       end
     end
   end
+
   describe 'POST /projects/quick_create' do
+    include ActiveSupport::Testing::TimeHelpers
+
     before { sign_in_user }
 
     context 'when not in development or sandbox mode' do
@@ -222,6 +225,7 @@ describe 'Project Handling', type: :feature do
 
     context 'when in sandbox mode' do
       before do
+        freeze_time # names are dated; don't let a spec straddle midnight
         allow(Settings).to receive(:sandbox_mode?).and_return(true)
         visit user_path(@user)
       end
