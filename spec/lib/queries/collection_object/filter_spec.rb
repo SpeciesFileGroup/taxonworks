@@ -626,6 +626,17 @@ describe Queries::CollectionObject::Filter, type: :model, group: [:geo, :collect
       expect(query.all.pluck(:id)).to contain_exactly(s.id)
     end
 
+    specify '#georeferencer_id' do
+      p = FactoryBot.create(:valid_person)
+      g = FactoryBot.create(:valid_georeference)
+      Georeferencer.create!(person: p, role_object: g)
+      s = Specimen.create!(collecting_event: g.collecting_event)
+      Specimen.create! # dummy to exclude
+
+      q = Queries::CollectionObject::Filter.new(georeferencer_id: [p.id])
+      expect(q.all).to contain_exactly(s)
+    end
+
     specify '#geo_shape_id GeographicArea' do
       ce1.update!(geographic_area: FactoryBot.create(:valid_geographic_area))
       query.base_collecting_event_query.geo_shape_id = [ce1.geographic_area.id]

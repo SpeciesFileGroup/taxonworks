@@ -120,6 +120,55 @@ describe Queries::CollectingEvent::Filter, type: :model, group: [:collecting_eve
         expect(query.all).to contain_exactly(ce1)
       end
     end
+
+    context '#georeferencer_id' do
+      let(:g1) { FactoryBot.create(:valid_georeference, collecting_event: ce1) }
+      let(:g2) { FactoryBot.create(:valid_georeference, collecting_event: ce1) }
+      let(:g3) { FactoryBot.create(:valid_georeference, collecting_event: ce2) }
+
+      before do
+        Georeferencer.create!(person: p1, role_object: g1)
+        Georeferencer.create!(person: p2, role_object: g1)
+        Georeferencer.create!(person: p1, role_object: g2)
+        Georeferencer.create!(person: p2, role_object: g3)
+      end
+
+      specify 'any' do
+        query.georeferencer_id = [p1.id]
+        expect(query.all).to contain_exactly(ce1)
+      end
+
+      specify 'any of several' do
+        query.georeferencer_id = [p1.id, p2.id]
+        expect(query.all).to contain_exactly(ce1, ce2)
+      end
+
+      specify 'all, on a single georeference' do
+        query.georeferencer_id = [p1.id, p2.id]
+        query.georeferencer_id_all = true
+        expect(query.all).to contain_exactly(ce1)
+      end
+
+      specify 'all, not across georeferences' do
+        # ce1: p1 on g1 and p2 on g2, but no single georeference by both
+        g1.georeferencer_roles.where(person: p2).destroy_all
+        g2.georeferencer_roles.destroy_all
+        Georeferencer.create!(person: p2, role_object: g2)
+        # ce2: g3 by both
+        Georeferencer.create!(person: p1, role_object: g3)
+
+        query.georeferencer_id = [p1.id, p2.id]
+        query.georeferencer_id_all = true
+        expect(query.all).to contain_exactly(ce2)
+      end
+
+      specify 'from params' do
+        q = Queries::CollectingEvent::Filter.new(
+          ActionController::Parameters.new(georeferencer_id: [p1.id.to_s])
+        )
+        expect(q.all).to contain_exactly(ce1)
+      end
+    end
   end
 
   specify 'auto added accessors 1' do

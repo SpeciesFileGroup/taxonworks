@@ -25,6 +25,17 @@ describe Queries::FieldOccurrence::Filter, type: :model, group: [:field_occurren
     end
   end
 
+  specify 'georeferencer_id (base collecting event query)' do
+    p = FactoryBot.create(:valid_person)
+    g = FactoryBot.create(:valid_georeference)
+    Georeferencer.create!(person: p, role_object: g)
+    f = FactoryBot.create(:valid_field_occurrence, collecting_event: g.collecting_event)
+    FactoryBot.create(:valid_field_occurrence)
+
+    q = Queries::FieldOccurrence::Filter.new(georeferencer_id: [p.id])
+    expect(q.all).to contain_exactly(f)
+  end
+
   context 'determinations and hierarchical search' do
     let!(:ce) { FactoryBot.create(:valid_collecting_event) }
 
