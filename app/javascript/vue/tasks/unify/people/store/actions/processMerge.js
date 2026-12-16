@@ -40,15 +40,19 @@ export default ({ state, commit }) => {
         if (mergeList.length) {
           processMerge(mergeList)
         } else {
-          People.find(selectedPerson.id, { extend: ['roles', 'role_counts'] }).then(
-            ({ body }) => {
+          People.find(selectedPerson.id, { extend: ['roles', 'role_counts'] })
+            .then(({ body }) => {
               commit(MutationNames.SetSelectedPerson, body)
+            })
+            .catch(() => {})
+            .finally(() => {
+              // The merges are done server-side whether or not the reload
+              // of the kept person succeeded
               commit(MutationNames.SetFoundPeople, foundPeople)
               commit(MutationNames.SetMatchPeople, matchPeople)
               commit(MutationNames.SetMergePeople, [])
               state.requestState.isMerging = false
-            }
-          )
+            })
         }
       })
   }
