@@ -133,6 +133,53 @@ RSpec.describe Download, type: :model do
     end
   end
 
+  describe '.remove_expired' do
+    it 'removes expired rows and their files during the job worker loop' do
+      expired = Download.create!(valid_attributes.merge(expires: 1.day.ago))
+      expired_without_file = Download.create!(valid_attributes_no_file.merge(expires: 1.day.ago))
+      unexpired = download
+
+      worker = Delayed::Worker.new
+      Delayed::Worker.lifecycle.run_callbacks(:loop, worker) {}
+
+      expect(Download.unscoped.exists?(expired.id)).to be false
+      expect(Download.unscoped.exists?(expired_without_file.id)).to be false
+      expect(expired.file_path.exist?).to be false
+      expect(Download.exists?(unexpired.id)).to be true
+      expect(unexpired.file_path.exist?).to be true
+    end
+
+    it 'keeps a row for retry if its file cannot be removed' do
+      expired = Download.create!(valid_attributes.merge(expires: 1.day.ago))
+      other_expired = Download.create!(valid_attributes.merge(expires: 1.day.ago))
+      directory = expired.file_path.dirname
+      allow(FileUtils).to receive(:rm_r).and_call_original
+      allow(FileUtils).to receive(:rm_r).with(directory).and_raise(Errno::EACCES)
+
+      Download.remove_expired
+
+      expect(Download.unscoped.exists?(expired.id)).to be true
+      expect(expired.file_path.exist?).to be true
+      expect(Download.unscoped.exists?(other_expired.id)).to be false
+
+      allow(FileUtils).to receive(:rm_r).with(directory).and_call_original
+      Download.remove_expired
+
+      expect(Download.unscoped.exists?(expired.id)).to be false
+      expect(expired.file_path.exist?).to be false
+    end
+
+    it 'does not recreate a file when an export finishes after its download was removed' do
+      pending_download = Download.find(download_no_file.id)
+      download_no_file.update_column(:expires, 1.day.ago)
+      Download.remove_expired
+
+      pending_download.update!(source_file_path: Rails.root.join('spec/files/downloads/Sample.zip'))
+
+      expect(pending_download.file_path.exist?).to be false
+    end
+  end
+
   specify 'API_BUILDABLE_DOWNLOAD_TYPES' do
     # Yes this list needs to be updated by hand (so that we don't copy-paste a
     # new Download class and make it publicly downloadable by mistake).
