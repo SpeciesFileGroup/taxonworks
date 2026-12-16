@@ -74,6 +74,8 @@ import { GetterNames } from './store/getters/getters'
 import { MutationNames } from './store/mutations/mutations'
 import { useStore } from 'vuex'
 import { computed, ref, onBeforeMount } from 'vue'
+import { UNIFY_PEOPLE_MAX } from './constants/maxPeople.js'
+import { pluralize } from '@/helpers/strings.js'
 
 defineOptions({
   name: 'UnifyPeople'
@@ -105,17 +107,31 @@ const mergeList = computed({
 const settings = computed(() => store.getters[GetterNames.GetSettings])
 const requestState = computed(() => store.getters[GetterNames.GetRequestState])
 
-const spinnerMessage = computed(() =>
-  requestState.value.isLoading
-    ? 'Loading...'
-    : `Merging... ${mergeList.value.length} persons remaining...`
-)
+const spinnerMessage = computed(() => {
+  if (requestState.value.isLoading) return 'Loading...'
+
+  const remaining = mergeList.value.length
+
+  return `Merging... ${remaining} ${pluralize(remaining, 'person', 'people')} remaining...`
+})
 
 onBeforeMount(() => {
   const urlParams = new URLSearchParams(window.location.search)
   const personId = urlParams.get('person_id')
+  const personIds = [
+    ...new Set(
+      urlParams.getAll('person_id[]').filter((id) => /^\d+$/.test(id))
+    )
+  ].map(Number)
 
-  if (/^\d+$/.test(personId)) {
+  if (personIds.length > UNIFY_PEOPLE_MAX) {
+    TW.workbench.alert.create(
+      `Unify people accepts at most ${UNIFY_PEOPLE_MAX} people at once, none were loaded.`,
+      'error'
+    )
+  } else if (personIds.length) {
+    store.dispatch(ActionNames.LoadPeople, personIds)
+  } else if (/^\d+$/.test(personId)) {
     getPerson(personId)
   }
 })
