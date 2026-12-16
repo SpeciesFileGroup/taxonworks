@@ -194,4 +194,69 @@ describe 'Project Handling', type: :feature do
       end
     end
   end
+
+  describe 'POST /projects/quick_create' do
+    include ActiveSupport::Testing::TimeHelpers
+
+    before { sign_in_user }
+
+    context 'when not in development or sandbox mode' do
+      specify 'the user page has no quick project button' do
+        visit user_path(@user)
+        expect(page).to have_link('Edit')
+        expect(page).to_not have_button('Create a quick project')
+      end
+
+      specify 'posting directly creates no project' do
+        visit user_path(@user)
+        token = find('meta[name="csrf-token"]', visible: false)[:content]
+
+        expect {
+          page.driver.post quick_create_projects_path,
+            authenticity_token: token
+        }.to_not change { Project.count }
+
+        visit page.driver.response.location
+        expect(page).to have_content(
+          'Quick project is only available in development and sandboxes!'
+        )
+      end
+    end
+
+    context 'when in sandbox mode' do
+      before do
+        freeze_time # names are dated; don't let a spec straddle midnight
+        allow(Settings).to receive(:sandbox_mode?).and_return(true)
+        visit user_path(@user)
+      end
+
+      specify 'a regular (non-site-admin) user can create a quick project, ' \
+        'becoming its project administrator' do
+        expect {
+          click_button 'Create a quick project'
+        }.to change { Project.count }.by(1)
+
+        project = Project.order(:id).last
+        expect(project.name).to eq(
+          "0 - #{@user.name}'s quick project " \
+          "#{Time.now.utc.strftime('%Y-%m-%d')}:1"
+        )
+        expect(
+          ProjectMember.find_by(project:, user: @user).is_project_administrator
+        ).to be true
+        expect(page).to have_content(project.name)
+        expect(page).to have_content('Quick project created and selected.')
+      end
+
+      specify 'a second quick project the same day gets the next number' do
+        click_button 'Create a quick project'
+        visit user_path(@user)
+        click_button 'Create a quick project'
+
+        expect(Project.order(:id).last.name).to end_with(
+          "#{Time.now.utc.strftime('%Y-%m-%d')}:2"
+        )
+      end
+    end
+  end
 end

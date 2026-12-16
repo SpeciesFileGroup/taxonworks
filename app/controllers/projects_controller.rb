@@ -138,6 +138,43 @@ class ProjectsController < ApplicationController
     render json: { api_access_token: sessions_current_project&.api_access_token }
   end
 
+  # POST /projects/quick_create
+  def quick_create
+    if !Settings.development_or_sandbox?
+      redirect_to root_path,
+        alert: 'Quick project is only available in development and sandboxes!'
+      return
+    end
+
+    # Best-effort: name that sorts near the top alphabetically and is unique
+    # (numbered per user per day).
+    prefix = "0 - #{sessions_current_user.name}'s quick project " \
+      "#{Time.now.utc.strftime('%Y-%m-%d')}:"
+    n = Project
+      .where('name LIKE ?', "#{Project.sanitize_sql_like(prefix)}%")
+      .pluck(:name)
+      .map { |name| name.delete_prefix(prefix).to_i }
+      .max.to_i + 1
+    name = "#{prefix}#{n}"
+
+    @project = Project.new(name: name)
+    #@project.set_new_api_access_token = true
+
+    Project.transaction do
+      @project.save!
+      ProjectMember.create!(
+        project_id: @project.id,
+        user_id: sessions_current_user.id,
+        is_project_administrator: true
+      )
+    end
+
+    redirect_to select_project_path(@project), notice: 'Quick project created and selected.'
+  rescue ActiveRecord::RecordInvalid => e
+    redirect_to root_path, alert: 'Could not create quick project: ' \
+      "#{e.record.errors.full_messages.to_sentence}"
+  end
+
   private
 
   def set_project
