@@ -244,6 +244,7 @@ module ObservationMatrices::Export::NexmlHelper
                 'xsi:type' => 'ResourceMeta',
                 'rel' => 'foaf:depiction',
                 'about' => "row_#{r.id}",
+                # TODO: `image_file.url` is the Paperclip API, convert to Active Storage
                 'href' => short_url(d.image.image_file.url),  #  root_url + im.image_hash[depiction[:image_id]][:original],
                 # 'object' => observation_matrix_row_label_nexml(r), # label_for_otu(o) #  o.otu.otu_name, #  object[1][:object].otu_name,  -- redundant with label=""
                 'description' => dscr, #  descriptors[index][:name],
