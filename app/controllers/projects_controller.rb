@@ -141,7 +141,9 @@ class ProjectsController < ApplicationController
   # POST /projects/quick_create
   def quick_create
     if !(Rails.env.development? || Settings.sandbox_mode?)
-      redirect_to projects_path, alert: 'Quick project is only available in development and sandboxes!'
+      redirect_to root_path,
+        alert: 'Quick project is only available in development and sandboxes!'
+      return
     end
 
     # Best-effort: name that sorts first alphabetically and is unique

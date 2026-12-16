@@ -194,4 +194,51 @@ describe 'Project Handling', type: :feature do
       end
     end
   end
+  describe 'POST /projects/quick_create' do
+    before { sign_in_user }
+
+    context 'when not in development or sandbox mode' do
+      specify 'the user page has no quick project button' do
+        visit user_path(@user)
+        expect(page).to have_link('Edit')
+        expect(page).to_not have_button('Create a quick project')
+      end
+
+      specify 'posting directly creates no project' do
+        visit user_path(@user)
+        token = find('meta[name="csrf-token"]', visible: false)[:content]
+
+        expect {
+          page.driver.post quick_create_projects_path,
+            authenticity_token: token
+        }.to_not change { Project.count }
+
+        visit page.driver.response.location
+        expect(page).to have_content(
+          'Quick project is only available in development and sandboxes!'
+        )
+      end
+    end
+
+    context 'when in sandbox mode' do
+      before do
+        allow(Settings).to receive(:sandbox_mode?).and_return(true)
+        visit user_path(@user)
+      end
+
+      specify 'a non-administrator user can create, administer and land in a quick project' do
+        expect {
+          click_button 'Create a quick project'
+        }.to change { Project.count }.by(1)
+
+        project = Project.order(:id).last
+        expect(project.name).to start_with("0 - #{@user.name}'s quick project")
+        expect(
+          ProjectMember.find_by(project:, user: @user).is_project_administrator
+        ).to be true
+        expect(page).to have_content(project.name)
+        expect(page).to have_content('Quick project created and selected.')
+      end
+    end
+  end
 end
