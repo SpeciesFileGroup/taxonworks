@@ -1,0 +1,19 @@
+occurrenceID	basisOfRecord	TW:TaxonDetermination:otu_id	decimalLatitude	decimalLongitude	georeferencedBy	TW:Georeference:georeferencer_ids	georeferenceRemarks	eventID
+names	PreservedSpecimen	811300	40.1	-77.1	John Doe | Jane Smith		Assumed distance by road	
+names-reuse	PreservedSpecimen	811300	40.2	-77.2	John Doe			
+ids	PreservedSpecimen	811300	40.3	-77.3	Verbatim Label	 person/811302 | PERSON/811301 | person/811302 		
+missing-id	PreservedSpecimen	811300	40.4	-77.4		person/811399		
+organization	PreservedSpecimen	811300	40.5	-77.5		organization/811301		
+no-coordinates	PreservedSpecimen	811300			Nobody Here	person/811399	Remark without coordinates	
+none	PreservedSpecimen	811300	40.6	-77.6				
+event-seed	PreservedSpecimen	811300	40.7	-77.7		person/811301 | person/811302		GEO-EVENT-1
+event-match	PreservedSpecimen	811300	40.7	-77.7		 PERSON/811301 | person/811302 		GEO-EVENT-1
+event-mismatch	PreservedSpecimen	811300	40.7	-77.7		person/811302 | person/811301		GEO-EVENT-1
+event-names	PreservedSpecimen	811300	40.7	-77.7	Someone Else			GEO-EVENT-1
+bare-event-seed	PreservedSpecimen	811300						GEO-EVENT-2
+bare-event-match	PreservedSpecimen	811300				person/811301		GEO-EVENT-2
+unparseable	PreservedSpecimen	811300	40.8	-77.8	Smithsonian Institution			
+repeated-name	PreservedSpecimen	811300	40.9	-77.9	Repeat Person | Repeat Person			
+bare-ids	PreservedSpecimen	811300	40.91	-77.91		 811302 | 811301 | 811302 		
+bare-missing-id	PreservedSpecimen	811300	40.92	-77.92		811399		
+mixed-ids	PreservedSpecimen	811300	40.93	-77.93		811302 | person/811301		

@@ -14,6 +14,7 @@ import depictions from '../components/depictions/Depictions.vue'
 import extracts from '../components/extract/Main.vue'
 import AnatomicalParts from '../components/origin_relationship/create/anatomical_parts/AnatomicalParts.vue'
 import ConvertFO from '../components/collection_objects/ConvertFO.vue'
+import Georeferencers from '../components/georeferencers/Georeferencers.vue'
 
 export const SLICE = {
   data_attributes: dataAttributes,
@@ -29,7 +30,8 @@ export const SLICE = {
   origin_relationships: originRelationships,
   extracts,
   depictions,
-  convert_to_field_occurrence: ConvertFO
+  convert_to_field_occurrence: ConvertFO,
+  georeferencer_roles: Georeferencers
 }
 
 export const SLICES_BY_OBJECT_TYPE = {

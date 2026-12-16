@@ -33,6 +33,7 @@ class Note < ApplicationRecord
   include Shared::PolymorphicAnnotator
   include Shared::IsData
   include Shared::BiologicalAssociationIndexHooks
+  include Shared::DwcOccurrenceHooks
 
   polymorphic_annotates(:note_object)
   ignore_whitespace_on(:text)
@@ -65,6 +66,14 @@ class Note < ApplicationRecord
     return BiologicalAssociationIndex.none unless note_object_type == 'BiologicalAssociation'
 
     BiologicalAssociationIndex.where(biological_association_id: note_object_id)
+  end
+
+  # @return [ActiveRecord::Relation]
+  #   DwcOccurrence records that export this note (as georeferenceRemarks)
+  def dwc_occurrences
+    return ::DwcOccurrence.none if note_object_type != 'Georeference'
+
+    note_object&.dwc_occurrences || ::DwcOccurrence.none
   end
 
 end

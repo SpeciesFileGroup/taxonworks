@@ -10,9 +10,9 @@ class Georeference::Gazetteer < Georeference
     super(h)
     h.merge!(
       georeferenceSources: "TaxonWorks user-added Gazetteer.",
-      georeferenceRemarks: "Created from a shape in TaxonWorks that a user added to the system.",
       geodeticDatum: nil
     )
+    h[:georeferenceRemarks] = "Created from a shape in TaxonWorks that a user added to the system." if h[:georeferenceRemarks].blank?
     h[:georeferenceProtocol] = "User selection from the system's user-added shapes." if h[:georeferenceProtocol].blank?
     h
   end

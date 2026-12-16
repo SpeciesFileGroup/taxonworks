@@ -6,9 +6,9 @@ class Georeference::Point < Georeference
     super(h)
     h.merge!(
       georeferenceSources: "Curator entered point/radius data.",
-      georeferenceRemarks: "A generic point georeference.",
       geodeticDatum: nil
     )
+    h[:georeferenceRemarks] = "A generic point georeference." if h[:georeferenceRemarks].blank?
     h[:georeferenceProtocol] =  'Created by entering point coordinates in a form, along with an optional error radius.' if h[:georeferenceProtocol].blank?
     h
   end

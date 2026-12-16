@@ -67,11 +67,18 @@ class Georeference::VerbatimData < Georeference
       verbatimLongitude: collecting_event.verbatim_longitude,
       coordinateUncertaintyInMeters: error_radius,
       georeferenceSources: 'Transcribed from verbatim label, field note, or published data.',
-      georeferenceRemarks: "Derived from a instance of TaxonWorks' Georeference::VerbatimData.",
       geodeticDatum: nil  # TODO: check
     )
+    h[:georeferenceRemarks] = "Derived from a instance of TaxonWorks' Georeference::VerbatimData." if h[:georeferenceRemarks].blank?
     h[:georeferenceProtocol] = 'A geospatial point translated from verbatim values recorded on human-readable media (e.g. paper specimen label, field notebook).' if h[:georeferenceProtocol].blank?
     h
+  end
+
+  # Whoever created a VerbatimData georeference transcribed the coordinates,
+  # they didn't determine them, so there is no fallback to the creator.
+  # @return [String, nil]
+  def georeferenced_by
+    georeferencer_names || verbatim_georeferenced_by
   end
 
   # @return [Boolean]

@@ -27,9 +27,9 @@ class Georeference::Wkt < Georeference
     super(h)
     h.merge!(
       georeferenceSources: "Undefined WKT source.",
-      georeferenceRemarks: "Created by pasting in a shape in WKT (well known text) format.",
       geodeticDatum: nil # TODO: check
     )
+    h[:georeferenceRemarks] = "Created by pasting in a shape in WKT (well known text) format." if h[:georeferenceRemarks].blank?
     h[:georeferenceProtocol] = 'General purpose georeference derived from any source that produces WKT (well known text).' if h[:georeferenceProtocol].blank?
     h
   end
