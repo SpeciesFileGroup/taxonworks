@@ -13,6 +13,10 @@ This project <em>does not yet</em> adhere to [Semantic Versioning](https://semve
 
 ### Changed
 
+### Changed
+
+- Automatically remove expired download records and their stored files.
+
 ### Fixed
 
 - DwC occurrences not rebuilt when an OTU's taxon name changes
