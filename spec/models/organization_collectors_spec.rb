@@ -3,7 +3,7 @@ require 'rails_helper'
 RSpec.describe 'Organization collectors and determiners' do
   include ActiveJob::TestHelper
 
-  before { allow(Wikidata::Item).to receive(:find).and_return(true) }
+  before { allow(Utilities::Wikidata).to receive(:exists?).and_return(true) }
 
   let(:organization) { FactoryBot.create(:valid_organization, name: 'Museum collecting team') }
   let(:person) { Person.find(FactoryBot.create(:valid_person).id) }
