@@ -541,4 +541,34 @@ describe Otu, type: :model, group: :otu do
     end
   end
 
+  context 'when its taxon name changes' do
+    include ActiveJob::TestHelper
+
+    let(:family) { FactoryBot.create(:relationship_family, name: 'Aidae') }
+    let(:genus) {
+      Protonym.create!(name: 'Aus', rank_class: Ranks.lookup(:iczn, :genus), parent: family)
+    }
+    let(:other_genus) {
+      Protonym.create!(name: 'Bus', rank_class: Ranks.lookup(:iczn, :genus), parent: family)
+    }
+    let!(:named_otu) { Otu.create!(taxon_name: genus) }
+    let!(:asserted_distribution) {
+      FactoryBot.create(:valid_asserted_distribution, asserted_distribution_object: named_otu)
+    }
+
+    specify 'rebuilds DwcOccurrences of its asserted distributions' do
+      perform_enqueued_jobs { named_otu.update!(taxon_name: other_genus) }
+      expect(asserted_distribution.dwc_occurrence.reload.genus).to eq('Bus')
+    end
+
+    specify 'rebuilds DwcOccurrences of its asserted distributions when it becomes a synonym' do
+      perform_enqueued_jobs {
+        TaxonNameRelationship::Iczn::Invalidating::Synonym.create!(
+          subject_taxon_name: genus, object_taxon_name: other_genus
+        )
+      }
+      expect(asserted_distribution.dwc_occurrence.reload.genus).to eq('Bus')
+    end
+  end
+
 end

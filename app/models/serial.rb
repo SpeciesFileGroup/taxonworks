@@ -64,6 +64,9 @@ class Serial < ApplicationRecord
 
   validates_presence_of :name
 
+  # Sources render serial.name into their cached values.
+  after_save :set_source_cached, unless: Proc.new { |n| n.errors.any? }
+
   soft_validate(:sv_duplicate?)
 
   # Force self-referential relations to be included in unify(),
@@ -187,7 +190,36 @@ class Serial < ApplicationRecord
     h
   end
 
+  # @return [Integer]
+  #   the total sources updated
+  # Rebuild cached values for all Sources referencing this Serial.
+  def update_sources_cached
+    total = 0
+    sources.find_each do |s|
+      s.send(:set_cached)
+      total += 1
+    end
+    total
+  end
+
   protected
+
+  # @return [Ignored]
+  def set_source_cached
+    if change_to_cached_attribute?
+      if sources.count > 25
+        delay(queue: :cache).update_sources_cached
+      else
+        update_sources_cached
+      end
+    end
+  end
+
+  # @return [Boolean]
+  #   true if an attribute rendered in Source cached values changed
+  def change_to_cached_attribute?
+    saved_change_to_name?
+  end
 
   # @return [Boolean]
   def sv_duplicate?

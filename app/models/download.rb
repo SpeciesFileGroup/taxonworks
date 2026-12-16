@@ -62,6 +62,19 @@ class Download < ApplicationRecord
     STORAGE_PATH
   end
 
+  def self.remove_expired
+    expired = unscoped.where(expires: ...Time.current)
+
+    expired.find_each do |download|
+      transaction(requires_new: true) do
+        # Recheck the expiry under lock in case it was extended during the sweep.
+        expired.lock.find_by(id: download.id)&.destroy!
+      end
+    rescue SystemCallError, ActiveRecord::RecordNotDestroyed => error
+      Rails.logger.error("Could not remove expired download #{download.id} (#{error.class}) #{error.message}")
+    end
+  end
+
   # Used as argument for :new.
   def source_file_path=(path)
     @source_file_path = path
@@ -94,7 +107,9 @@ class Download < ApplicationRecord
     path = dir_path
     raise 'Download: dir_path not pointing inside storage path! Aborting deletion' unless path.to_s.start_with?(STORAGE_PATH.to_s)
 
-    FileUtils.rm_rf(path)
+    FileUtils.rm_r(path)
+  rescue Errno::ENOENT
+    raise if path.exist?
   end
 
   def self.api_buildable?
@@ -122,14 +137,16 @@ class Download < ApplicationRecord
   # ActiveJob generating files trigger this method
   # by .updating the filename attribute.
   def save_file
+    return false unless @source_file_path
+
+    # An export can set just the source path without issuing an UPDATE.
+    # Lock the row so an expired download cannot be removed while the file is copied.
+    return false unless previously_new_record? || Download.unscoped.lock.exists?(id)
+
     FileUtils.mkdir_p(dir_path)
-    if @source_file_path
-      FileUtils.cp(@source_file_path, file_path)
-      set_sha2
-      true
-    else
-      false
-    end
+    FileUtils.cp(@source_file_path, file_path)
+    set_sha2
+    true
   end
 end
 

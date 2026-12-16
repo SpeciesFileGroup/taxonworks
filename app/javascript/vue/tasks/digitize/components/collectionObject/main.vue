@@ -1,9 +1,4 @@
 <template>
-  <VSpinner
-    v-if="isLoading"
-    full-screen
-    legend="Converting to field occurrence..."
-  />
   <div class="flexbox align-start">
     <BlockLayout :warning="!collectionObject.id">
       <template #header>
@@ -79,7 +74,7 @@
             v-if="!layout[COMPREHENSIVE_COLLECTION_OBJECT_LAYOUT_ATTRIBUTES]"
             class="panel content column-attribute"
           >
-            <h2 class="flex-separate">Attributes</h2>
+            <h2 class="flex-separate">Data attributes</h2>
             <div>
               <VSpinner
                 v-if="!collectionObject.id"
@@ -146,7 +141,6 @@ import { useHotkey } from '@/composables'
 const store = useStore()
 const recordNumber = useIdentifierStore(IDENTIFIER_LOCAL_RECORD_NUMBER)()
 const catalogNumber = useIdentifierStore(IDENTIFIER_LOCAL_CATALOG_NUMBER)()
-const isLoading = ref(false)
 
 const shortcuts = ref([
   {

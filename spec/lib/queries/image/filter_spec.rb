@@ -451,6 +451,18 @@ describe Queries::Image::Filter, type: :model, group: [:images] do
     let(:o1) { FactoryBot.create(:valid_organization) }
     let(:o2) { FactoryBot.create(:valid_organization) }
 
+    specify '#attribution true' do
+      i2
+      q.attribution = true
+      expect(q.all.map(&:id)).to contain_exactly(i1.id)
+    end
+
+    specify '#attribution false' do
+      i2
+      q.attribution = false
+      expect(q.all.map(&:id)).to contain_exactly(i2.id)
+    end
+
     specify 'creator' do
       Role.create!(person: p1, type: 'AttributionCreator',
         role_object: attribution1)

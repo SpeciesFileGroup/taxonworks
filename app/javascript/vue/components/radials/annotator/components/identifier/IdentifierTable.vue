@@ -35,6 +35,18 @@
                 />
               </VBtn>
               <VBtn
+                v-if="isEditable(element)"
+                circle
+                color="primary"
+                title="Edit"
+                @click="() => emit('edit', { ...element })"
+              >
+                <VIcon
+                  x-small
+                  name="pencil"
+                />
+              </VBtn>
+              <VBtn
                 circle
                 color="destroy"
                 @click="() => deleteItem(element)"
@@ -58,12 +70,23 @@ import VBtn from '@/components/ui/VBtn/index.vue'
 import VIcon from '@/components/ui/VIcon/index.vue'
 import VDraggable from 'vuedraggable'
 
+const props = defineProps({
+  editableTypes: {
+    type: Array,
+    default: () => []
+  }
+})
+
 const list = defineModel({
   type: Array,
   default: () => []
 })
 
 const emit = defineEmits(['edit', 'delete'])
+
+function isEditable(item) {
+  return props.editableTypes.includes(item.type)
+}
 
 function updatePosition() {
   if (list.value.length > 1) {

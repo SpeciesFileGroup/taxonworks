@@ -98,6 +98,7 @@ class Image < ApplicationRecord
   validate :image_file_attached_image
   validate :image_dimensions_too_short, if: :image_file_changed?
   validate :image_file_unique_in_project, if: :image_file_changed?
+  validates :pixels_to_centimeter, numericality: { greater_than: 0 }, allow_nil: true
 
   # @param sha [String] hex MD5 of an image file
   scope :with_sha, -> (sha) {
@@ -480,7 +481,7 @@ class Image < ApplicationRecord
     joins(k).distinct.pluck(:id)
   end
 
-  # @params target [String] required, one of nil, `AssertedDistribution`, `Content`, `BiologicalAssociation`, 'TaxonDetermination'
+  # @param target [String] required, one of nil, `AssertedDistribution`, `Content`, `BiologicalAssociation`, 'TaxonDetermination'
   # @return [Hash] images optimized for user selection
   def self.select_optimized(user_id, project_id, target = nil)
     r = used_recently(user_id, project_id, target)

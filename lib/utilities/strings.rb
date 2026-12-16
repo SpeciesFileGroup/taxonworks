@@ -9,7 +9,7 @@ module Utilities::Strings
     # "\u00A0", # no-break space !! Rails .blank? is true
   ].freeze
 
-  # @return String, nil
+  # @return [String, nil]
   #   replace <br>, <i>, <b> tags with their asciidoc equivalents
   def self.asciify(string)
     return nil if string.to_s.length == 0
@@ -25,7 +25,7 @@ module Utilities::Strings
     string.gsub(/\n|(\r\n)/, separator)
   end
 
-  # @return String,nil
+  # @return [String, nil]
   #   the string preceeded with "a" or "an"
   def self.a_label(string)
     return nil if string.to_s.length == 0
@@ -53,7 +53,7 @@ module Utilities::Strings
   end
 
   # @param [String] string
-  # @return Boolean
+  # @return [Boolean]
   def self.cleanable?(string)
     string =~ /#{CLEANABLE.join('|')}|\s/
   end
@@ -67,6 +67,23 @@ module Utilities::Strings
       a = nil if a == ''
     end
     a
+  end
+
+  # HTML as plain text: tags removed (each leaving a space), then entities
+  # decoded (`&amp;` -> `&`), whitespace squished.
+  #
+  # Only the XML entities (`&amp; &lt; &gt; &quot; &apos;`) and numeric ones
+  # (`&#246;`) are decoded; named HTML ones (`&ouml;`, `&ndash;`) are left as
+  # they are. TaxonWorks' Source text has none of those (checked 2026-11);
+  # decode with Nokogiri if that changes.
+  # @param [String, nil] string
+  # @return [String, nil] nil when nothing is left
+  def self.plain_text(string)
+    s = string.to_s
+    s = s.gsub(/<[^>]*>/, ' ') if s.include?('<')
+    s = CGI.unescapeHTML(s) if s.include?('&')
+    s = s.gsub(/[[:space:]]+/, ' ').strip
+    s.empty? ? nil : s
   end
 
   # @param [String] text

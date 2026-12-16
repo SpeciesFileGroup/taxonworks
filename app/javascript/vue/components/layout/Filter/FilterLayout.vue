@@ -91,6 +91,7 @@
                 v-if="buttonUnify"
                 :ids="selectedIds"
                 :model="objectType"
+                :target="typeof buttonUnify === 'object' ? buttonUnify : undefined"
               />
               <RadialFilter
                 v-if="radialFilter"
@@ -269,8 +270,9 @@ const props = defineProps({
     default: true
   },
 
+  // true for Unify objects, or a ButtonUnify `target`
   buttonUnify: {
-    type: Boolean,
+    type: [Boolean, Object],
     default: true
   },
 

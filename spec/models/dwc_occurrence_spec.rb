@@ -13,6 +13,24 @@ describe DwcOccurrence, type: :model, group: [:darwin_core] do
   let(:source_bibtex) { FactoryBot.create(:valid_source_bibtex) }
   let(:asserted_distribution) { FactoryBot.create(:valid_asserted_distribution) }
 
+  context '#classification' do
+    let(:dwc_occurrence) {
+      DwcOccurrence.new(
+        genus: 'Aus', family: 'Aidae', dwcClass: 'Insecta', order: '',
+        scientificName: 'Aus bus', locality: 'Here'
+      )
+    }
+
+    specify 'returns present taxon values, highest rank first' do
+      expect(dwc_occurrence.classification.to_a).to eq([
+        ['class', 'Insecta'],
+        ['family', 'Aidae'],
+        ['genus', 'Aus'],
+        ['scientificName', 'Aus bus']
+      ])
+    end
+  end
+
   specify '.target_occurrence_columns must include occurrenceID' do
     expect(DwcOccurrence.target_occurrence_columns).to include(:occurrenceID)
   end

@@ -2,7 +2,7 @@
   <div class="custom_attributes">
     <fieldset>
       <VSpinner v-if="isLoading" />
-      <legend>Custom attributes</legend>
+      <legend v-if="legend">{{ legend }}</legend>
       <template v-if="predicatesList.length">
         <PredicateRow
           v-for="item in predicatesList"
@@ -55,6 +55,11 @@ const props = defineProps({
   pendingAttributes: {
     type: Array,
     default: () => []
+  },
+
+  legend: {
+    type: String,
+    default: 'Data attributes'
   }
 })
 

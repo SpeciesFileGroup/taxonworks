@@ -14,6 +14,42 @@
   <FacetCollectingEvent v-model="params" />
   <FacetCollectionObject v-model="params" />
   <FacetFieldOccurrence v-model="params" />
+  <FacetPeople
+    title="Creator"
+    :klass="SOUND"
+    param-people="creator_id"
+    param-all="creator_id_all"
+    :role-type="[ROLE_ATTRIBUTION_CREATOR]"
+    v-model="params"
+  />
+  <FacetPeople
+    title="Editor"
+    :klass="SOUND"
+    param-people="editor_id"
+    param-all="editor_id_all"
+    :role-type="[ROLE_ATTRIBUTION_EDITOR]"
+    v-model="params"
+  />
+  <FacetPeopleOrOrganizations
+    title="Owner"
+    :klass="SOUND"
+    param-people="owner_id"
+    param-organization="owner_organization_id"
+    param-all="owner_id_all"
+    :role-type="[ROLE_ATTRIBUTION_OWNER]"
+    v-model="params"
+  />
+  <FacetPeopleOrOrganizations
+    title="Copyright holder"
+    :klass="SOUND"
+    param-people="copyright_holder_id"
+    param-organization="copyright_holder_organization_id"
+    param-all="copyright_holder_id_all"
+    :role-type="[ROLE_ATTRIBUTION_COPYRIGHT_HOLDER]"
+    v-model="params"
+  />
+  <FacetYears v-model="params" />
+  <FacetLicenses v-model="params" />
   <FacetTags
     :target="SOUND"
     v-model="params"
@@ -32,7 +68,13 @@
 
 <script setup>
 import { computed } from 'vue'
-import { SOUND } from '@/constants'
+import {
+  ROLE_ATTRIBUTION_COPYRIGHT_HOLDER,
+  ROLE_ATTRIBUTION_CREATOR,
+  ROLE_ATTRIBUTION_EDITOR,
+  ROLE_ATTRIBUTION_OWNER,
+  SOUND
+} from '@/constants'
 import FacetFieldOccurrence from '@/components/Filter/Facets/FieldOccurrence/FacetFieldOccurrence.vue'
 import FacetCollectionObject from '@/components/Filter/Facets/CollectionObject/FacetCollectionObject.vue'
 import FacetUsers from '@/components/Filter/Facets/shared/FacetHousekeeping/FacetHousekeeping.vue'
@@ -44,6 +86,10 @@ import FacetConveyanceObjectType from '@/components/Filter/Facets/Conveyance/Fac
 import FacetCollectingEvent from '@/tasks/biological_associations/filter/components/Facet/FacetCollectingEvent.vue'
 import FacetDataAttribute from '@/components/Filter/Facets/shared/FacetDataAttribute/FacetDataAttribute.vue'
 import FacetNotes from '@/components/Filter/Facets/shared/FacetNotes.vue'
+import FacetPeople from '@/components/Filter/Facets/shared/FacetPeople.vue'
+import FacetPeopleOrOrganizations from '@/components/Filter/Facets/shared/FacetPeopleOrOrganizations.vue'
+import FacetLicenses from '@/components/Filter/Facets/shared/FacetLicenses.vue'
+import FacetYears from '@/components/Filter/Facets/shared/FacetYears.vue'
 
 const props = defineProps({
   modelValue: {
@@ -52,7 +98,13 @@ const props = defineProps({
   }
 })
 
-const WITH_PARAMS = ['citations', 'notes', 'conveyances', 'with_name']
+const WITH_PARAMS = [
+  'attribution',
+  'citations',
+  'notes',
+  'conveyances',
+  'with_name'
+]
 
 const emit = defineEmits(['update:modelValue'])
 

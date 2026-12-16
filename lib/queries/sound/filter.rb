@@ -1,6 +1,7 @@
 module Queries
   module Sound
     class Filter < Query::Filter
+      include Queries::Concerns::Attributions
       include Queries::Concerns::Tags
       include Queries::Concerns::Citations
       include Queries::Concerns::DataAttributes
@@ -14,7 +15,7 @@ module Queries
         :name,
         :otu_id,
         :otu_scope,
-        :field_occurrence,
+        :field_occurrence_id,
         :with_name,
 
         field_occurrence_id: [],
@@ -42,11 +43,11 @@ module Queries
       attr_accessor :conveyances
 
       # @return [Array]
-      # @param conveyance_object_type
+      # @param conveyance_object_type [String, Array]
       #   one or more names of classes.
       attr_accessor :conveyance_object_type
 
-      # @return String
+      # @return [String]
       attr_accessor :name
 
       # @return [Boolean, nil]
@@ -61,13 +62,13 @@ module Queries
       # @return [Array]
       attr_accessor :sound_id
 
-      # @return Boolean
+      # @return [Boolean]
       #   true - has name
       #   false - has no name
       #   nil - both
       attr_accessor :with_name
 
-      # @param params [Hash]
+      # @param query_params [Hash]
       def initialize(query_params)
         super
 
@@ -83,6 +84,7 @@ module Queries
         @sound_id = params[:sound_id]
         @with_name = boolean_param(params, :with_name)
 
+        set_attributions_params(params)
         set_citations_params(params)
         set_data_attributes_params(params)
         set_notes_params(params)

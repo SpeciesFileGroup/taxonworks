@@ -11,6 +11,266 @@ describe 'DatasetRecord::DarwinCore::Occurrence', type: :model do
 
   after(:all) { DatabaseCleaner.clean }
 
+  context 'when importing existing collector IDs' do
+    before :all do
+      DatabaseCleaner.start
+      init_housekeeping
+      @collector_a = FactoryBot.create(:valid_person, id: 813301, type: 'Person::Vetted')
+      @collector_b = FactoryBot.create(:valid_person, id: 813302)
+      @collector_org_a = FactoryBot.create(:valid_organization, id: 813301)
+      @collector_org_b = FactoryBot.create(:valid_organization, id: 813302)
+      Otu.create!(id: 813300, name: 'Collector import OTU')
+      FactoryBot.create(:valid_namespace, short_name: 'COLLECTOR-FIELD')
+      @collector_dataset = ImportDataset::DarwinCore::Occurrences.create!(
+        source: fixture_file_upload(Rails.root + 'spec/files/import_datasets/occurrences/collector_ids.tsv', 'text/plain'),
+        description: 'Existing collectors'
+      ).tap(&:stage)
+      @collector_rows = @collector_dataset.core_records.order(:id).to_h do |record|
+        record.import
+        [record.get_field_value(:occurrenceID), record]
+      end
+    end
+
+    after(:all) { DatabaseCleaner.clean }
+
+    def collector_event(row_name)
+      record = @collector_rows.fetch(row_name)
+      type, data = record.metadata.fetch('imported_objects').first
+      type.classify.constantize.find(data.fetch('id')).collecting_event
+    end
+
+    it 'recognizes the new column as mapped' do
+      index = @collector_rows['single'].send(:get_field_mapping, 'TW:CollectingEvent:collector_ids')
+      expect(@collector_dataset.core_records_mapped_fields).to include(index)
+    end
+
+    it 'uses existing vetted and unvetted people in input order, trimming and deduplicating references' do
+      expect(collector_event('single').collectors.pluck(:id)).to eq([@collector_a.id])
+      expect(collector_event('ordered').collectors.pluck(:id)).to eq([@collector_b.id, @collector_a.id])
+      expect(collector_event('ordered').verbatim_collectors).to eq('Unrelated Collector')
+      expect(Person.count).to eq(3) # The two existing people and the blank-cell name fallback.
+      expect(Organization.count).to eq(2)
+    end
+
+    it 'accepts uppercase and mixed-case prefixes while preserving order and deduplicating IDs' do
+      expect(@collector_rows['mixed-case'].status).to eq('Imported')
+      expect(collector_event('mixed-case').collectors.pluck(:id)).to eq([@collector_b.id, @collector_a.id])
+    end
+
+    it 'imports organization collectors and preserves recordedBy as verbatim text' do
+      expect(@collector_rows['organization'].status).to eq('Imported')
+      event = collector_event('organization')
+      expect(event.collectors_organization.pluck(:id)).to eq([@collector_org_a.id])
+      expect(event.collectors).to be_empty
+      expect(event.verbatim_collectors).to eq('Organization label')
+    end
+
+    it 'preserves mixed collector order, distinguishes agent types, and deduplicates case variants' do
+      event = collector_event('mixed-agents')
+      expect(event.collector_roles.order(:position).pluck(:person_id, :organization_id)).to eq([
+        [nil, @collector_org_a.id], [@collector_a.id, nil],
+        [nil, @collector_org_b.id], [@collector_b.id, nil]
+      ])
+      expect(event.collector_roles.order(:position).pluck(:position)).to eq([1, 2, 3, 4])
+      expect(event.verbatim_collectors).to eq('Mixed label')
+    end
+
+    it 'supports HumanObservation collectors' do
+      expect(@collector_rows['observation'].status).to eq('Imported')
+      expect(collector_event('observation').collectors.pluck(:id)).to eq([@collector_a.id, @collector_b.id])
+      expect(@collector_rows['organization-observation'].status).to eq('Imported')
+      expect(collector_event('organization-observation').collectors_organization.pluck(:id)).to eq([@collector_org_a.id])
+      expect(@collector_rows['mixed-observation'].status).to eq('Imported')
+      expect(collector_event('mixed-observation').collector_roles.order(:position).pluck(:person_id, :organization_id)).to eq(
+        collector_event('mixed-agents').collector_roles.order(:position).pluck(:person_id, :organization_id)
+      )
+    end
+
+    it 'falls back to name parsing for blank IDs and preserves explicit verbatim overrides' do
+      expect(collector_event('blank').collectors.first.last_name).to eq('Observer')
+      expect(collector_event('verbatim').verbatim_collectors).to eq('Explicit label')
+    end
+
+    it 'reuses matching collecting events through either identifier' do
+      expect(collector_event('event-match')).to eq(collector_event('event-seed'))
+      expect(collector_event('field-match')).to eq(collector_event('field-seed'))
+      expect(collector_event('mixed-event-match')).to eq(collector_event('mixed-event-seed'))
+      expect(collector_event('mixed-field-match')).to eq(collector_event('mixed-field-seed'))
+    end
+
+    it 'rejects different collector lists without changing shared events' do
+      %w[event-reordered event-missing event-additional field-mismatch
+         mixed-event-reordered mixed-event-people-only event-extra-organization event-wrong-agent-type
+         mixed-field-reordered mixed-field-people-only].each do |name|
+        record = @collector_rows.fetch(name)
+        expect(record.status).to eq('Errored')
+        expect(record.metadata.dig('error_data', 'messages')).to have_key('TW:CollectingEvent:collector_ids')
+        expect(record.metadata['imported_objects']).to be_nil
+      end
+      expect(collector_event('event-seed').collectors.pluck(:id)).to eq([@collector_a.id, @collector_b.id])
+      expect(collector_event('field-seed').collectors.pluck(:id)).to eq([@collector_a.id])
+      %w[mixed-event-seed mixed-field-seed].each do |name|
+        expect(collector_event(name).collector_roles.order(:position).pluck(:person_id, :organization_id)).to eq([
+          [nil, @collector_org_a.id], [@collector_a.id, nil],
+          [nil, @collector_org_b.id], [@collector_b.id, nil]
+        ])
+      end
+    end
+
+    it 'rejects malformed and missing references without partial imports or new agents' do
+      invalid = @collector_rows.select { |name, _| name.start_with?('invalid-') }.values
+      expect(invalid.size).to eq(16)
+      invalid.each do |record|
+        expect(record.status).to eq('Errored')
+        expect(record.metadata.dig('error_data', 'messages')).to have_key('TW:CollectingEvent:collector_ids')
+        expect(record.metadata['imported_objects']).to be_nil
+      end
+      expect(CollectionObject.count + FieldOccurrence.count).to eq(@collector_rows.values.count { |r| r.status == 'Imported' })
+    end
+  end
+
+  context 'when importing existing determiner IDs' do
+    before :all do
+      DatabaseCleaner.start
+      init_housekeeping
+      @determiner_a = FactoryBot.create(:valid_person, id: 812301, type: 'Person::Vetted')
+      @determiner_b = FactoryBot.create(:valid_person, id: 812302)
+      @determiner_org_a = FactoryBot.create(:valid_organization, id: 812301, name: 'Determiner Institute', alternate_name: 'Alternate Institute')
+      @determiner_org_b = FactoryBot.create(:valid_organization, id: 812302)
+      Otu.create!(id: 812300, name: 'Determiner import OTU')
+      @determiner_dataset = ImportDataset::DarwinCore::Occurrences.create!(
+        source: fixture_file_upload(Rails.root + 'spec/files/import_datasets/occurrences/determiner_ids.tsv', 'text/plain'),
+        description: 'Existing determiners'
+      ).tap(&:stage)
+      @determiner_rows = @determiner_dataset.core_records.order(:id).to_h do |record|
+        record.import
+        [record.get_field_value(:occurrenceID), record]
+      end
+
+      @organization_name_dataset = ImportDataset::DarwinCore::Occurrences.create!(
+        source: fixture_file_upload(Rails.root + 'spec/files/import_datasets/occurrences/determiner_ids.tsv', 'text/plain'),
+        description: 'Organization name lookup',
+        import_settings: { enable_organization_determiners: true, enable_organization_determiners_alt_name: true }
+      ).tap(&:stage)
+      @organization_name_rows = @organization_name_dataset.core_records.order(:id).filter_map do |record|
+        name = record.get_field_value(:occurrenceID)
+        if %w[organization fallback-organization fallback-alternate].include?(name)
+          record.import
+          [name, record]
+        end
+      end.to_h
+      @determiner_a = Person.find(@determiner_a.id)
+      @determiner_b = Person.find(@determiner_b.id)
+      @determiner_occurrence_count = CollectionObject.count + FieldOccurrence.count
+    end
+
+    after(:all) { DatabaseCleaner.clean }
+
+    def imported_determination(record)
+      type, data = record.metadata.fetch('imported_objects').first
+      type.classify.constantize.find(data.fetch('id')).taxon_determinations.first
+    end
+
+    def determiner_agents(name)
+      imported_determination(@determiner_rows.fetch(name)).determiner_roles.order(:position).map(&:agent)
+    end
+
+    it 'recognizes the column and imports existing people and organizations without creating agents from names' do
+      index = @determiner_rows['person'].send(:get_field_mapping, 'TW:TaxonDetermination:determiner_ids')
+      expect(@determiner_dataset.core_records_mapped_fields).to include(index)
+      expect(determiner_agents('person')).to eq([@determiner_a])
+      expect(determiner_agents('organization')).to eq([@determiner_org_a])
+      expect(Person.count).to eq(3) # Two existing people and the blank-ID person name fallback.
+      expect(Organization.count).to eq(2)
+    end
+
+    it 'preserves mixed agent order and deduplicates by type and ID across case variants' do
+      expect(determiner_agents('mixed')).to eq([@determiner_org_a, @determiner_b, @determiner_a])
+      roles = imported_determination(@determiner_rows['mixed']).determiner_roles.order(:position)
+      expect(roles.pluck(:position)).to eq([1, 2, 3])
+    end
+
+    it 'supports HumanObservation and retains identification dates and notes' do
+      record = @determiner_rows['observation']
+      expect(record.status).to eq('Imported')
+      expect(determiner_agents('observation')).to eq([@determiner_a, @determiner_org_b])
+      determination = imported_determination(record)
+      expect([determination.year_made, determination.month_made, determination.day_made]).to eq([2024, 4, 3])
+      expect(determination.notes.pluck(:text)).to eq(['Identification note'])
+    end
+
+    it 'uses explicit organization references regardless of name-lookup settings' do
+      expect(@determiner_dataset.enable_organization_determiners?).to be_falsey
+      expect(determiner_agents('organization')).to eq([@determiner_org_a])
+      record = @organization_name_rows.fetch('organization')
+      expect(record.status).to eq('Imported')
+      expect(imported_determination(record).determiners_organization).to eq([@determiner_org_a])
+    end
+
+    it 'keeps name and organization lookup for blank references' do
+      record = @determiner_rows['blank']
+      expect(record.status).to eq('Imported'), record.metadata.inspect
+      expect(determiner_agents('blank').first.last_name).to eq('Observer')
+      %w[fallback-organization fallback-alternate].each do |name|
+        record = @organization_name_rows.fetch(name)
+        expect(record.status).to eq('Imported')
+        expect(imported_determination(record).determiners_organization).to eq([@determiner_org_a])
+      end
+    end
+
+    it 'keeps name parsing when the ID column is absent' do
+      dataset = ImportDataset::DarwinCore::Occurrences.find(@determiner_dataset.id)
+      dataset.metadata['core_headers'] = ['identifiedBy']
+      record = DatasetRecord::DarwinCore::Occurrence.new(import_dataset: dataset)
+      record.initialize_data_fields(['Jane Observer'])
+      determiners = record.send(:parse_identification_class, nil).dig(:taxon_determination, :determiners)
+      expect(determiners).to eq(determiner_agents('blank'))
+    end
+
+    it 'marks overridden identifiedBy cells ignored but keeps blank-ID name cells active' do
+      %w[person organization mixed observation].each do |name|
+        record = @determiner_rows.fetch(name)
+        expect(record.ignored_fields).to include(record.send(:get_field_mapping, 'identifiedBy'))
+      end
+      record = @determiner_rows['blank']
+      expect(record.ignored_fields).not_to include(record.send(:get_field_mapping, 'identifiedBy'))
+    end
+
+    it 'keeps identifiedBy active when a project attribute consumes it' do
+      project = Project.find(Current.project_id)
+      original_mapping = project.preferences['model_predicate_sets'].deep_dup
+      predicate = FactoryBot.create(:valid_predicate, name: 'Verbatim identifier', uri: 'http://rs.tdwg.org/dwc/terms/identifiedBy')
+      begin
+        project.update!(model_predicate_sets: { 'CollectionObject' => [predicate.id] })
+        dataset = ImportDataset::DarwinCore::Occurrences.create!(
+          source: fixture_file_upload(Rails.root + 'spec/files/import_datasets/occurrences/determiner_ids.tsv', 'text/plain'),
+          description: 'Determiner attribute mapping'
+        ).tap(&:stage)
+        record = dataset.core_records.detect { |r| r.get_field_value(:occurrenceID) == 'mapped' }
+        record.import(dataset.dwc_data_attributes)
+        expect(record.status).to eq('Imported')
+        expect(record.ignored_fields).not_to include(record.send(:get_field_mapping, 'identifiedBy'))
+        determination = imported_determination(record)
+        expect(determination.determiners).to eq([@determiner_a])
+        expect(determination.taxon_determination_object.internal_attributes.pluck(:value)).to eq(['Original identifier text'])
+      ensure
+        project.update!(model_predicate_sets: original_mapping)
+      end
+    end
+
+    it 'reports invalid references on the ID column and rolls back partial imports' do
+      invalid = @determiner_rows.select { |name, _| name.start_with?('invalid-') }.values
+      expect(invalid.size).to eq(11)
+      invalid.each do |record|
+        expect(record.status).to eq('Errored')
+        expect(record.metadata.dig('error_data', 'messages')).to have_key('TW:TaxonDetermination:determiner_ids')
+        expect(record.metadata['imported_objects']).to be_nil
+      end
+      imported = @determiner_rows.values.count { |r| r.status == 'Imported' } + @organization_name_rows.size
+      expect(@determiner_occurrence_count).to eq(imported)
+    end
+  end
+
   context 'when importing project-configured Darwin Core attributes' do
     before :all do
       DatabaseCleaner.start
@@ -1661,6 +1921,215 @@ describe 'DatasetRecord::DarwinCore::Occurrence', type: :model do
 
     it 'the OTU created should reference only identificationQualifier in otu#name' do
       expect(CollectionObject.first.current_otu.name).to eq('sp22a')
+    end
+  end
+
+  context 'when importing citations via TW:<Model>:source_* columns' do
+    after(:all) { DatabaseCleaner.clean }
+
+    before :all do
+      @citation_dataset = prepare_occurrence_tsv('citations.tsv', import_settings: { 'restrict_to_existing_nomenclature' => false })
+
+      @source = FactoryBot.create(:valid_source_bibtex, id: 814001)
+      @other_source = FactoryBot.create(:valid_source_bibtex, id: 814002, title: 'Other source')
+
+      kingdom = Protonym.create!(parent_id: 1, name: 'Animalia', rank_class: Ranks.lookup(:iczn, :kingdom))
+      phylum = Protonym.create!(parent: kingdom, name: 'Arthropoda', rank_class: Ranks.lookup(:iczn, :phylum))
+      klass = Protonym.create!(parent: phylum, name: 'Insecta', rank_class: Ranks.lookup(:iczn, :class))
+      order = Protonym.create!(parent: klass, name: 'Hymenoptera', rank_class: Ranks.lookup(:iczn, :order))
+      family = Protonym.create!(parent: order, name: 'Formicidae', rank_class: Ranks.lookup(:iczn, :family))
+      subfamily = Protonym.create!(parent: family, name: 'Ponerinae', rank_class: Ranks.lookup(:iczn, :subfamily))
+      tribe = Protonym.create!(parent: subfamily, name: 'Ponerini', rank_class: Ranks.lookup(:iczn, :tribe))
+      genus = Protonym.create!(parent: tribe, name: 'Bothroponera', rank_class: Ranks.lookup(:iczn, :genus), also_create_otu: true)
+      @existing_species = Protonym.create!(parent: genus, name: 'cambouei', rank_class: Ranks.lookup(:iczn, :species), also_create_otu: true)
+
+      @citation_dataset.import(50_000, 100)
+      @citation_rows = @citation_dataset.core_records.order(:id).to_h do |record|
+        [record.get_field_value(:occurrenceID), record.reload]
+      end
+    end
+
+    def citation_collection_object(row_name)
+      CollectionObject.find(@citation_rows.fetch(row_name).metadata.dig('imported_objects', 'collection_object', 'id'))
+    end
+
+    def citation_error_keys(row_name)
+      @citation_rows.fetch(row_name).metadata.dig('error_data', 'messages').keys
+    end
+
+    it 'recognizes citation columns as mapped' do
+      %w{TW:Otu:source_id TW:TaxonName:source_is_original TW:CollectionObject:source_pages TW:CollectingEvent:source_id TW:TypeMaterial:source_pages TW:FieldOccurrence:source_id}.each do |field|
+        index = @citation_rows['all-models'].send(:get_field_mapping, field)
+        expect(@citation_dataset.core_records_mapped_fields).to include(index)
+      end
+    end
+
+    it 'pre-assesses source_id values once per dataset, shared by its records' do
+      dataset = ImportDataset::DarwinCore::Occurrences.find(@citation_dataset.id)
+      expect(dataset.citation_source('814001')).to eq(@source)
+      expect(dataset.citation_source('999999')).to eq('Source with id 999999 not found')
+      expect(dataset.citation_source('abc')).to eq("'abc' is not a valid integer value")
+      expect(dataset.core_records.where(status: %w{Imported Errored}).first.import_dataset).to equal(dataset)
+    end
+
+    context 'with citations for every supported model' do
+      let(:collection_object) { citation_collection_object('all-models') }
+      let(:protonym) { collection_object.taxon_determinations.first.otu.taxon_name }
+
+      it 'imports the row' do
+        expect(@citation_rows['all-models'].status).to eq('Imported')
+      end
+
+      it 'cites the CollectionObject' do
+        expect(collection_object.citations.pluck(:source_id, :pages, :is_original)).to eq([[@source.id, '12', nil]])
+      end
+
+      it 'cites the CollectingEvent' do
+        expect(collection_object.collecting_event.citations.pluck(:source_id, :pages)).to eq([[@source.id, nil]])
+      end
+
+      it 'cites the determination Otu' do
+        expect(collection_object.taxon_determinations.first.otu.citations.pluck(:source_id, :pages, :is_original)).to eq([[@source.id, '10', false]])
+      end
+
+      it 'cites the newly created finest TaxonName as original' do
+        expect(protonym.name).to eq('novus')
+        expect(protonym.citations.pluck(:source_id, :pages, :is_original)).to eq([[@source.id, '11', true]])
+      end
+
+      it 'does not cite ancestors of the finest TaxonName' do
+        expect(protonym.parent.citations).to be_empty
+      end
+
+      it 'cites the TypeMaterial' do
+        type_material = collection_object.type_materials.first
+        expect(type_material.citations.pluck(:source_id, :pages)).to eq([[@source.id, '13']])
+      end
+
+      it 'adds the Source to the project' do
+        expect(ProjectSource.where(source: @source, project_id: Current.project_id)).to exist
+      end
+    end
+
+    it 'reuses citations on shared existing objects instead of duplicating them' do
+      expect(@citation_rows.values_at('shared-1', 'shared-2').map(&:status)).to all(eq('Imported'))
+      event = citation_collection_object('shared-1').collecting_event
+      expect(citation_collection_object('shared-2').collecting_event).to eq(event)
+      expect(event.citations.pluck(:source_id)).to eq([@other_source.id])
+
+      otu = citation_collection_object('shared-1').taxon_determinations.first.otu
+      expect(otu.citations.pluck(:source_id, :pages)).to eq([[@other_source.id, '5']])
+    end
+
+    it 'cites a FieldOccurrence and ignores CollectionObject citation columns for HumanObservation' do
+      record = @citation_rows['observation']
+      expect(record.status).to eq('Imported')
+      field_occurrence = FieldOccurrence.find(record.metadata.dig('imported_objects', 'field_occurrence', 'id'))
+      expect(field_occurrence.citations.pluck(:source_id, :pages)).to eq([[@source.id, '20']])
+    end
+
+    it 'ignores FieldOccurrence citation columns for physical specimens' do
+      expect(@citation_rows['specimen-ignores-field-occurrence'].status).to eq('Imported')
+      expect(citation_collection_object('specimen-ignores-field-occurrence').citations).to be_empty
+    end
+
+    it 'errors when citing a TaxonName that already exists' do
+      expect(@citation_rows['existing-name'].status).to eq('Errored')
+      expect(citation_error_keys('existing-name')).to eq(['TW:TaxonName:source_id'])
+      expect(@existing_species.citations).to be_empty
+    end
+
+    {
+      'missing-source' => 'TW:CollectionObject:source_id',
+      'non-integer' => 'TW:Otu:source_id',
+      'pages-without-id' => 'TW:Otu:source_pages',
+      'bad-is-original' => 'TW:Otu:source_is_original',
+      'no-type-material' => 'TW:TypeMaterial:source_id',
+      'observation-missing-source' => 'TW:FieldOccurrence:source_id'
+    }.each do |row_name, field|
+      it "errors #{row_name} rows on #{field} without importing" do
+        record = @citation_rows.fetch(row_name)
+        expect(record.status).to eq('Errored')
+        expect(citation_error_keys(row_name)).to eq([field])
+        expect(record.metadata['imported_objects']).to be_nil
+      end
+    end
+
+    it 'creates no data for errored rows' do
+      expect(CollectionObject.count + FieldOccurrence.count).to eq(@citation_rows.values.count { |r| r.status == 'Imported' })
+      expect(Citation.where(source_id: 999999)).to be_empty
+    end
+
+    it 'marks the opposite occurrence model citation columns ignored' do
+      observation = @citation_rows['observation']
+      specimen = @citation_rows['specimen-ignores-field-occurrence']
+      collection_object_field = observation.send(:get_field_mapping, 'TW:CollectionObject:source_id')
+      field_occurrence_field = observation.send(:get_field_mapping, 'TW:FieldOccurrence:source_id')
+
+      expect(observation.ignored_fields).to include(collection_object_field)
+      expect(observation.ignored_fields).not_to include(field_occurrence_field)
+      expect(specimen.ignored_fields).to include(field_occurrence_field)
+      expect(specimen.ignored_fields).not_to include(collection_object_field)
+    end
+  end
+
+  context 'when importing citations with TW:TaxonDetermination:otu_id' do
+    after(:all) { DatabaseCleaner.clean }
+
+    before :all do
+      @citation_dataset = prepare_occurrence_tsv('citations_otu_id.tsv')
+      @source = FactoryBot.create(:valid_source_bibtex, id: 814001)
+      @taxon_name = Protonym.create!(parent_id: 1, name: 'Citationidae', rank_class: Ranks.lookup(:iczn, :family))
+      @otu = Otu.create!(id: 814101, taxon_name: @taxon_name)
+      @nameless_otu = Otu.create!(id: 814102, name: 'Nameless OTU')
+
+      @citation_dataset.import(50_000, 100)
+      @citation_rows = @citation_dataset.core_records.order(:id).to_h do |record|
+        [record.get_field_value(:occurrenceID), record]
+      end
+    end
+
+    def ignored_field_names(record)
+      record.ignored_fields.map { |index| record.send(:get_fields_mapping)[index] }
+    end
+
+    it 'imports the rows, ignoring TaxonName and TypeMaterial citation columns' do
+      expect(@citation_rows.values_at('otu-specimen', 'otu-observation').map(&:status)).to all(eq('Imported'))
+      expect(TypeMaterial.count).to eq(0)
+      expect(Citation.where(citation_object_type: %w{TaxonName TypeMaterial})).to be_empty
+    end
+
+    it 'errors a TaxonName citation when the OTU has no TaxonName' do
+      record = @citation_rows['otu-no-name']
+      expect(record.status).to eq('Errored')
+      expect(record.metadata.dig('error_data', 'messages').keys).to eq(['TW:TaxonName:source_id'])
+      expect(ignored_field_names(record)).not_to include('TW:TaxonName:source_id', 'TW:TaxonName:source_pages')
+      expect(@nameless_otu.citations).to be_empty
+    end
+
+    it 'cites the Otu and the occurrence models' do
+      expect(@otu.citations.pluck(:source_id)).to eq([@source.id])
+      expect(CollectionObject.first.citations.pluck(:source_id)).to eq([@source.id])
+      expect(FieldOccurrence.first.citations.pluck(:source_id, :pages)).to eq([[@source.id, '3']])
+    end
+
+    it 'marks TaxonName and TypeMaterial citation columns ignored for a specimen' do
+      expect(ignored_field_names(@citation_rows['otu-specimen'])).to include(
+        'TW:TaxonName:source_id', 'TW:TaxonName:source_pages', 'TW:TypeMaterial:source_id',
+        'TW:FieldOccurrence:source_id', 'TW:FieldOccurrence:source_pages', 'typeStatus'
+      )
+      expect(ignored_field_names(@citation_rows['otu-specimen'])).not_to include(
+        'TW:Otu:source_id', 'TW:CollectionObject:source_id'
+      )
+    end
+
+    it 'marks TaxonName, TypeMaterial, and CollectionObject citation columns ignored for an observation' do
+      expect(ignored_field_names(@citation_rows['otu-observation'])).to include(
+        'TW:TaxonName:source_id', 'TW:TaxonName:source_pages', 'TW:TypeMaterial:source_id', 'TW:CollectionObject:source_id'
+      )
+      expect(ignored_field_names(@citation_rows['otu-observation'])).not_to include(
+        'TW:Otu:source_id', 'TW:FieldOccurrence:source_id', 'TW:FieldOccurrence:source_pages'
+      )
     end
   end
 

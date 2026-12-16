@@ -120,6 +120,12 @@
   --badge-purple-bg: color-mix(in srgb, var(--violet-500) 15%, transparent);
   --badge-purple-color: var(--violet-500);
 
+  --color-shared-bg: color-mix(
+    in srgb,
+    var(--data-shared-bg) 65%,
+    var(--bg-foreground)
+  );
+
   --color-accent: #1f7e9a;
 
   --news-blogpost-bg: var(--badge-blue-bg);
@@ -131,6 +137,9 @@
   --news-warning-bg: var(--badge-red-bg);
   --news-warning-color: var(--badge-red-color);
 
+  --sk-base: #e2e5ea;
+  --sk-shine: #f4f6f9;
+
   .news-bar-close-button {
     cursor: pointer;
   }
@@ -138,6 +147,12 @@
 
 .dark {
   color-scheme: dark;
+
+  --color-shared-bg: color-mix(
+    in srgb,
+    var(--data-shared-bg) 35%,
+    var(--bg-foreground)
+  );
 
   --header-sandbox-bg-color: #201e2e;
   --header-bg-color: #1b2326;
@@ -208,6 +223,8 @@
   --color-status-included: #10b981;
   --color-status-included-glow: rgba(16, 185, 129, 0.5);
 
+  --sk-base: #2a2d35;
+  --sk-shine: #3a3e4a;
   --color-neutral: var(--gray-400);
 
   --color-soft-success-bg: color-mix(

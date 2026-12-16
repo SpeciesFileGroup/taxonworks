@@ -187,6 +187,36 @@ describe Image, type: :model, group: [:images] do
     end
   end
 
+  context 'pixels_to_centimeter validation' do
+    it 'accepts nil' do
+      i.pixels_to_centimeter = nil
+      expect(i).to be_valid
+    end
+
+    it 'accepts a positive value' do
+      i.pixels_to_centimeter = 118.5
+      expect(i).to be_valid
+    end
+
+    it 'rejects zero' do
+      i.pixels_to_centimeter = 0
+      i.valid?
+      expect(i.errors[:pixels_to_centimeter]).to be_present
+    end
+
+    it 'rejects a negative value' do
+      i.pixels_to_centimeter = -5
+      i.valid?
+      expect(i.errors[:pixels_to_centimeter]).to be_present
+    end
+
+    it 'rejects a non numeric value' do
+      i.pixels_to_centimeter = 'abc'
+      i.valid?
+      expect(i.errors[:pixels_to_centimeter]).to be_present
+    end
+  end
+
   specify 'it has no soft validation warning on duplicate image when image is unique' do
     i.save!
     i.soft_validate

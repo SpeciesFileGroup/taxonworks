@@ -77,7 +77,7 @@
           <h2 class="tw-card-title">Configuration</h2>
         </div>
         <div class="tw-card-body card-content-links">
-          <%= link_to('Customize attributes', project_preferences_task_path, data: { turbolinks: false } )  %>
+          <%= link_to('Customize data attributes', project_preferences_task_path, data: { turbolinks: false } )  %>
           <% if sessions_current_user.is_project_administrator?(sessions_current_project) %>
             <%= link_to('Darwin core export', project_dwc_export_preferences_task_path) %>
             <%= link_to('Anatomical part ontology', select_ontologies_task_path)%>
@@ -223,8 +223,8 @@
                         <%= content_tag(:span, pm.user.name, class: 'member-name') -%>
                       <% end %>
                     </td>
-                    <td> <%= user_last_seen_in_project_tag(pm) -%> </td>
-                    <td> <%= user_time_active_in_project_tag(pm) -%> </td>
+                    <td data-sort-value="<%= pm.last_seen_at.to_i -%>"> <%= user_last_seen_in_project_tag(pm) -%> </td>
+                    <td data-sort-value="<%= pm.time_active.to_i -%>"> <%= user_time_active_in_project_tag(pm) -%> </td>
                     <td> <%= format_date_ymd(pm.created_at) -%></td>
                     <% if is_superuser? %>
 

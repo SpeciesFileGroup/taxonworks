@@ -32,6 +32,31 @@ describe 'GeographicAreas', type: :feature do
       before { visit geographic_area_path(GeographicArea.second) }
       it_behaves_like 'a_data_model_with_standard_show'
     end
+
+    describe 'GET /geographic_areas/n radial annotator', js: true do
+      let(:geographic_area) { GeographicArea.second }
+      let(:radial_mount) { "[data-radial-annotator=\"true\"][data-global-id=\"#{geographic_area.to_global_id}\"]" }
+      let(:radial_button) { 'button[aria-label="Radial annotator"]' }
+
+      before { visit geographic_area_path(geographic_area) }
+
+      specify 'the radial annotator is mounted' do
+        within(radial_mount) do
+          expect(page).to have_css(radial_button)
+        end
+      end
+
+      specify 'clicking the radial annotator opensGeographicArea.is_community it with its menu' do
+        within(radial_mount) do
+          find(radial_button).click
+        end
+
+        within('.radial-annotator') do
+          expect(page).to have_css('svg.svg-radial-menu')
+          expect(page).to have_text(/Alternate\s*values/) # SVG tspans may drop the space
+          expect(page).to have_text('Identifiers')
+        end
+      end
+    end
   end
 end
-

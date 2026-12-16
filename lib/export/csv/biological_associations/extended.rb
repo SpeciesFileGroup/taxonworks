@@ -8,11 +8,13 @@ module Export::CSV::BiologicalAssociations::Extended
     subject
     subject_id
     subject_properties
+    subject_otu_id
     subject_taxon_name_id
     subject_type
     biological_relationship_id
     biological_relationships
     object_properties
+    object_otu_id
     object_taxon_name_id
     object_type
     object

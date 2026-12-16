@@ -26,6 +26,7 @@
 #
 class Note < ApplicationRecord
   # Notes can not be cited!
+
   include Housekeeping
   include Shared::AttributeAnnotations
   include Shared::Tags

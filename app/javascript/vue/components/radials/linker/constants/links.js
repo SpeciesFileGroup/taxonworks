@@ -34,6 +34,14 @@ export const TASK_SOURCE_CITATION_TOTALS = {
   link: "/tasks/sources/source_citation_totals/",
 };
 
+// The Sources sent are the ones citations are matched against, not
+// citations to match.
+export const TASK_MATCH_SOURCES = {
+  label: "Match citations: only to these",
+  link: "/tasks/sources/match",
+  saveQuery: true,
+};
+
 export const TASK_DOCUMENTS_PACKAGER = {
   label: "Documents packager",
   link: "/tasks/sources/documents_packager",
@@ -43,6 +51,12 @@ export const TASK_DOCUMENTS_PACKAGER = {
 export const TASK_IMAGES_PACKAGER = {
   label: "Images packager",
   link: "/tasks/images/images_packager",
+  saveQuery: true,
+};
+
+export const TASK_LIGHT_TABLE = {
+  label: "Light table",
+  link: "/tasks/images/light_table",
   saveQuery: true,
 };
 

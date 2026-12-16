@@ -5,6 +5,8 @@
 # See app/javascript/vue/tasks/dwca_import/components/settings/Occurrences/OccurrenceSettings.vue for UI defined parameters
 #
 class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
+  include CitationColumns
+
   SUPPORTED_DWC_TERMS = %w{
     basisOfRecord
     catalogNumber
@@ -78,6 +80,9 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
     typeStatus: 'requires a physical CollectionObject'
   }.freeze
 
+  COLLECTOR_IDS_FIELD = 'TW:CollectingEvent:collector_ids'.freeze
+  DETERMINER_IDS_FIELD = 'TW:TaxonDetermination:determiner_ids'.freeze
+
   ACCEPTED_ATTRIBUTES = {
     CollectionObject: %I(
       buffered_collecting_event buffered_determinations buffered_other_labels
@@ -90,6 +95,7 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
     ).to_set.freeze,
 
     CollectingEvent: %I(
+      collector_ids
       document_label print_label verbatim_label
       field_notes formation
       group
@@ -102,7 +108,7 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
     ).to_set.freeze,
 
     TaxonDetermination: %I(
-      otu_id
+      otu_id determiner_ids
     ).to_set.freeze
   }.freeze
 
@@ -259,15 +265,16 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
       get_tw_tag_fields_for('CollectingEvent')
     ).map { |f| get_field_mapping(f[:field]) }.compact
 
-    (super + project_dwc_data_attributes + tw_namespaces + tw_data).uniq.sort
+    (super + project_dwc_data_attributes + tw_namespaces + tw_data + citation_field_indexes).uniq.sort
   end
 
   def ignored_fields
     fields = []
     fields += OTU_ID_INCOMPATIBLE_FIELDS if get_otu_id
     fields << 'institutionCode' if human_observation?
+    fields << 'identifiedBy' if get_field_value(DETERMINER_IDS_FIELD).present?
 
-    ignored_model = human_observation? ? 'CollectionObject' : 'FieldOccurrence'
+    ignored_model = ignored_occurrence_model
     model_fields = (
       get_tw_data_attribute_fields_for(ignored_model) +
       get_tw_fields_for(ignored_model) +
@@ -281,7 +288,7 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
     built_in_fields = SUPPORTED_DWC_TERMS - fields
     unused_fields = dwc_data_attributes.fetch(ignored_model, {}).keys - built_in_fields
 
-    ignored_indexes = (fields + model_fields + unused_fields).map { |f| get_field_mapping(f) }.compact
+    ignored_indexes = (fields + model_fields + unused_fields + ignored_citation_fields).map { |f| get_field_mapping(f) }.compact
     active_indexes = active_fields.map { |f| get_field_mapping(f) }.compact
     ignored_indexes.uniq - active_indexes
   end
@@ -309,6 +316,8 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
       DatasetRecord.transaction(requires_new: true) do
         self.metadata.delete('error_data')
 
+        citations = parse_citations
+
         if otu_id = get_otu_id
           otu = Otu.find_by(id: otu_id, project_id: Current.project_id)
           raise DarwinCore::InvalidData.new({ 'TW:TaxonDetermination:otu_id' => ["OTU with id #{otu_id} not found"] }) unless otu
@@ -333,6 +342,8 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
             end
           end
         end
+
+        check_taxon_name_citation!(citations, innermost_protonym)
 
         attributes = parse_record_level_class
         record_level_biocuration_classifications = attributes.dig(:specimen, :biocuration_classifications)
@@ -375,6 +386,7 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
           occurrence_object.taxon_determinations.create!(taxon_determination_attributes)
         end
 
+        type_material = nil
         if !human_observation? && attributes[:type_material] && (innermost_otu&.name).nil?
 
           type_material = TypeMaterial.new(
@@ -461,6 +473,14 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
 
         # TODO: If all attributes are equal assume it is the same event and share it with other specimens? (eventID is an alternate method to detect duplicates)
         if collecting_event
+          if get_field_value(COLLECTOR_IDS_FIELD).present? &&
+              collecting_event.collector_roles.order(:position).pluck(:person_id, :organization_id) !=
+                attributes[:collecting_event][:collector_roles_attributes].map { |role| role.values_at(:person_id, :organization_id) }
+            raise DarwinCore::InvalidData.new({
+              COLLECTOR_IDS_FIELD => ['Collectors do not match the existing collecting event in the supplied order']
+            })
+          end
+
           if field_number_identifier && event_id_identifier &&
             field_number_identifier.identifier_object != event_id_identifier.identifier_object
             raise DarwinCore::InvalidData.new({ 'eventID/fieldNumber' => ['eventId and fieldNumber refer to different collecting events'] })
@@ -554,6 +574,12 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
         human_observation? ? occurrence_object.save! : occurrence_object.update!(collecting_event:)
 
         attach_occurrence_identifiers(occurrence_object, attributes[:catalog_number])
+
+        add_citation(citations, occurrence_model, occurrence_object)
+        add_citation(citations, 'CollectingEvent', collecting_event)
+        add_citation(citations, 'Otu', otu)
+        add_citation(citations, 'TaxonName', innermost_protonym)
+        add_citation(citations, 'TypeMaterial', type_material) if type_material&.persisted?
 
         DwcOccurrenceUpsertJob.perform_later(occurrence_object)
 
@@ -947,7 +973,9 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
     # recordNumber: [Mapped in import method]
 
     # recordedBy: [collecting_event.collectors and collecting_event.verbatim_collectors]
-    Utilities::Hashes::set_unless_nil(res[:collecting_event], :collectors, (parse_people(:recordedBy) rescue nil))
+    unless get_field_value(COLLECTOR_IDS_FIELD).present?
+      Utilities::Hashes::set_unless_nil(res[:collecting_event], :collectors, (parse_people(:recordedBy) rescue nil))
+    end
     Utilities::Hashes::set_unless_nil(res[:collecting_event], :verbatim_collectors, get_field_value(:recordedBy))
 
     # individualCount: [specimen.total]
@@ -1452,19 +1480,26 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
       end
     end
 
-    # identifiedBy: determiners of taxon determination
-    determiners = nil
-    if self.import_dataset.enable_organization_determiners?
-      determiners = parse_organizations_and_people(:identifiedBy,
-                                                   self.import_dataset.enable_organization_determiners_alt_name?)
+    # Explicit references take precedence over name parsing and name-lookup settings.
+    if value = get_field_value(DETERMINER_IDS_FIELD)
+      agents = parse_agent_references(value, DETERMINER_IDS_FIELD, { 'person' => Person, 'organization' => Organization })
+      taxon_determination[:determiner_roles_attributes] = agents.each_with_index.map do |agent, index|
+        agent_key = agent.is_a?(Person) ? :person : :organization
+        { agent_key => agent, position: index + 1 }
+      end
     else
-      determiners = parse_people(:identifiedBy)
-    end
-    unless determiners.nil?
-      if determiners.first.is_a?(Person)
-        taxon_determination[:determiners] = determiners
-      elsif determiners.first.is_a?(Organization)
-        taxon_determination[:determiners_organization] = determiners
+      # identifiedBy: determiners of taxon determination
+      determiners = if self.import_dataset.enable_organization_determiners?
+        parse_organizations_and_people(:identifiedBy, self.import_dataset.enable_organization_determiners_alt_name?)
+      else
+        parse_people(:identifiedBy)
+      end
+      unless determiners.nil?
+        if determiners.first.is_a?(Person)
+          taxon_determination[:determiners] = determiners
+        elsif determiners.first.is_a?(Organization)
+          taxon_determination[:determiners_organization] = determiners
+        end
       end
     end
 
@@ -1840,6 +1875,8 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
     attributes = {}
 
     get_tw_fields_for('CollectionObject').each do |attribute|
+      next if citation_field?(attribute[:name])
+
       value = get_field_value(attribute[:field])
       if value
         if !ACCEPTED_ATTRIBUTES[:CollectionObject].include?(attribute[:name])
@@ -1861,6 +1898,8 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
     attributes = {}
 
     get_tw_fields_for('FieldOccurrence').each do |attribute|
+      next if citation_field?(attribute[:name])
+
       value = get_field_value(attribute[:field])
       if value
         unless ACCEPTED_ATTRIBUTES[:FieldOccurrence].include?(attribute[:name])
@@ -1877,17 +1916,58 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
     }
   end
 
+  def parse_collector_ids(value)
+    parse_agent_references(value, COLLECTOR_IDS_FIELD, { 'person' => Person, 'organization' => Organization })
+  end
+
+  # Resolve only the explicitly allowed shared agent types, preserving mixed-list order.
+  def parse_agent_references(value, field, agent_types)
+    references = value.split('|', -1).map do |reference|
+      reference = reference.strip
+      match = /\A(person|organization)\/([0-9]+)\z/i.match(reference)
+      unless match && agent_types.key?(match[1].downcase) && match[2].to_i.positive?
+        expected = agent_types.keys.map { |type| "#{type}/[positive integer]" }.join(' or ')
+        raise DarwinCore::InvalidData.new({ field => ["'#{reference}' is not a valid agent reference; expected #{expected}"] })
+      end
+      [match[1].downcase, match[2].to_i]
+    end.uniq
+
+    agents = {}
+    references.group_by(&:first).each do |type, typed_references|
+      agent_types.fetch(type).where(id: typed_references.map(&:last)).each do |agent|
+        agents[[type, agent.id]] = agent
+      end
+    end
+    missing = references - agents.keys
+    if missing.any?
+      raise DarwinCore::InvalidData.new({
+        field => ["Agents not found: #{missing.map { |type, id| "#{type}/#{id}" }.join(', ')}"]
+      })
+    end
+
+    references.map { |reference| agents.fetch(reference) }
+  end
+
   def parse_tw_collecting_event_attributes
 
     attributes = {}
 
     get_tw_fields_for('CollectingEvent').each do |attribute|
+      next if citation_field?(attribute[:name])
+
       value = get_field_value(attribute[:field])
       if value
         if !ACCEPTED_ATTRIBUTES[:CollectingEvent].include?(attribute[:name])
           raise DarwinCore::InvalidData.new({ attribute[:field] => ["#{attribute[:name]} is not a valid CollectingEvent attribute"] })
         end
-        attributes[attribute[:name]] = value
+        if attribute[:name] == :collector_ids
+          attributes[:collector_roles_attributes] = parse_collector_ids(value).each_with_index.map do |agent, index|
+            agent_key = agent.is_a?(Person) ? :person_id : :organization_id
+            { agent_key => agent.id, position: index + 1 }
+          end
+        else
+          attributes[attribute[:name]] = value
+        end
       end
     end
 
