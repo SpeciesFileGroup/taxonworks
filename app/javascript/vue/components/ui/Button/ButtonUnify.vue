@@ -36,7 +36,7 @@ const props = defineProps({
 
   // The unify task to open, defaults to Unify objects, which unifies
   // exactly 2 objects. `max` is only raised by naming a task that accepts
-  // more, e.g. { route: RouteNames.UnifyPeople, max: 10 }.
+  // more, e.g. { route: RouteNames.UnifyPeople, max: 50 }.
   target: {
     type: Object,
     default: undefined
