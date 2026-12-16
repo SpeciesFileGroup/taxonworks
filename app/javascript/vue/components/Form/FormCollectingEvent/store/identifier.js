@@ -39,13 +39,15 @@ export default defineStore('collectingEventForm:identifiers', {
         ? Identifier.update(this.identifier.id, payload)
         : Identifier.create(payload)
 
-      request.then(({ body }) => {
-        this.identifier = {
-          id: body.id,
-          identifier: body.identifier,
-          isUnsaved: true
-        }
-      })
+      request
+        .then(({ body }) => {
+          this.identifier = {
+            id: body.id,
+            identifier: body.identifier,
+            isUnsaved: true
+          }
+        })
+        .catch(() => {})
 
       return request
     },
@@ -53,7 +55,7 @@ export default defineStore('collectingEventForm:identifiers', {
     remove() {
       if (
         window.confirm(
-          `You're trying to delete this identifier. Are you sure want to proceed?`
+          `You're trying to delete this identifier. Are you sure you want to proceed?`
         )
       ) {
         Identifier.destroy(this.identifier.id)

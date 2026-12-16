@@ -10,9 +10,7 @@
       v-bind="TAB[tabSelected]"
       ref="smartSelector"
       :target="target"
-      :params="{
-        ba_target: 'subject'
-      }"
+      :params="params"
       @selected="(item) => emit('select', item)"
     />
   </fieldset>
@@ -21,13 +19,25 @@
 <script setup>
 import VSwitch from '@/components/ui/VSwitch.vue'
 import SmartSelector from '@/components/ui/SmartSelector.vue'
-import { OTU, COLLECTION_OBJECT, FIELD_OCCURRENCE } from '@/constants'
+import {
+  OTU,
+  COLLECTION_OBJECT,
+  FIELD_OCCURRENCE,
+  ANATOMICAL_PART
+} from '@/constants'
 import { ref, useTemplateRef } from 'vue'
 
 defineProps({
   target: {
     type: String,
     required: true
+  },
+
+  params: {
+    type: Object,
+    default: () => ({
+      ba_target: 'object'
+    })
   }
 })
 
@@ -38,7 +48,8 @@ const TAB = {
     autocomplete: false
   },
   [COLLECTION_OBJECT]: { model: 'collection_objects' },
-  [FIELD_OCCURRENCE]: { model: 'field_occurrences' }
+  [FIELD_OCCURRENCE]: { model: 'field_occurrences' },
+  [ANATOMICAL_PART]: { model: 'anatomical_parts' }
 }
 
 const emit = defineEmits(['select'])

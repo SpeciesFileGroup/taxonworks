@@ -36,7 +36,9 @@ class Extract < ApplicationRecord
   # TODO: auto-UUID
 
   is_origin_for 'Extract', 'Sequence'
-  originates_from 'Extract', 'Specimen', 'Lot', 'RangedLot', 'Otu', 'CollectionObject', 'FieldOccurrence'
+  originates_from 'Extract', 'Specimen', 'Lot', 'RangedLot', 'Otu', 'CollectionObject', 'FieldOccurrence', 'AnatomicalPart'
+
+  GRAPH_ENTRY_POINTS = [:origin_relationships]
 
   belongs_to :repository, inverse_of: :extracts
 
@@ -46,6 +48,7 @@ class Extract < ApplicationRecord
   # Upstream - aliases of `origin_otus` and `origin_collection_objects` TODO remove
   has_many :otus, through: :related_origin_relationships, source: :old_object, source_type: 'Otu'
   has_many :collection_objects, through: :related_origin_relationships, source: :old_object, source_type: 'CollectionObject'
+  has_many :anatomical_parts, through: :related_origin_relationships, source: :old_object, source_type: 'AnatomicalPart'
 
   # Downstresm - aliases of `derived_*`, TODO: remove
   has_many :sequences, through: :origin_relationships, source: :new_object, source_type: 'Sequence'
@@ -62,16 +65,25 @@ class Extract < ApplicationRecord
 
   before_validation :set_made, if: -> {is_made_now}
 
+  # TODO: we shouldn't be touching rows directly. It's here because
+  # Dynamic::TaxonName row items are never told when an Extract's
+  # membership changes (its origins) or when one is destroyed or
+  # unified, so they can't release their rows and destroying this object
+  # would leave rows pointing at nothing. Remove this once those items track
+  # membership.
+  after_destroy :delete_observation_matrix_rows_stopgap
+
   validates :year_made, date_year: { min_year: 1757, max_year: -> {Time.now.year} }
   validates :month_made, date_month: true
   validates :day_made, date_day: {year_sym: :year_made, month_sym: :month_made}, unless: -> {year_made.nil? || month_made.nil?}
 
-  # @return Array
+  # @return [Array]
   #   all inferred or asserted OTUs that this OTU came from
   def referenced_otus
     [
       [otus],
-      [collection_objects.collect{|o| o.current_otu} ]
+      [collection_objects.collect{ |o| o.current_otu } ],
+      [anatomical_parts.collect{ |ap| ap.origin_otu }]
     ].flatten.compact.uniq
   end
 
@@ -97,6 +109,11 @@ class Extract < ApplicationRecord
 
   protected
 
+  def delete_observation_matrix_rows_stopgap
+    # TODO: bad, see the comment on the callback assignment.
+    ObservationMatrixRow.where(observation_object: self).delete_all
+  end
+
   def set_made
     write_attribute(:year_made, Time.now.year)
     write_attribute(:month_made, Time.now.month)
@@ -107,6 +124,8 @@ class Extract < ApplicationRecord
   # @return [Scope]
   #    the max 10 most recently used collection_objects, as `used_on`
   def self.used_recently(user_id, project_id, used_on = '')
+    # TODO: write this for Extract (not CollectionObject).
+    return []
     return [] if used_on != 'TaxonDetermination' && used_on != 'BiologicalAssociation'
     t = case used_on
         when 'TaxonDetermination'
@@ -153,13 +172,13 @@ class Extract < ApplicationRecord
     CollectionObject.joins(j).pluck(:id).uniq
   end
 
-  # @params target [String] one of `TaxonDetermination`, `BiologicalAssociation` , nil
+  # @param target [String] one of `TaxonDetermination`, `BiologicalAssociation` , nil
   # @return [Hash] otus optimized for user selection
   def self.select_optimized(user_id, project_id, target = nil)
     r = used_recently(user_id, project_id, target)
     h = {
       quick: [],
-      pinboard: Extract.pinned_by(user_id).where(project_id:).to_a,
+      pinboard: Extract.pinned_by(user_id).where(project_id:).pinboard_ordered.to_a,
       recent: []
     }
 

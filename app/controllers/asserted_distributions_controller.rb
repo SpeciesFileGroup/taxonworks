@@ -49,7 +49,7 @@ class AssertedDistributionsController < ApplicationController
         format.json { render :show, status: :created, location: @asserted_distribution }
       else
         format.html { render :new }
-        format.json { render json: @asserted_distribution.errors, status: :unprocessable_entity }
+        format.json { render json: @asserted_distribution.errors, status: :unprocessable_content }
       end
     end
   end
@@ -63,7 +63,7 @@ class AssertedDistributionsController < ApplicationController
         format.json { render :show, status: :ok, location: @asserted_distribution }
       else
         format.html { render :edit }
-        format.json { render json: @asserted_distribution.errors, status: :unprocessable_entity }
+        format.json { render json: @asserted_distribution.errors, status: :unprocessable_content }
       end
     end
   end
@@ -80,7 +80,7 @@ class AssertedDistributionsController < ApplicationController
         format.json { head :no_content}
       else
         format.html { destroy_redirect @asserted_distribution, notice: 'Asserted distribution was not destroyed, ' + @asserted_distribution.errors.full_messages.join('; ') }
-        format.json { render json: @asserted_distribution.errors, status: :unprocessable_entity }
+        format.json { render json: @asserted_distribution.errors, status: :unprocessable_content }
       end
     end
   end
@@ -123,11 +123,19 @@ class AssertedDistributionsController < ApplicationController
         preview: params[:preview],
         asserted_distribution: asserted_distribution_params.merge(by: sessions_current_user_id),
         asserted_distribution_query: params[:asserted_distribution_query],
-    )
+        user_id: sessions_current_user_id,
+        project_id: sessions_current_project_id)
       render json: r.to_json, status: :ok
     else
-      render json: {}, status: :unprocessable_entity
+      render json: {}, status: :unprocessable_content
     end
+  end
+
+  def sources
+    render json: AssertedDistribution.sources_from_query(
+      params[:filter_query],
+      project_id: sessions_current_project_id
+    )
   end
 
   def batch_template_create
@@ -141,7 +149,7 @@ class AssertedDistributionsController < ApplicationController
     )
       render json: r.to_json, status: :ok
     else
-      render json: {}, status: :unprocessable_entity
+      render json: {}, status: :unprocessable_content
     end
   end
 
@@ -160,8 +168,10 @@ class AssertedDistributionsController < ApplicationController
     if params[:file] && digested_cookie_exists?(params[:file].tempfile, :batch_asserted_distributions_md5)
       @result = BatchLoad::Import::AssertedDistributions.new(**batch_params)
       if @result.create
-        flash[:notice] = "Successfully proccessed file, #{@result.total_records_created} asserted distributions were created."
-        render 'asserted_distributions/batch_load/simple/create', formats: [:html] and return
+        flash[:notice] = 'Successfully processed file, ' \
+          "#{@result.asserted_distributions_created} asserted distributions " \
+          "and #{@result.citations_created} citations were created."
+        render 'asserted_distributions/batch_load/simple/create' and return
       else
         flash[:alert] = 'Batch import failed.'
       end
@@ -198,6 +208,8 @@ class AssertedDistributionsController < ApplicationController
       :asserted_distribution_shape_type,
       :asserted_distribution_shape_id,
       :is_absent,
+      :source_id,
+      remove_source_ids: [],
       otu_attributes: [:id, :_destroy, :name, :taxon_name_id],
       origin_citation_attributes: [:id, :_destroy, :source_id, :pages],
       citations_attributes: [:id, :is_original, :_destroy, :source_id, :pages, :citation_object_id, :citation_object_type],
@@ -206,7 +218,10 @@ class AssertedDistributionsController < ApplicationController
   end
 
   def batch_params
-    params.permit(:data_origin, :file, :import_level).merge(user_id: sessions_current_user_id, project_id: sessions_current_project_id).to_h.symbolize_keys
+    params
+      .permit(:data_origin, :is_original_default, :file, :import_level)
+      .merge(user_id: sessions_current_user_id, project_id: sessions_current_project_id)
+      .to_h.symbolize_keys
   end
 
 end

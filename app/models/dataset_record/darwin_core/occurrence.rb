@@ -5,6 +5,8 @@
 # See app/javascript/vue/tasks/dwca_import/components/settings/Occurrences/OccurrenceSettings.vue for UI defined parameters
 #
 class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
+  include CitationColumns
+
   SUPPORTED_DWC_TERMS = %w{
     basisOfRecord
     catalogNumber
@@ -71,13 +73,29 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
   DWC_CLASSIFICATION_TERMS = %w{kingdom phylum class order superfamily family subfamily tribe subtribe}.freeze # genus, subgenus, specificEpithet and infraspecificEpithet are extracted from scientificName
   PARSE_DETAILS_KEYS = %i(uninomial genus species infraspecies).freeze
 
+  OTU_ID_INCOMPATIBLE_FIELDS = DWC_CLASSIFICATION_TERMS + %w{higherClassification identificationQualifier nomenclaturalCode scientificName scientificNameAuthorship taxonRank typeStatus}.freeze
+
+  HUMAN_OBSERVATION_UNSUPPORTED_FIELDS = {
+    preparations: 'is not supported for HumanObservation',
+    typeStatus: 'requires a physical CollectionObject'
+  }.freeze
+
+  COLLECTOR_IDS_FIELD = 'TW:CollectingEvent:collector_ids'.freeze
+  DETERMINER_IDS_FIELD = 'TW:TaxonDetermination:determiner_ids'.freeze
+
   ACCEPTED_ATTRIBUTES = {
     CollectionObject: %I(
       buffered_collecting_event buffered_determinations buffered_other_labels
       total
     ).to_set.freeze,
 
+    FieldOccurrence: %I(
+      is_absent
+      total
+    ).to_set.freeze,
+
     CollectingEvent: %I(
+      collector_ids
       document_label print_label verbatim_label
       field_notes formation
       group
@@ -87,6 +105,10 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
       time_end_hour time_end_minute time_end_second time_start_hour time_start_minute time_start_second
       verbatim_collectors verbatim_date verbatim_datum verbatim_elevation verbatim_geolocation_uncertainty verbatim_habitat
       verbatim_latitude verbatim_locality verbatim_longitude verbatim_method verbatim_field_number
+    ).to_set.freeze,
+
+    TaxonDetermination: %I(
+      otu_id determiner_ids
     ).to_set.freeze
   }.freeze
 
@@ -133,7 +155,7 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
             potential_protonyms_narrowed = potential_protonyms_narrowed.where(cached_author:)
 
             if name[:year_of_publication]
-              potential_protonyms_narrowed = potential_protonyms_narrowed.where(year_of_publication: name[:year_of_publication])
+              potential_protonyms_narrowed = potential_protonyms_narrowed.published_in_year(name[:year_of_publication])
             end
 
             # if only one result, everything's ok. Safe to take it as the protonym
@@ -169,7 +191,14 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
             end
           end
 
-          potential_protonyms = Protonym.where(name.slice(:rank_class, :year_of_publication).merge({ field => name[:name], cached_author: }).compact).with_ancestor(parent)
+          potential_protonyms = Protonym.where(name.slice(:rank_class).merge({ field => name[:name], cached_author: }).compact).with_ancestor(parent).then do |q|
+            if name[:year_of_publication]
+              q.published_in_year(name[:year_of_publication])
+            else
+              q
+            end
+          end
+
           if potential_protonyms.count > 1
             return parent
           end
@@ -218,21 +247,67 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
   end
 
   def get_mapped_fields(dwc_data_attributes = {})
-    project_dwc_data_attributes = dwc_data_attributes.slice('CollectingEvent', 'CollectionObject')
+    project_dwc_data_attributes = dwc_data_attributes.slice('CollectingEvent', 'CollectionObject', 'FieldOccurrence')
       .values.map(&:keys).flatten
       .map { |f| get_field_mapping(f) }.compact
     tw_namespaces = %w(catalogNumber eventID fieldNumber recordNumber).map { |f| get_field_mapping("TW:Namespace:#{f}") }.compact
     tw_data = (
       get_tw_biocuration_groups +
       get_tw_data_attribute_fields_for('CollectionObject') +
+      get_tw_data_attribute_fields_for('FieldOccurrence') +
       get_tw_data_attribute_fields_for('CollectingEvent') +
       get_tw_fields_for('CollectionObject') +
+      get_tw_fields_for('FieldOccurrence') +
       get_tw_fields_for('CollectingEvent') +
+      get_tw_fields_for('TaxonDetermination') +
       get_tw_tag_fields_for('CollectionObject') +
+      get_tw_tag_fields_for('FieldOccurrence') +
       get_tw_tag_fields_for('CollectingEvent')
     ).map { |f| get_field_mapping(f[:field]) }.compact
 
-    (super + project_dwc_data_attributes + tw_namespaces + tw_data).uniq.sort
+    (super + project_dwc_data_attributes + tw_namespaces + tw_data + citation_field_indexes).uniq.sort
+  end
+
+  def ignored_fields
+    fields = []
+    fields += OTU_ID_INCOMPATIBLE_FIELDS if get_otu_id
+    fields << 'institutionCode' if human_observation?
+    fields << 'identifiedBy' if get_field_value(DETERMINER_IDS_FIELD).present?
+
+    ignored_model = ignored_occurrence_model
+    model_fields = (
+      get_tw_data_attribute_fields_for(ignored_model) +
+      get_tw_fields_for(ignored_model) +
+      get_tw_tag_fields_for(ignored_model)
+    ).map { |f| f[:field] }
+
+    dwc_data_attributes = import_dataset.dwc_data_attributes
+    active_fields = dwc_data_attributes.fetch(occurrence_model, {}).keys +
+      dwc_data_attributes.fetch('CollectingEvent', {}).keys
+    # A column can still be consumed by built-in handling or another target model.
+    built_in_fields = SUPPORTED_DWC_TERMS - fields
+    unused_fields = dwc_data_attributes.fetch(ignored_model, {}).keys - built_in_fields
+
+    ignored_indexes = (fields + model_fields + unused_fields + ignored_citation_fields).map { |f| get_field_mapping(f) }.compact
+    active_indexes = active_fields.map { |f| get_field_mapping(f) }.compact
+    ignored_indexes.uniq - active_indexes
+  end
+
+  def occurrence_model
+    human_observation? ? 'FieldOccurrence' : 'CollectionObject'
+  end
+
+  def get_otu_id
+    get_field_value('TW:TaxonDetermination:otu_id')
+  end
+
+  def normalized_basis_of_record
+    basis = get_field_value(:basisOfRecord)
+    basis&.include?('_') ? basis.downcase.camelize : basis
+  end
+
+  def human_observation?
+    'HumanObservation'.casecmp?(normalized_basis_of_record)
   end
 
   def import(dwc_data_attributes = {})
@@ -241,22 +316,34 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
       DatasetRecord.transaction(requires_new: true) do
         self.metadata.delete('error_data')
 
-        names, origins = parse_taxon_class
-        strategy = self.import_dataset.restrict_to_existing_nomenclature? ? ImportProtonym.match_existing : ImportProtonym.create_if_not_exists
+        citations = parse_citations
 
-        innermost_otu = nil
-        innermost_protonym = names.inject(project.root_taxon_name) do |parent, name|
-          otu_attributes = name.delete(:otu_attributes)
+        if otu_id = get_otu_id
+          otu = Otu.find_by(id: otu_id, project_id: Current.project_id)
+          raise DarwinCore::InvalidData.new({ 'TW:TaxonDetermination:otu_id' => ["OTU with id #{otu_id} not found"] }) unless otu
 
-          unless name[:rank_class] || otu_attributes.present?
-            name[:rank_class] = parent.predicted_child_rank(name[:name])&.to_s
-            name.delete(:rank_class) unless name[:rank_class] && /::FamilyGroup::/ =~ name[:rank_class]
-          end
+          innermost_otu = otu
+          innermost_protonym = otu.taxon_name
+        else
+          names, origins = parse_taxon_class
+          strategy = self.import_dataset.restrict_to_existing_nomenclature? ? ImportProtonym.match_existing : ImportProtonym.create_if_not_exists
 
-          strategy.execute(origins, parent, name).tap do |protonym|
-            innermost_otu = Otu.find_or_create_by!({taxon_name: protonym}.merge!(otu_attributes)) if otu_attributes
+          innermost_otu = nil
+          innermost_protonym = names.inject(project.root_taxon_name) do |parent, name|
+            otu_attributes = name.delete(:otu_attributes)
+
+            unless name[:rank_class] || otu_attributes.present?
+              name[:rank_class] = parent.predicted_child_rank(name[:name])&.to_s
+              name.delete(:rank_class) unless name[:rank_class] && /::FamilyGroup::/ =~ name[:rank_class]
+            end
+
+            strategy.execute(origins, parent, name).tap do |protonym|
+              innermost_otu = Otu.find_or_create_by!({taxon_name: protonym}.merge!(otu_attributes)) if otu_attributes
+            end
           end
         end
+
+        check_taxon_name_citation!(citations, innermost_protonym)
 
         attributes = parse_record_level_class
         record_level_biocuration_classifications = attributes.dig(:specimen, :biocuration_classifications)
@@ -266,13 +353,17 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
         attributes.deep_merge!(parse_identification_class(innermost_protonym))
 
         attributes.deep_merge!(parse_tw_collection_object_data_attributes)
+        attributes.deep_merge!(parse_tw_field_occurrence_data_attributes)
         attributes.deep_merge!(parse_tw_collecting_event_data_attributes)
 
         attributes.deep_merge!(parse_tw_collection_object_attributes)
+        attributes.deep_merge!(parse_tw_field_occurrence_attributes)
         attributes.deep_merge!(parse_tw_collecting_event_attributes)
 
-        append_dwc_attributes(dwc_data_attributes['CollectionObject'], attributes[:specimen])
-        append_dwc_attributes(dwc_data_attributes['CollectingEvent'], attributes[:collecting_event])
+        parse_tw_taxon_determination_attributes # Just for verification.
+
+        append_dwc_attributes(dwc_data_attributes.fetch(occurrence_model, {}), attributes[:specimen])
+        append_dwc_attributes(dwc_data_attributes.fetch('CollectingEvent', {}), attributes[:collecting_event])
 
         Utilities::Hashes::set_unless_nil(attributes[:specimen], :biocuration_classifications,
           (parse_biocuration_group_fields.dig(:specimen, :biocuration_classifications) || []) +
@@ -280,16 +371,28 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
           (attributes.dig(:specimen, :biocuration_classifications) || [])
         )
 
-        collection_object = (attributes.dig(:specimen, :total) == '1' ? Specimen : Lot).create!({
-          no_dwc_occurrence: true
-        }.merge!(attributes[:specimen]))
+        otu = innermost_otu || innermost_protonym.otus.then { |o| o.find_by(name: nil) || o.first || o.create! }
+        taxon_determination_attributes = {otu:}.merge(attributes[:taxon_determination])
 
-        if attributes[:type_material] && (innermost_otu&.name).nil?
+        if human_observation?
+          occurrence_object = FieldOccurrence.new({
+            no_dwc_occurrence: true
+          }.merge!(attributes[:specimen]))
+          occurrence_object.taxon_determinations.build(taxon_determination_attributes)
+        else
+          occurrence_object = (attributes.dig(:specimen, :total) == '1' ? Specimen : Lot).create!({
+            no_dwc_occurrence: true
+          }.merge!(attributes[:specimen]))
+          occurrence_object.taxon_determinations.create!(taxon_determination_attributes)
+        end
+
+        type_material = nil
+        if !human_observation? && attributes[:type_material] && (innermost_otu&.name).nil?
 
           type_material = TypeMaterial.new(
             {
               protonym: innermost_protonym,
-              collection_object: collection_object,
+              collection_object: occurrence_object,
             }.merge!(attributes[:type_material])) # protoynm can be overwritten in type_materials hash if OC did not match scientific name / innermost_protonym
 
           if self.import_dataset.require_type_material_success? # raise error if validations fail and it cannot be imported
@@ -299,72 +402,6 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
             type_material.save
           end
         end
-
-        if record_number = get_field_value(:recordNumber)
-          record_number_namespace = get_field_value('TW:Namespace:recordNumber')
-          identifier_attributes = {
-            identifier: record_number,
-            project_id: Current.project_id
-          }
-
-          record_number_namespace = Namespace.find_by(Namespace.arel_table[:short_name].matches(record_number_namespace)) # Case insensitive match
-          raise DarwinCore::InvalidData.new({ 'TW:Namespace:recordNumber' => ['Namespace not found'] }) unless record_number_namespace
-
-          identifier_attributes[:namespace] = record_number_namespace
-          identifier = Identifier::Local::RecordNumber
-            .create_with(identifier_object: collection_object, annotator_batch_mode: true)
-            .find_or_create_by!(identifier_attributes)
-
-          unless identifier.identifier_object == collection_object
-            raise DarwinCore::InvalidData.new({ 'recordNumber' => ['Is already in use'] })
-          end
-        end
-
-        if attributes.dig(:catalog_number, :identifier)
-          namespace = attributes.dig(:catalog_number, :namespace)
-          delete_namespace_prefix!(attributes.dig(:catalog_number, :identifier), namespace)
-
-          identifier = Identifier::Local::CatalogNumber
-            .create_with(identifier_object: collection_object, annotator_batch_mode: true)
-            .find_or_create_by!(attributes[:catalog_number])
-
-          # if desired, ensure that cached CO identifier will match verbatim catalogNumber
-          # this ensures that DwC exported records will have identical catalogNumbers as when they were imported
-          if self.import_dataset.require_catalog_number_match_verbatim? &&
-            identifier.cached != get_field_value(:catalogNumber)
-
-            error_message = "Computed catalog number #{identifier.cached} will not match verbatim #{get_field_value(:catalogNumber)}. "\
-                            'Verify the mapped namespace and namespace delimiter are correct.'
-            raise DarwinCore::InvalidData.new({'catalogNumber' => [error_message]})
-          end
-
-          object = identifier.identifier_object
-
-          unless object == collection_object
-            unless record_number || self.import_dataset.containerize_dup_cat_no?
-              raise DarwinCore::InvalidData.new({ 'catalogNumber' => ['Is already in use'] })
-            end
-            if object.is_a?(Container)
-              object.add_container_items([collection_object])
-            else
-              identifier.update!(
-                identifier_object: Container::Virtual.containerize([object, collection_object])
-              )
-            end
-          end
-        end
-
-        Identifier::Local::Import::Dwc.create!(
-          namespace: import_dataset.get_core_record_identifier_namespace,
-          identifier_object: collection_object,
-          identifier: get_field_value(:occurrenceID),
-          annotator_batch_mode: true
-        ) unless get_field_value(:occurrenceID).nil? || import_dataset.get_core_record_identifier_namespace.nil?
-
-        collection_object.taxon_determinations.create!({
-          otu: innermost_otu || innermost_protonym.otus.find_by(name: nil) || innermost_protonym.otus.first # TODO: Might require select-and-confirm functionality
-        }.merge(attributes[:taxon_determination]))
-
 
         #   There are 3 possible CE identifiers, each needs individual mapping
         #     eventID -> Identifier::Local::Event (with TW:Namespace:eventID)
@@ -436,6 +473,14 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
 
         # TODO: If all attributes are equal assume it is the same event and share it with other specimens? (eventID is an alternate method to detect duplicates)
         if collecting_event
+          if get_field_value(COLLECTOR_IDS_FIELD).present? &&
+              collecting_event.collector_roles.order(:position).pluck(:person_id, :organization_id) !=
+                attributes[:collecting_event][:collector_roles_attributes].map { |role| role.values_at(:person_id, :organization_id) }
+            raise DarwinCore::InvalidData.new({
+              COLLECTOR_IDS_FIELD => ['Collectors do not match the existing collecting event in the supplied order']
+            })
+          end
+
           if field_number_identifier && event_id_identifier &&
             field_number_identifier.identifier_object != event_id_identifier.identifier_object
             raise DarwinCore::InvalidData.new({ 'eventID/fieldNumber' => ['eventId and fieldNumber refer to different collecting events'] })
@@ -458,10 +503,8 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
             end
           end
 
-          collection_object.update!(collecting_event:)
         else
           collecting_event = CollectingEvent.create!({
-            collection_objects: [collection_object],
             no_dwc_occurrence: true,
             no_cached: true
           }.merge!(attributes[:collecting_event]))
@@ -527,9 +570,21 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
           collecting_event.save!
         end
 
-        DwcOccurrenceUpsertJob.perform_later(collection_object)
+        occurrence_object.collecting_event = collecting_event
+        human_observation? ? occurrence_object.save! : occurrence_object.update!(collecting_event:)
 
-        self.metadata['imported_objects'] = { collection_object: { id: collection_object.id } }
+        attach_occurrence_identifiers(occurrence_object, attributes[:catalog_number])
+
+        add_citation(citations, occurrence_model, occurrence_object)
+        add_citation(citations, 'CollectingEvent', collecting_event)
+        add_citation(citations, 'Otu', otu)
+        add_citation(citations, 'TaxonName', innermost_protonym)
+        add_citation(citations, 'TypeMaterial', type_material) if type_material&.persisted?
+
+        DwcOccurrenceUpsertJob.perform_later(occurrence_object)
+
+        imported_object_type = human_observation? ? :field_occurrence : :collection_object
+        self.metadata['imported_objects'] = { imported_object_type => { id: occurrence_object.id } }
         self.status = 'Imported'
       end
     rescue DarwinCore::InvalidData => invalid
@@ -569,6 +624,65 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
   #rubocop:enable Metrics/MethodLength
 
   private
+
+  def attach_occurrence_identifiers(occurrence_object, catalog_number_attributes)
+    catalog_number_attributes ||= {}
+    record_number = get_field_value(:recordNumber)
+
+    if record_number
+      record_number_namespace = get_field_value('TW:Namespace:recordNumber')
+      record_number_namespace = Namespace.find_by(Namespace.arel_table[:short_name].matches(record_number_namespace))
+      raise DarwinCore::InvalidData.new({ 'TW:Namespace:recordNumber' => ['Namespace not found'] }) unless record_number_namespace
+
+      Identifier::Local::RecordNumber.create!(
+        identifier: record_number,
+        identifier_object: occurrence_object,
+        namespace: record_number_namespace,
+        annotator_batch_mode: true
+      )
+    end
+
+    if catalog_number_attributes[:identifier]
+      namespace = catalog_number_attributes[:namespace]
+      delete_namespace_prefix!(catalog_number_attributes[:identifier], namespace)
+
+      identifier = Identifier::Local::CatalogNumber
+        .create_with(identifier_object: occurrence_object, annotator_batch_mode: true)
+        .find_or_create_by!(catalog_number_attributes)
+
+      if import_dataset.require_catalog_number_match_verbatim? && identifier.cached != get_field_value(:catalogNumber)
+        error_message = "Computed catalog number #{identifier.cached} will not match verbatim #{get_field_value(:catalogNumber)}. " \
+          'Verify the mapped namespace and namespace delimiter are correct.'
+        raise DarwinCore::InvalidData.new({'catalogNumber' => [error_message]})
+      end
+
+      object = identifier.identifier_object
+      unless object == occurrence_object
+        if human_observation?
+          raise DarwinCore::InvalidData.new({ 'catalogNumber' => ['Is already in use; FieldOccurrences can not be containerized'] })
+        end
+
+        unless record_number || import_dataset.containerize_dup_cat_no?
+          raise DarwinCore::InvalidData.new({ 'catalogNumber' => ['Is already in use'] })
+        end
+
+        if object.is_a?(Container)
+          object.add_container_items([occurrence_object])
+        else
+          identifier.update!(
+            identifier_object: Container::Virtual.containerize([object, occurrence_object])
+          )
+        end
+      end
+    end
+
+    Identifier::Local::Import::Dwc.create!(
+      namespace: import_dataset.get_core_record_identifier_namespace,
+      identifier_object: occurrence_object,
+      identifier: get_field_value(:occurrenceID),
+      annotator_batch_mode: true
+    ) unless get_field_value(:occurrenceID).nil? || import_dataset.get_core_record_identifier_namespace.nil?
+  end
 
   def term_value_changed(name, value)
     if ['institutioncode', 'collectioncode', 'catalognumber', 'basisofrecord'].include?(name.downcase) and self.status != 'Imported'
@@ -661,7 +775,13 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
           OriginRelationship.where(old_object: self.import_dataset)
         ).first ||
         Person::Unvetted.create!(attributes.merge({
-          related_origin_relationships: [OriginRelationship.new(old_object: self.import_dataset, annotator_batch_mode: true)]
+          related_origin_relationships: [
+            OriginRelationship.new(
+              old_object_id: self.import_dataset.id,
+              old_object_type: self.import_dataset.class.base_class.name,
+              annotator_batch_mode: true
+            )
+          ]
         }))
       end
     end
@@ -709,9 +829,14 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
       specimen: {},
       catalog_number: {}
     }
-    # type: [Check it is 'PhysicalObject']
-    type = get_field_value(:type) || 'PhysicalObject'
-    raise DarwinCore::InvalidData.new({ 'type' => ["Only 'PhysicalObject' or empty allowed"] }) if type != 'PhysicalObject'
+    # type: [Check it is 'PhysicalObject' for physical occurrences]
+    type = get_field_value(:type)
+    if human_observation?
+      raise DarwinCore::InvalidData.new({ 'type' => ["Only 'Event' or empty allowed for HumanObservation"] }) if type.present? && type != 'Event'
+    else
+      type ||= 'PhysicalObject'
+      raise DarwinCore::InvalidData.new({ 'type' => ["Only 'PhysicalObject' or empty allowed"] }) if type != 'PhysicalObject'
+    end
 
     # modified: [Not mapped]
 
@@ -735,7 +860,7 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
 
     # institutionCode: [repository.acronym] # TODO: Use mappings like with namespaces here as well? (Although probably attempt guessing)
     institution_code = get_field_value(:institutionCode)
-    if institution_code
+    if institution_code && !human_observation?
       repository = nil
       error_messages = []
 
@@ -807,8 +932,7 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
     # ownerInstitutionCode: [Not mapped]
 
     # basisOfRecord: [Check it is 'PreservedSpecimen', 'FossilSpecimen']
-    basis = get_field_value(:basisOfRecord)
-    basis = basis.downcase.camelize if basis&.include? '_' # Reformat GBIF occurrence download basis of records (e.g., PRESERVED_SPECIMEN to PreservedSpecimen)
+    basis = normalized_basis_of_record
     if 'FossilSpecimen'.casecmp(basis) == 0
       fossil_biocuration = BiocurationClass.where(project:).find_by(uri: DWC_FOSSIL_URI)
 
@@ -817,9 +941,9 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
       ) if fossil_biocuration.nil?
 
       Utilities::Hashes::set_unless_nil(res[:specimen], :biocuration_classifications, [BiocurationClassification.new(biocuration_class: fossil_biocuration)])
-    else
+    elsif !human_observation?
       raise DarwinCore::InvalidData.new(
-        { 'basisOfRecord' => ["Only 'PreservedSpecimen', 'FossilSpecimen' or blank is allowed."] }
+        { 'basisOfRecord' => ["Only 'PreservedSpecimen', 'FossilSpecimen', 'HumanObservation' or blank is allowed."] }
       ) unless basis.nil? || 'PreservedSpecimen'.casecmp(basis) == 0
     end
 
@@ -849,7 +973,9 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
     # recordNumber: [Mapped in import method]
 
     # recordedBy: [collecting_event.collectors and collecting_event.verbatim_collectors]
-    Utilities::Hashes::set_unless_nil(res[:collecting_event], :collectors, (parse_people(:recordedBy) rescue nil))
+    unless get_field_value(COLLECTOR_IDS_FIELD).present?
+      Utilities::Hashes::set_unless_nil(res[:collecting_event], :collectors, (parse_people(:recordedBy) rescue nil))
+    end
     Utilities::Hashes::set_unless_nil(res[:collecting_event], :verbatim_collectors, get_field_value(:recordedBy))
 
     # individualCount: [specimen.total]
@@ -898,6 +1024,9 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
 
     # preparations: [Match PreparationType by name (case insensitive)]
     preparation_name = get_field_value(:preparations)
+    if human_observation? && preparation_name
+      raise DarwinCore::InvalidData.new({ 'preparations' => [HUMAN_OBSERVATION_UNSUPPORTED_FIELDS[:preparations]] })
+    end
     if preparation_name
       preparation_type = PreparationType.find_by(PreparationType.arel_table[:name].matches(preparation_name))
 
@@ -1300,7 +1429,7 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
         end
 
         if type_year.present?
-          wildcard_original_protonym = wildcard_original_protonym.where(year_of_publication: type_year)
+          wildcard_original_protonym = wildcard_original_protonym.published_in_year(type_year)
         end
 
         if wildcard_original_protonym.count == 1
@@ -1338,27 +1467,39 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
     # identificationQualifier: [Mapped 1:1 with otu name parse_taxon_class]
 
     # typeStatus: [Type material only if scientific name matches scientificName and type term is recognized by TW vocabulary]
-    if (type_status = get_field_value(:typeStatus))
-      type_material = parse_typestatus(type_status, taxon_protonym)
-      if type_material.nil? && self.import_dataset.require_type_material_success?
-        # generic error message, nothing more specific provided
-        raise DarwinCore::InvalidData.new({ "typeStatus": ['Unprocessable typeStatus information'] })
+    unless get_otu_id.present?
+      if (type_status = get_field_value(:typeStatus))
+        if human_observation?
+          raise DarwinCore::InvalidData.new({ 'typeStatus' => [HUMAN_OBSERVATION_UNSUPPORTED_FIELDS[:typeStatus]] })
+        end
+        type_material = parse_typestatus(type_status, taxon_protonym)
+        if type_material.nil? && self.import_dataset.require_type_material_success?
+          # generic error message, nothing more specific provided
+          raise DarwinCore::InvalidData.new({ "typeStatus": ['Unprocessable typeStatus information'] })
+        end
       end
     end
 
-    # identifiedBy: determiners of taxon determination
-    determiners = nil
-    if self.import_dataset.enable_organization_determiners?
-      determiners = parse_organizations_and_people(:identifiedBy,
-                                                   self.import_dataset.enable_organization_determiners_alt_name?)
+    # Explicit references take precedence over name parsing and name-lookup settings.
+    if value = get_field_value(DETERMINER_IDS_FIELD)
+      agents = parse_agent_references(value, DETERMINER_IDS_FIELD, { 'person' => Person, 'organization' => Organization })
+      taxon_determination[:determiner_roles_attributes] = agents.each_with_index.map do |agent, index|
+        agent_key = agent.is_a?(Person) ? :person : :organization
+        { agent_key => agent, position: index + 1 }
+      end
     else
-      determiners = parse_people(:identifiedBy)
-    end
-    unless determiners.nil?
-      if determiners.first.is_a?(Person)
-        taxon_determination[:determiners] = determiners
-      elsif determiners.first.is_a?(Organization)
-        taxon_determination[:determiners_organization] = determiners
+      # identifiedBy: determiners of taxon determination
+      determiners = if self.import_dataset.enable_organization_determiners?
+        parse_organizations_and_people(:identifiedBy, self.import_dataset.enable_organization_determiners_alt_name?)
+      else
+        parse_people(:identifiedBy)
+      end
+      unless determiners.nil?
+        if determiners.first.is_a?(Person)
+          taxon_determination[:determiners] = determiners
+        elsif determiners.first.is_a?(Organization)
+          taxon_determination[:determiners_organization] = determiners
+        end
       end
     end
 
@@ -1601,14 +1742,26 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
   # rubocop:disable Metric/MethodLength
 
   def parse_tw_collection_object_data_attributes
+    return {specimen: {}} if human_observation?
+
+    parse_tw_occurrence_data_attributes('CollectionObject')
+  end
+
+  def parse_tw_field_occurrence_data_attributes
+    return {specimen: {}} unless human_observation?
+
+    parse_tw_occurrence_data_attributes('FieldOccurrence')
+  end
+
+  def parse_tw_occurrence_data_attributes(subject_class)
     attributes = []
     tags = []
 
-    get_tw_data_attribute_fields_for('CollectionObject').each do |attribute|
+    get_tw_data_attribute_fields_for(subject_class).each do |attribute|
       append_data_attribute(attributes, attribute)
     end
 
-    get_tw_tag_fields_for('CollectionObject').each do |tag|
+    get_tw_tag_fields_for(subject_class).each do |tag|
       append_tag_attribute(tags, tag)
     end
 
@@ -1717,14 +1870,42 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
   end
 
   def parse_tw_collection_object_attributes
+    return {specimen: {}} if human_observation?
 
     attributes = {}
 
     get_tw_fields_for('CollectionObject').each do |attribute|
+      next if citation_field?(attribute[:name])
+
       value = get_field_value(attribute[:field])
       if value
         if !ACCEPTED_ATTRIBUTES[:CollectionObject].include?(attribute[:name])
           raise DarwinCore::InvalidData.new({ attribute[:field] => ["#{attribute[:name]} is not a valid CollectionObject attribute"] })
+        end
+
+        attributes[attribute[:name]] = value
+      end
+    end
+
+    {
+      specimen: attributes
+    }
+  end
+
+  def parse_tw_field_occurrence_attributes
+    return {specimen: {}} unless human_observation?
+
+    attributes = {}
+
+    get_tw_fields_for('FieldOccurrence').each do |attribute|
+      next if citation_field?(attribute[:name])
+
+      value = get_field_value(attribute[:field])
+      if value
+        unless ACCEPTED_ATTRIBUTES[:FieldOccurrence].include?(attribute[:name])
+          raise DarwinCore::InvalidData.new({
+            attribute[:field] => ["#{attribute[:name]} is not a valid FieldOccurrence attribute"]
+          })
         end
         attributes[attribute[:name]] = value
       end
@@ -1735,22 +1916,82 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
     }
   end
 
+  def parse_collector_ids(value)
+    parse_agent_references(value, COLLECTOR_IDS_FIELD, { 'person' => Person, 'organization' => Organization })
+  end
+
+  # Resolve only the explicitly allowed shared agent types, preserving mixed-list order.
+  def parse_agent_references(value, field, agent_types)
+    references = value.split('|', -1).map do |reference|
+      reference = reference.strip
+      match = /\A(person|organization)\/([0-9]+)\z/i.match(reference)
+      unless match && agent_types.key?(match[1].downcase) && match[2].to_i.positive?
+        expected = agent_types.keys.map { |type| "#{type}/[positive integer]" }.join(' or ')
+        raise DarwinCore::InvalidData.new({ field => ["'#{reference}' is not a valid agent reference; expected #{expected}"] })
+      end
+      [match[1].downcase, match[2].to_i]
+    end.uniq
+
+    agents = {}
+    references.group_by(&:first).each do |type, typed_references|
+      agent_types.fetch(type).where(id: typed_references.map(&:last)).each do |agent|
+        agents[[type, agent.id]] = agent
+      end
+    end
+    missing = references - agents.keys
+    if missing.any?
+      raise DarwinCore::InvalidData.new({
+        field => ["Agents not found: #{missing.map { |type, id| "#{type}/#{id}" }.join(', ')}"]
+      })
+    end
+
+    references.map { |reference| agents.fetch(reference) }
+  end
+
   def parse_tw_collecting_event_attributes
 
     attributes = {}
 
     get_tw_fields_for('CollectingEvent').each do |attribute|
+      next if citation_field?(attribute[:name])
+
       value = get_field_value(attribute[:field])
       if value
         if !ACCEPTED_ATTRIBUTES[:CollectingEvent].include?(attribute[:name])
           raise DarwinCore::InvalidData.new({ attribute[:field] => ["#{attribute[:name]} is not a valid CollectingEvent attribute"] })
+        end
+        if attribute[:name] == :collector_ids
+          attributes[:collector_roles_attributes] = parse_collector_ids(value).each_with_index.map do |agent, index|
+            agent_key = agent.is_a?(Person) ? :person_id : :organization_id
+            { agent_key => agent.id, position: index + 1 }
+          end
+        else
+          attributes[attribute[:name]] = value
+        end
+      end
+    end
+
+    {
+      collecting_event: attributes
+    }
+  end
+
+  def parse_tw_taxon_determination_attributes
+
+    attributes = {}
+
+    get_tw_fields_for('TaxonDetermination').each do |attribute|
+      value = get_field_value(attribute[:field])
+      if value
+        if !ACCEPTED_ATTRIBUTES[:TaxonDetermination].include?(attribute[:name])
+          raise DarwinCore::InvalidData.new({ attribute[:field] => ["#{attribute[:name]} is not a valid TaxonDetermination attribute"] })
         end
         attributes[attribute[:name]] = value
       end
     end
 
     {
-      collecting_event: attributes
+      taxon_determination: attributes
     }
   end
 

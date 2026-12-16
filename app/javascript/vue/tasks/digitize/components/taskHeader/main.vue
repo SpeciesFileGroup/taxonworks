@@ -59,13 +59,6 @@
                 class="horizontal-right-content"
                 >‹ Id
               </span>
-              <span
-                v-if="navigation.previousIdentifier"
-                @click="loadAssessionCode(navigation.previousIdentifier)"
-                class="link cursor-pointer horizontal-right-content"
-                >‹ Identifier</span
-              >
-              <span v-else>‹ Identifier</span>
             </li>
             <li>
               <span
@@ -79,24 +72,10 @@
                 class="horizontal-left-content"
                 >Id ›</span
               >
-              <span
-                v-if="navigation.nextIdentifier"
-                @click="loadAssessionCode(navigation.nextIdentifier)"
-                class="link cursor-pointer horizontal-left-content"
-                >Identifier ›</span
-              >
-              <span v-else>Identifier ›</span>
             </li>
           </ul>
         </div>
-        <tippy
-          v-if="hasChanges"
-          animation="scale"
-          placement="bottom"
-          size="small"
-          inertia
-          arrow
-        >
+        <VTooltip v-if="hasChanges">
           <template #content>
             <p>You have unsaved changes.</p>
           </template>
@@ -106,7 +85,7 @@
             title="You have unsaved changes."
             small
           />
-        </tippy>
+        </VTooltip>
         <RecentComponent @selected="loadCollectionObject($event)" />
         <VBtn
           medium
@@ -122,13 +101,13 @@
         >
           Save and new
         </VBtn>
-        <div
-          class="cursor-pointer"
+        <VBtn
+          color="primary"
+          medium
           @click="resetStore"
         >
-          <span data-icon="reset" />
-          <span>Reset</span>
-        </div>
+          New
+        </VBtn>
       </div>
       <ConfirmationModal ref="confirmationModalRef" />
     </div>
@@ -138,7 +117,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useStore } from 'vuex'
-import { Tippy } from 'vue-tippy'
+import VTooltip from '@/components/ui/VTooltip/VTooltip.vue'
 import { MutationNames } from '../../store/mutations/mutations.js'
 import { ActionNames } from '../../store/actions/actions.js'
 import { GetterNames } from '../../store/getters/getters.js'
@@ -170,6 +149,7 @@ const shortcuts = ref([
     keys: [platformKey(), 's'],
     handler() {
       if (!settings.value.loading && !settings.value.saving) {
+        document.activeElement.blur()
         saveDigitalization()
       }
     }
@@ -247,10 +227,10 @@ watch(
   { deep: true }
 )
 
-async function saveDigitalization() {
-  const ok =
+async function confirmCollectingEventChanges() {
+  return (
     underThreshold.value ||
-    collectingEventStore.isUnsaved ||
+    !collectingEventStore.isUnsaved ||
     (await confirmationModalRef.value.show({
       title: 'Save',
       message: `The collecting event was modified and is used by over ${MAX_CO_LIMIT}. Are you sure you want to proceed?`,
@@ -258,10 +238,15 @@ async function saveDigitalization() {
       cancelButton: 'Cancel',
       typeButton: 'submit'
     }))
+  )
+}
+
+async function saveDigitalization() {
+  const ok = await confirmCollectingEventChanges()
 
   if (ok) {
     if (!settings.value.saving) {
-      store.dispatch(ActionNames.SaveDigitalization)
+      store.dispatch(ActionNames.SaveDigitalization).catch(() => {})
     }
   }
 }
@@ -270,11 +255,15 @@ function resetStore() {
   store.dispatch(ActionNames.ResetStore)
 }
 
-function saveAndNew() {
-  if (!settings.value.saving) {
-    store.dispatch(ActionNames.SaveDigitalization, {
-      resetAfter: true
-    })
+async function saveAndNew() {
+  const ok = await confirmCollectingEventChanges()
+
+  if (ok && !settings.value.saving) {
+    store
+      .dispatch(ActionNames.SaveDigitalization, {
+        resetAfter: true
+      })
+      .catch(() => {})
   }
 }
 

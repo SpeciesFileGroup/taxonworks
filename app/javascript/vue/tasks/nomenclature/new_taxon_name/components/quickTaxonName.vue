@@ -1,12 +1,13 @@
 <template>
   <div class="horizontal-left-content">
     <VAutocomplete
+      ref="autocomplete"
       url="/taxon_names/autocomplete"
       label="label_html"
       display="label"
       min="3"
       placeholder="Search taxon name for the new relationship..."
-      :add-params="{ type: 'Protonym', 'nomenclature_group[]': group }"
+      :add-params="{ 'type[]': 'Protonym', 'nomenclature_group[]': group }"
       param="term"
       @get-item="selectTaxon"
       @get-input="name = $event"
@@ -89,6 +90,12 @@ const props = defineProps({
 const emit = defineEmits(['select'])
 
 const store = useStore()
+
+const autocomplete = ref(null)
+
+defineExpose({
+  focus() { autocomplete.value?.setFocus() }
+})
 
 const ranksList = ref([])
 const confirmInput = ref('')

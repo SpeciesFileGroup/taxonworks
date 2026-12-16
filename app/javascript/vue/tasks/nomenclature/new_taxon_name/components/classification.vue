@@ -23,16 +23,14 @@
       <div v-if="!taxonRelation">
         <div class="horizontal-left-content">
           <autocomplete
+            ref="taxonSearch"
             url="/taxon_names/autocomplete"
             label="label_html"
             min="2"
             @getItem="taxonRelation = $event"
             event-send="autocompleteTaxonRelationshipSelected"
             placeholder="Search taxon name for the new classification..."
-            :add-params="{
-              type: 'Protonym',
-              'nomenclature_group[]': ['Family', 'HigherClassification']
-            }"
+            :add-params="{ 'type[]': 'Protonym' }"
             param="term"
           />
           <button
@@ -155,6 +153,10 @@ export default {
     }
   },
   methods: {
+    focus() {
+      this.$refs.taxonSearch?.setFocus()
+    },
+
     setInsertaeSedis: function () {
       this.taxonRelation = this.parent
     },

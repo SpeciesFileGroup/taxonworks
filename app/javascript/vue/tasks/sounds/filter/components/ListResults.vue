@@ -1,9 +1,11 @@
 <template>
-  <HandyScroll>
+  <div
+    id="horizontally-scrollable"
+    class="overflow-x-auto"
+  >
     <table
       class="full_width table-striped"
       v-resize-column
-      ref="root"
     >
       <thead>
         <tr>
@@ -21,7 +23,7 @@
       </thead>
       <tbody>
         <tr
-          v-for="item in list"
+          v-for="(item, index) in list"
           :key="item.id"
           class="contextMenuCells"
         >
@@ -35,7 +37,11 @@
           <td>
             <div class="horizontal-right-content middle gap-small">
               <RadialAnnotator :global-id="item.global_id" />
-              <RadialNavigator :global-id="item.global_id" />
+              <RadialNavigator
+                :global-id="item.global_id"
+                :redirect="false"
+                @delete="emit('remove', { item, index })"
+              />
             </div>
           </td>
           <td>{{ item.name }}</td>
@@ -56,15 +62,19 @@
         </tr>
       </tbody>
     </table>
-  </HandyScroll>
+  </div>
+  <handy-scroll
+    ref="handyScrollRef"
+    owner="horizontally-scrollable"
+  ></handy-scroll>
 </template>
 
 <script setup>
-import { computed, watch, useTemplateRef } from 'vue'
+import { computed, watch, useTemplateRef, nextTick } from 'vue'
 import { vResizeColumn } from '@/directives'
-import HandyScroll from 'vue-handy-scroll'
 import RadialAnnotator from '@/components/radials/annotator/annotator.vue'
 import RadialNavigator from '@/components/radials/navigation/radial.vue'
+import 'handy-scroll'
 
 const props = defineProps({
   list: {
@@ -73,13 +83,13 @@ const props = defineProps({
   }
 })
 
-const emit = defineEmits(['update:modelValue'])
+const emit = defineEmits(['update:modelValue', 'remove'])
 
 const soundIds = defineModel({
   type: Array,
   default: () => []
 })
-const element = useTemplateRef('root')
+const handyScrollRef = useTemplateRef('handyScrollRef')
 
 const selectAll = computed({
   get: () =>
@@ -91,7 +101,9 @@ const selectAll = computed({
 watch(
   () => props.list,
   () => {
-    HandyScroll.EventBus.emit('update', { sourceElement: element.value })
+    nextTick(() => {
+      handyScrollRef.value?.update()
+    })
   },
   { immediate: true }
 )

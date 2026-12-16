@@ -34,7 +34,7 @@ class Descriptor < ApplicationRecord
 
   # See also /app/models/concerns/shared/observations.rb for additional has_many definitions
   has_many :observations, inverse_of: :descriptor, dependent: :restrict_with_error
-  has_many :observation_matrix_column_items, dependent: :destroy, class_name: 'ObservationMatrixColumnItem::Single::Descriptor'
+  has_many :observation_matrix_column_items, dependent: :destroy, class_name: 'ObservationMatrixColumnItem::Single::Descriptor', inverse_of: :descriptor
   has_many :observation_matrix_columns, inverse_of: :descriptor
 
   has_many :observation_matrices, through: :observation_matrix_columns
@@ -43,11 +43,49 @@ class Descriptor < ApplicationRecord
 
   scope :not_weight_zero, -> {where('NOT "descriptors"."weight" = 0 OR "descriptors"."weight" IS NULL') }
 
+  # ObservationMatrixColumns are derived from ObservationMatrixColumnItems,
+  # which maintain them, never move them directly.
+  def except_relations
+    [:observation_matrix_columns]
+  end
+
+  # observation_matrix_column_items carries class_name: so inferred_relations drops it.
+  # Force it back so column items are moved to the surviving descriptor during unify
+  # rather than being destroyed with the removed one.
+  def unify_relations
+    ApplicationEnumeration.klass_reflections(self.class, :has_many).select { |r|
+      r.name == :observation_matrix_column_items
+    }
+  end
+
   def self.human_name
     self.name.demodulize.humanize
   end
 
-  # @return String, nil
+  # @param descriptor_ids [Array]
+  # @param project_id [Integer]
+  # @return [true]
+  #   sort descriptors (global order) by re-using the positions they
+  #   already occupy, descriptors not in descriptor_ids keep their position
+  def self.sort(descriptor_ids, project_id)
+    descriptors = Descriptor.where(project_id:)
+    ids = descriptor_ids.map(&:to_i).uniq & descriptors.where(id: descriptor_ids).pluck(:id)
+
+    transaction do
+      descriptors.where(id: ids).order(:id).lock.pluck(:id)
+
+      reindex_positions(project_id) if descriptors.where(position: nil).exists? || descriptors.group(:position).having('COUNT(*) > 1').exists?
+
+      positions = descriptors.where(id: ids).order(:position).pluck(:position)
+      ids.each_with_index do |id, index|
+        descriptors.where(id:).update_all(position: positions[index])
+      end
+    end
+
+    true
+  end
+
+  # @return [String, nil]
   #   the corresponding Observation STI class name
   def observation_type
     return nil if type.blank?
@@ -55,7 +93,7 @@ class Descriptor < ApplicationRecord
   end
 
   # @return [String] name of the descriptor in a particular language
-  # @params target [Symbol] one of :key, :description, nil
+  # @param target [Symbol] one of :key, :description, nil
   def target_name(target, language_id)
     n = self.name
     a = nil
@@ -97,6 +135,13 @@ class Descriptor < ApplicationRecord
   end
 
   protected
+
+  # Positions are made unique and sequential, nil positions last
+  def self.reindex_positions(project_id)
+    Descriptor.where(project_id:).order(Arel.sql('position NULLS LAST, id')).pluck(:id).each_with_index do |id, index|
+      Descriptor.where(id:).update_all(position: index + 1)
+    end
+  end
 
   # TODO: get rid of this
   def type_is_subclassed

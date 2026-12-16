@@ -40,7 +40,7 @@ class ObservationMatrixRowItemsController < ApplicationController
       if @observation_matrix_row_item.save
         format.json { render :show, status: :created, location: @observation_matrix_row_item.metamorphosize }
       else
-        format.json { render json: @observation_matrix_row_item.errors, status: :unprocessable_entity }
+        format.json { render json: @observation_matrix_row_item.errors, status: :unprocessable_content }
       end
     end
   end
@@ -48,10 +48,12 @@ class ObservationMatrixRowItemsController < ApplicationController
   # PATCH/PUT /observation_matrix_row_items/1.json
   def update
     respond_to do |format|
-      if @observation_matrix_row_item.update(observation_matrix_row_item_params)
+      if @observation_matrix_row_item.update(
+          observation_matrix_row_item_update_params
+        )
         format.json { render :show, status: :ok, location: @observation_matrix_row_item.metamorphosize }
       else
-        format.json { render json: @observation_matrix_row_item.errors, status: :unprocessable_entity }
+        format.json { render json: @observation_matrix_row_item.errors, status: :unprocessable_content }
       end
     end
   end
@@ -67,7 +69,7 @@ class ObservationMatrixRowItemsController < ApplicationController
         format.json { head :no_content }
       else
         format.html {redirect_back(fallback_location: (request.referer || root_path), notice: 'Observation matrix row item was not destroyed, ' + @observation_matrix_row_item.errors.full_messages.join('; '))}
-        format.json {render json: @observation_matrix_row_item.errors, status: :unprocessable_entity}
+        format.json {render json: @observation_matrix_row_item.errors, status: :unprocessable_content}
       end
     end
   end
@@ -79,7 +81,7 @@ class ObservationMatrixRowItemsController < ApplicationController
       ObservationMatrixRowItem.batch_create(batch_params)
       render :index
     rescue TaxonWorks::Error => e
-      render json: { errors: e.to_s }, status: :unprocessable_entity
+      render json: { errors: e.to_s }, status: :unprocessable_content
     end
   end
 
@@ -103,5 +105,10 @@ class ObservationMatrixRowItemsController < ApplicationController
       :observation_matrix_id, :type,
       :observation_object_type, :observation_object_id,
       :type, :position)
+  end
+
+  # What an item covers (and its matrix) is fixed once created
+  def observation_matrix_row_item_update_params
+    params.require(:observation_matrix_row_item).permit(:position)
   end
 end

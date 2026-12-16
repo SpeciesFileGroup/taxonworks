@@ -4,6 +4,7 @@ module Queries
 
       include Queries::Concerns::Citations
       include Queries::Concerns::Confidences
+      include Queries::Concerns::DataAttributes
       include Queries::Concerns::Depictions
       include Queries::Concerns::Notes
       include Queries::Concerns::Tags
@@ -34,7 +35,7 @@ module Queries
       attr_accessor :term_exact
 
       # @return [String, Symbol ni]
-      # @return Symbol, nil
+      # @return [Symbol, nil]
       attr_accessor :term_target
 
       # @param observation_matrix_id [Array, String, Numeric]
@@ -54,7 +55,7 @@ module Queries
       # @return [Boolean]
       attr_accessor :observations
 
-      # @param [Hash] params
+      # @param query_params [Hash]
       def initialize(query_params)
         super
 
@@ -69,6 +70,7 @@ module Queries
 
         set_confidences_params(params)
         set_citations_params(params)
+        set_data_attributes_params(params)
         set_notes_params(params)
         set_tags_params(params)
         set_user_dates(params)

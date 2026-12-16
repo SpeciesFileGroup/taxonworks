@@ -14,12 +14,9 @@
     <div class="horizontal-left-content items-stretch">
       <div class="separate-right full_width">
         <div class="horizontal-left-content">
-          <input
-            class="input-apply"
-            disabled="true"
-            :value="tagsLabel"
-            type="text"
-          />
+          <div class="input-apply">
+            {{ tagsLabel }}
+          </div>
           <button
             type="button"
             :disabled="!tags.length || !areImagesCreated"
@@ -30,12 +27,9 @@
           </button>
         </div>
         <div class="horizontal-left-content margin-small-top">
-          <input
-            class="input-apply"
-            disabled="true"
-            :value="showSource"
-            type="text"
-          />
+          <div class="input-apply">
+            {{ showSource }}
+          </div>
           <button
             type="button"
             :disabled="!source || !areImagesCreated"
@@ -46,12 +40,9 @@
           </button>
         </div>
         <div class="horizontal-left-content margin-small-top">
-          <input
-            class="input-apply"
-            disabled="true"
-            :value="showPeopleAndLicense"
-            type="text"
-          />
+          <div class="input-apply">
+            {{ showPeopleAndLicense }}
+          </div>
           <button
             type="button"
             :disabled="!validateAttr || !areImagesCreated"
@@ -62,12 +53,9 @@
           </button>
         </div>
         <div class="horizontal-left-content margin-small-top">
-          <input
-            class="input-apply"
-            disabled="true"
-            :value="objectsForDepictions"
-            type="text"
-          />
+          <div class="input-apply">
+            {{ objectsForDepictions }}
+          </div>
           <button
             type="button"
             :disabled="
@@ -80,12 +68,9 @@
           </button>
         </div>
         <div class="horizontal-left-content margin-small-top">
-          <input
-            class="input-apply"
-            disabled="true"
-            :value="showPixelToCm"
-            type="text"
-          />
+          <div class="input-apply">
+            {{ showPixelToCm }}
+          </div>
           <button
             type="button"
             :disabled="!pixels || !areImagesCreated"
@@ -96,37 +81,30 @@
           </button>
         </div>
       </div>
-      <button
-        class="button normal-input button-submit button-apply-both"
-        type="button"
-        :disabled="
-          !(
-            (validateDepic ||
-              validateSqedObject ||
-              validateAttr ||
-              pixels ||
-              source) &&
-            areImagesCreated
-          )
-        "
-        @click="
-          () => {
-            applyTags()
-            applyAttr()
-            applyDepic()
-            applyPxToCm()
-            applySource()
-          }
-        "
-      >
-        Apply all
-      </button>
+      <div class="flex-wrap-column gap-small">
+        <button
+          class="button normal-input button-submit flex-grow-1"
+          type="button"
+          :disabled="!canApplyAll"
+          @click="applyAll"
+        >
+          Apply all
+        </button>
+        <button
+          class="button normal-input button-submit flex-grow-1"
+          type="button"
+          :disabled="!canApplyAll"
+          title="Apply everything to the current images and remove them from the list. The panels below keep their values, ready for the next batch."
+          @click="applyAllAndClearImages"
+        >
+          Apply all and upload new images
+        </button>
+      </div>
     </div>
   </div>
 </template>
 
 <script>
-import { MutationNames } from '../store/mutations/mutations.js'
 import { GetterNames } from '../store/getters/getters.js'
 import { ActionNames } from '../store/actions/actions.js'
 import validateSqed from '../helpers/validateSqed'
@@ -166,17 +144,20 @@ export default {
       return this.$store.getters[GetterNames.IsAllApplied]
     },
 
-    applied: {
-      get() {
-        return this.$store.getters[GetterNames.GetApplied]
-      },
-      set(value) {
-        this.$store.commit(MutationNames.SetApplied, value)
-      }
-    },
-
     areImagesCreated() {
       return this.$store.getters[GetterNames.GetImagesCreated].length > 0
+    },
+
+    canApplyAll() {
+      return (
+        (this.tags.length ||
+          this.validateDepic ||
+          this.validateSqedObject ||
+          this.validateAttr ||
+          this.pixels ||
+          this.source) &&
+        this.areImagesCreated
+      )
     },
 
     validateDepic() {
@@ -288,36 +269,59 @@ export default {
     },
 
     applyAttr() {
-      if (this.validateAttr) {
-        this.$store.dispatch(ActionNames.ApplyAttributions)
-      }
+      return this.validateAttr
+        ? this.$store.dispatch(ActionNames.ApplyAttributions)
+        : Promise.resolve()
     },
 
     applySource() {
-      if (this.source) {
-        this.$store.dispatch(ActionNames.ApplySource)
-      }
+      return this.source
+        ? this.$store.dispatch(ActionNames.ApplySource)
+        : Promise.resolve()
     },
 
     applyDepic() {
-      if (this.validateDepic || this.validateSqedObject) {
-        this.$store.dispatch(ActionNames.ApplyDepictions)
-      }
+      return this.validateDepic || this.validateSqedObject
+        ? this.$store.dispatch(ActionNames.ApplyDepictions)
+        : Promise.resolve()
     },
 
     applyPxToCm() {
-      if (this.pixels) {
-        this.$store.dispatch(ActionNames.ApplyPixelToCentimeter)
-      }
+      return this.pixels
+        ? this.$store.dispatch(ActionNames.ApplyPixelToCentimeter)
+        : Promise.resolve()
     },
 
     applyTags() {
-      if (this.tags.length) {
-        this.$store.dispatch(ActionNames.ApplyTags, {
-          objectIds: this.imagesCreated.map((image) => image.id),
-          objectType: 'Image'
+      return this.tags.length
+        ? this.$store.dispatch(ActionNames.ApplyTags, {
+            objectIds: this.imagesCreated.map((image) => image.id),
+            objectType: 'Image'
+          })
+        : Promise.resolve()
+    },
+
+    applyAll() {
+      return Promise.all([
+        this.applyTags(),
+        this.applyAttr(),
+        this.applyDepic(),
+        this.applyPxToCm(),
+        this.applySource()
+      ])
+    },
+
+    applyAllAndClearImages() {
+      return this.applyAll()
+        .then(() => {
+          this.$store.dispatch(ActionNames.ClearImages)
         })
-      }
+        .catch(() => {
+          TW.workbench.alert.create(
+            'Some changes could not be applied, the images were not cleared.',
+            'error'
+          )
+        })
     }
   }
 }
@@ -327,6 +331,9 @@ export default {
 .input-apply {
   width: 100%;
   font-size: 110%;
+  padding: 0.25rem 0.5rem;
   color: var(--text-color);
+  border-radius: var(--border-radius-xsmall);
+  border: 1px solid var(--border-color);
 }
 </style>

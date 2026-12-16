@@ -47,29 +47,14 @@ module CollectionObjectsHelper
       collection_object.id.to_s
   end
 
-  def collection_object_autocomplete_tag(collection_object)
+  def collection_object_autocomplete_tag(collection_object, term = nil)
     return nil if collection_object.nil?
     [
       collection_object_loan_tag(collection_object),
       collection_object_deaccession_tag(collection_object),
-      collection_object_identifier_tag(collection_object),
-      collection_object_taxon_determination_tag(collection_object)
+      collection_object_identifier_tag(collection_object, term),
+      collection_object_taxon_determination_tag(collection_object, term)
     ].join(' ').html_safe
-  end
-
-  # Text only, taxon name cached or OTU name for the
-  # most recent determination
-  def collection_object_scientific_name(collection_object)
-    return nil if collection_object.nil?
-    if a = collection_object.taxon_determinations.order(:position)&.first
-      if a.otu.taxon_name
-        a.otu.taxon_name.cached
-      else
-        a.otu.name
-      end
-    else
-      nil
-    end
   end
 
   def collection_objects_search_form
@@ -81,9 +66,10 @@ module CollectionObjectsHelper
     link_to('Verify', verify_accessions_task_path(by: priority.metamorphosize.class.name.tableize.singularize.to_sym, id: priority.to_param))
   end
 
-  def collection_object_identifier_tag(collection_object)
+  def collection_object_identifier_tag(collection_object, term = nil)
     return nil if collection_object.nil?
     t, i = collection_object_visualized_identifier(collection_object)
+    i = mark_tag(i, term)
 
     return content_tag(:span, i, class: [
       :feedback,
@@ -139,9 +125,10 @@ module CollectionObjectsHelper
     nil
   end
 
-  def collection_object_taxon_determination_tag(collection_object)
+  def collection_object_taxon_determination_tag(collection_object, term = nil)
     return nil if collection_object.nil?
     i = taxon_determination_tag(collection_object.taxon_determinations.order(:position).first)
+    i = mark_tag(i, term)
     return content_tag(:span, i, class: [:feedback, 'feedback-thin', 'feedback-secondary']) if i
     nil
   end
@@ -149,7 +136,7 @@ module CollectionObjectsHelper
   # TODO: Isolate into own helper
   # TODO: synchronize with class methods
   def dwc_occurrence_table_header_tag
-    content_tag(:tr, CollectionObject::DwcExtensions::DWC_OCCURRENCE_MAP.keys.collect{|k| content_tag(:th, k)}.join.html_safe, class: [:error])
+    content_tag(:tr, CollectionObject::DwcExtensions::DWC_OCCURRENCE_MAP.keys.collect{ |k| content_tag(:th, k)}.join.html_safe, class: [:error])
   end
 
   def dwc_occurrence_table_body_tag(collection_objects)
@@ -177,8 +164,14 @@ module CollectionObjectsHelper
 
   def dwc_occurrence_table_row_tag(dwc_occurrence)
     o = metamorphosize_if(dwc_occurrence.dwc_occurrence_object)
+    formatted_attributes = format_dwc_occurrence_attributes_for_ui(
+      dwc_occurrence.attributes.symbolize_keys.slice(*CollectionObject::DwcExtensions::DWC_OCCURRENCE_MAP.keys)
+    )
+
     content_tag(:tr, class: :contextMenuCells) do
-      [CollectionObject::DwcExtensions::DWC_OCCURRENCE_MAP.keys.collect{|k| content_tag(:td, dwc_occurrence.send(k))}.join,
+      [CollectionObject::DwcExtensions::DWC_OCCURRENCE_MAP.keys.collect{ |k|
+        content_tag(:td, formatted_attributes[k])
+      }.join,
        fancy_show_tag(o),
        fancy_edit_tag(o)
       ].join.html_safe
@@ -245,9 +238,9 @@ module CollectionObjectsHelper
   # @return [GeoJSON feature, nil]
   # @param base [Boolean]
   #   wehther to annotate the feature properties with TW 'base' attributes
-  def collection_object_to_geo_json_feature(collection_object, base = true)
+  def collection_object_to_geo_json_feature(collection_object, base = true, skip_geometry: false)
     return nil if collection_object.nil?
-    if a = collecting_event_to_geo_json_feature(collection_object.collecting_event)
+    if a = collecting_event_to_geo_json_feature(collection_object.collecting_event, skip_geometry:)
       l = label_for_collection_object(collection_object)
       a['properties']['target'] = {
         'type' => 'CollectionObject',
@@ -267,7 +260,7 @@ module CollectionObjectsHelper
   end
 
   # Perhaps a /lib/catalog method
-  # @return Hash
+  # @return [Hash]
   def collection_object_count_by_classification(scope = nil)
 
     return [] if scope.nil?
@@ -304,7 +297,7 @@ module CollectionObjectsHelper
   end
 
   # Perhaps a /lib/catalog method
-  # @return Hash
+  # @return [Hash]
   def collection_object_preparation_by_classification(scope = nil)
     return [] if scope.nil?
     data = {}

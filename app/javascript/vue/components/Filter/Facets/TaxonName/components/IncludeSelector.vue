@@ -23,7 +23,7 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 
 const INCLUDE_OPTIONS = {
   'N/A': {
@@ -65,4 +65,16 @@ const taxonNameId = computed(() => {
     ? params.value.taxon_name_id
     : [params.value.taxon_name_id]
 })
+
+watch(
+  () => taxonNameId.value.length,
+  (newVal, oldVal) => {
+    if (!newVal && oldVal) {
+      Object.assign(params.value, {
+        ancestors: undefined,
+        descendants: undefined
+      })
+    }
+  }
+)
 </script>

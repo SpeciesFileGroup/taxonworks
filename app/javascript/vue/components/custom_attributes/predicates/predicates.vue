@@ -2,7 +2,7 @@
   <div class="custom_attributes">
     <fieldset>
       <VSpinner v-if="isLoading" />
-      <legend>Custom attributes</legend>
+      <legend v-if="legend">{{ legend }}</legend>
       <template v-if="predicatesList.length">
         <PredicateRow
           v-for="item in predicatesList"
@@ -52,9 +52,14 @@ const props = defineProps({
     required: true
   },
 
-  modelPreferences: {
+  pendingAttributes: {
     type: Array,
-    required: false
+    default: () => []
+  },
+
+  legend: {
+    type: String,
+    default: 'Data attributes'
   }
 })
 
@@ -73,7 +78,7 @@ watch(() => props.objectId, loadDataAttributes, {
 })
 
 function loadDataAttributes() {
-  dataAttributes.value = []
+  dataAttributes.value = [...props.pendingAttributes]
   list.value = []
   resetRows()
 
@@ -117,6 +122,14 @@ async function loadPredicates(ids) {
 }
 
 function findExisting(id) {
+  const pending = props.pendingAttributes.find(
+    (item) => item.controlled_vocabulary_term_id === id
+  )
+
+  if (pending) {
+    return pending._destroy ? undefined : pending
+  }
+
   return list.value.find((item) => item.controlled_vocabulary_term_id === id)
 }
 

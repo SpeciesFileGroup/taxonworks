@@ -27,7 +27,7 @@
         @add="movedDepiction"
         @choose="setObservationDragged"
       >
-        <template #item="{ element }">
+        <template #item="{ element, index }">
           <div
             title=""
             class="drag-container"
@@ -48,6 +48,17 @@
                   <ButtonCitation
                     :global-id="element.image.global_id"
                     :citations="element.image.citations"
+                    @create="
+                      (citation) =>
+                        addToArray(depictions[index].image.citations, citation)
+                    "
+                    @delete="
+                      (citation) =>
+                        removeFromArray(
+                          depictions[index].image.citations,
+                          citation
+                        )
+                    "
                   />
                   <button
                     class="button circle-button btn-delete"
@@ -83,13 +94,15 @@ import { GetterNames } from '../store/getters/getters'
 import { MutationNames } from '../store/mutations/mutations'
 import { ActionNames } from '../store/actions/actions'
 import { OBSERVATION_MEDIA } from '@/constants/index'
+import { addToArray, removeFromArray } from '@/helpers'
 
 const CSRF_TOKEN = document
   .querySelector('meta[name="csrf-token"]')
   .getAttribute('content')
 
 const dropzoneObservation = {
-  paramName: 'observation[images_attributes][][image_file]',
+  paramName:
+    'observation[depictions_attributes][][image_attributes][image_file]',
   url: '/observations',
   autoProcessQueue: true,
   parallelUploads: 1,
@@ -230,7 +243,7 @@ function setObservationDragged(event) {
 function removeDepiction(depiction) {
   if (
     window.confirm(
-      "You're trying to delete this record. Are you sure want to proceed?"
+      "You're trying to delete this record. Are you sure you want to proceed?"
     )
   ) {
     store.commit(MutationNames.SetIsSaving, true)
@@ -270,7 +283,9 @@ function success(file, response) {
 
 function sending(file, xhr, formData) {
   if (existObservations.value) {
-    formData.append('depiction[depiction_object_id]', observationId.value)
+    if (observationId.value) {
+      formData.append('depiction[depiction_object_id]', observationId.value)
+    }
     formData.append('depiction[depiction_object_type]', 'Observation')
   } else {
     formData.append('observation[descriptor_id]', props.descriptorId)

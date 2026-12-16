@@ -18,6 +18,7 @@
         :value="item.attributes[attribute]"
         class="full_width"
         :disabled="disabled"
+        :class="{ 'bg-muted': disabled }"
         @change="
           (e) =>
             saveChanges({
@@ -25,6 +26,17 @@
               attribute: attribute,
               value: e.target.value
             })
+        "
+        @paste="
+          (e) => {
+            e.preventDefault()
+            emit('paste', {
+              text: e.clipboardData.getData('text/plain'),
+              rowIndex: rowIndex,
+              columnKey: attribute,
+              kind: 'attribute'
+            })
+          }
         "
       />
     </div>
@@ -46,6 +58,11 @@ const props = defineProps({
     required: true
   },
 
+  rowIndex: {
+    type: Number,
+    required: true
+  },
+
   disabled: {
     type: Boolean,
     default: false
@@ -56,6 +73,8 @@ const props = defineProps({
     required: true
   }
 })
+
+const emit = defineEmits(['paste'])
 
 const isUpdating = ref(false)
 

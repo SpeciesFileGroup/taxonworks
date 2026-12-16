@@ -23,6 +23,7 @@
       </template>
     </modal>
     <VBtn
+      v-if="showBottom"
       class="circle-button"
       color="radial"
       :title="title"
@@ -31,7 +32,6 @@
       @click="openRadialMenu()"
     >
       <VIcon
-        :title="title"
         name="chain"
         x-small
       />
@@ -61,6 +61,11 @@ defineOptions({
 })
 
 const props = defineProps({
+  showBottom: {
+    type: Boolean,
+    default: true
+  },
+
   disabled: {
     type: Boolean,
     default: false
@@ -267,4 +272,6 @@ watch(isVisible, (newVal) => {
     objParameters.value = getFilterAttributes()
   }
 })
+
+defineExpose({ openRadialMenu })
 </script>

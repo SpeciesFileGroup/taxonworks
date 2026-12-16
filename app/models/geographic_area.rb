@@ -48,10 +48,10 @@
 class GeographicArea < ApplicationRecord
   include Housekeeping::Users
   include Housekeeping::Timestamps
-  include Shared::IsData
-  include Shared::IsApplicationData
   include Shared::AlternateValues
   include Shared::Identifiers
+  include Shared::IsApplicationData
+  include Shared::IsData
 
   include GeographicArea::DwcSerialization
 
@@ -87,7 +87,10 @@ class GeographicArea < ApplicationRecord
   has_many :asserted_distributions, as: :asserted_distribution_shape, inverse_of: :asserted_distribution_shape
   has_many :collecting_events, inverse_of: :geographic_area
   has_many :common_names, inverse_of: :geographic_area
+  has_many :organizations, inverse_of: :geographic_area
   has_many :geographic_areas_geographic_items, -> { ordered_by_data_origin }, dependent: :destroy, inverse_of: :geographic_area
+  has_many :default_geographic_areas_geographic_items,
+    -> { default_geographic_item_data }, class_name: 'GeographicAreasGeographicItem'
   has_many :geographic_items, through: :geographic_areas_geographic_items
 
   accepts_nested_attributes_for :geographic_areas_geographic_items
@@ -134,7 +137,7 @@ class GeographicArea < ApplicationRecord
     where(['name like ?', "#{string}%"])
   }
 
-  # @param  [Array] of names of self and parent
+  # @param names [Array] of self and parent
   # @return [Scope]
   #  Matches GeographicAreas that have name and parent name.
   #  Call via find_by_self_and_parents(%w{Champaign Illinois}).
@@ -147,7 +150,7 @@ class GeographicArea < ApplicationRecord
     end
   }
 
-  # @param  [Array] names of self and parents
+  # @param names [Array] of self and parents
   # @return [Scope] GeographicAreas which have the names of self and parents
   # TODO: Test, or extend a general method
   # Matches GeographicAreas that match name, parent name, parent.parent name.
@@ -243,7 +246,7 @@ class GeographicArea < ApplicationRecord
     includes(:geographic_area_type).where(geographic_area_types: {name: 'Country'})
   end
 
-  # @param [GeographicArea]
+  # @param geographic_area [GeographicArea]
   # @return [Scope, nil] of geographic_areas
   def self.is_contained_by(geographic_area)
     pieces = nil
@@ -259,7 +262,7 @@ class GeographicArea < ApplicationRecord
     pieces
   end
 
-  # @param [GeographicArea]
+  # @param geographic_area [GeographicArea]
   # @return [Scope] geographic_areas which are 'children' of the supplied geographic_area.
   def self.are_contained_in(geographic_area)
     pieces = nil
@@ -451,7 +454,11 @@ class GeographicArea < ApplicationRecord
 
   # @return [GeographicAreasGeographicItem, nil]
   def default_geographic_area_geographic_item
-    GeographicAreasGeographicItem.where(geographic_area_id: id).default_geographic_item_data.first
+    if association(:geographic_areas_geographic_items).loaded?
+      geographic_areas_geographic_items.first
+    else
+      GeographicAreasGeographicItem.where(geographic_area_id: id).default_geographic_item_data.first
+    end
   end
 
   # rubocop:disable Style/StringHashKeys
@@ -532,7 +539,7 @@ class GeographicArea < ApplicationRecord
 
   # @return [Hash]
   #   query_line => [Array of GeographicArea]
-  # @params [text]
+  # @param text [String]
   #   one result set per line (\r\n)
   #   lines can have child:parent:parent name patterns
   def self.matching(text, has_shape = false, invert = false)
@@ -547,7 +554,7 @@ class GeographicArea < ApplicationRecord
     queries.each do |q|
       names = q.strip.split(':')
       names.reverse! if invert
-      names.collect { |s| s.strip }
+      names.map!(&:strip)
       r = GeographicArea.with_name_and_parent_names(names)
       r = r.joins(:geographic_items) if has_shape
       result[q] = r
@@ -614,13 +621,13 @@ class GeographicArea < ApplicationRecord
     end
   end
 
-  # @params target [String] one of `CollectingEvent` or `AssertedDistribution`
+  # @param target [String] one of `CollectingEvent` or `AssertedDistribution`
   # @return [Hash] geographic_areas optimized for user selection
   def self.select_optimized(user_id, project_id, target = 'CollectingEvent')
     r = used_recently(user_id, project_id, target)
     h = {
       quick: [],
-      pinboard: GeographicArea.pinned_by(user_id).where(pinboard_items: {project_id:}).to_a,
+      pinboard: GeographicArea.pinned_by(user_id).where(pinboard_items: {project_id:}).pinboard_ordered.to_a,
       recent: []
     }
 
@@ -631,7 +638,7 @@ class GeographicArea < ApplicationRecord
       when 'CollectingEvent'
         h[:recent] = GeographicArea.where('"geographic_areas"."id" IN (?)', r.first(10) ).order(:name).to_a
       when 'AssertedDistribution'
-        h[:recent] = GeographicArea.where('"geographic_areas"."id" IN (?)', r.first(15) ).order(:name).to_a
+        h[:recent] = GeographicArea.where('"geographic_areas"."id" IN (?)', r.first(20) ).order(:name).to_a
       end
       h[:quick] = (GeographicArea.pinned_by(user_id).pinboard_inserted.where(pinboard_items: {project_id:}).to_a +
                    GeographicArea.where('"geographic_areas"."id" IN (?)', r.first(5) ).order(:name).to_a).uniq

@@ -1,3 +1,6 @@
+# This is just spamming roles on all IsData - it assume verifier was global
+#
+#
 # Shared code Roles support, includes Verifier support at present.
 #
 module Shared::IsData::HasRoles

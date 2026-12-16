@@ -60,7 +60,7 @@ module Workbench::SessionsHelper
         format.json { render(json: {success: false}, status: :bad_request) && return } # was unauthorized
       end
     else
-      self.sessions_current_project_id = params[:project_id]
+      self.sessions_current_project_id = params[:project_id] if ProjectMember.exists?(project_id: params[:project_id], user_id: sessions_current_user_id)
     end
   end
 
@@ -128,15 +128,15 @@ module Workbench::SessionsHelper
   end
 
   def is_project_member?(user, project)
-    project.project_members.include?(user) # TODO - change to ID
+    project.project_members.exists?(user:)
   end
 
   def is_project_member_by_id?(user_id, project_id)
-    ProjectMember.where(user_id:, project_id:).any?
+    ProjectMember.exists?(user_id:, project_id:)
   end
 
   def authorize_project_selection(user, project)
-    project.project_members.where(user:, project:)
+    user.is_administrator? || project.project_members.exists?(user:)
   end
 
   def require_sign_in
@@ -177,8 +177,15 @@ module Workbench::SessionsHelper
   # TODO: make this a non-controller method
   def session_header_links
     [
+      link_to('Dashboard', root_path),
+      content_tag(:div, '', id: 'vue-pinboard-navigator'),
       project_settings_link,
-      administration_link,
+      issue_tracker_tag
+    ]
+  end
+
+  def session_user_header_links
+    [
       link_to('Account', sessions_current_user, data: {
         current_user_id: sessions_current_user.id.to_s,
         current_user_is_administrator: sessions_current_user.is_administrator,
@@ -188,22 +195,23 @@ module Workbench::SessionsHelper
   end
 
   # TODO: NOT here
-  # @param [String]
-  # @param [String]
+  # @param kind [String]
+  # @param name [String]
   def favorite_page_link(kind, name)
     if favorites?(kind, name)
-      link_to('Unfavorite page', unfavorite_page_path(kind:, name:), method: :post, remote: true, id: "unfavorite_link_#{kind}-#{name}", class: :unfavorite_link, title: 'Remove to favorite')
+      link_to('Unfavorite page', unfavorite_page_path(kind:, name:), method: :post, remote: true, id: "unfavorite_link_#{kind}-#{name}", class: :unfavorite_link, 'data-tooltip-content': 'Remove from favorites')
     else
-      link_to('Favorite page', favorite_page_path(kind:, name:), method: :post, remote: true, id: "favorite_link_#{kind}-#{name}", class: :favourite_link, title: 'Add to favorite.')
+      link_to('Favorite page', favorite_page_path(kind:, name:), method: :post, remote: true, id: "favorite_link_#{kind}-#{name}", class: :favourite_link, 'data-tooltip-content': 'Add to favorites')
     end
   end
 
   def has_hub_favorites?
-    sessions_current_user.hub_favorites[sessions_current_project_id.to_s] ? true : false
+    favorites = sessions_current_user.hub_favorites[sessions_current_project_id.to_s]
+    favorites.present? && (favorites['data'].present? || favorites['tasks'].present?)
   end
 
-  # @param [String]
-  # @param [String]
+  # @param kind [String]
+  # @param name [String]
   def favorites?(kind, name)
     has_hub_favorites? && sessions_current_user.hub_favorites[sessions_current_project_id.to_s][kind].include?(name)
   end

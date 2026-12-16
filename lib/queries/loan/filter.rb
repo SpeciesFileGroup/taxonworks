@@ -4,6 +4,7 @@ module Queries
       ATTRIBUTES = ::Loan.core_attributes.map(&:to_sym).freeze
 
       include Queries::Concerns::Attributes
+      include Queries::Concerns::DataAttributes
       include Queries::Concerns::Notes
       include Queries::Concerns::Tags
       include Queries::Helpers
@@ -81,7 +82,7 @@ module Queries
       attr_accessor :overdue
 
       # @return [Array]
-      # @param Role [String, nil]
+      # @param role [String, nil]
       #   LoanRecipient, LoanSupervisor
       # If none provided both returned.
       # Only applied when person_id is present
@@ -117,7 +118,7 @@ module Queries
       attr_accessor :taxon_name_id
       attr_accessor :descendants
 
-      # @param [Hash] params
+      # @param query_params [Hash]
       def initialize(query_params)
         super
 
@@ -149,6 +150,7 @@ module Queries
         @gift = boolean_param(params, :gift)
 
         set_attributes_params(params)
+        set_data_attributes_params(params)
         set_notes_params(params)
         set_tags_params(params)
       end

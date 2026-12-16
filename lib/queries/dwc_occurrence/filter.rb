@@ -21,28 +21,27 @@ module Queries
       PARAMS = [
         *Queries::Concerns::Attributes.params,
         *ATTRIBUTES,
+        # !! Don't add :otu_id, it's available through ATTRIBUTES (the
+        # !! `otu_id` column); a second definition would share its accessor.
         :dwc_occurrence_id,
         :person_id,
         :taxon_name_id,
         :empty_rank,
-        :otu_id,
 
         empty_rank: [],
         dwc_occurrence_id: [],
-        otu_id: [],
         person_id: [],
         taxon_name_id: []
       ].inject([{}]){|ary, k| k.is_a?(Hash) ? ary.last.merge!(k) : ary.unshift(k); ary}.freeze
 
-      # @params dwc_occurrence_id [Integer, Array, nil]
+      # @param dwc_occurrence_id [Integer, Array, nil]
       #   the TW native id, *not* the occurrenceID
       attr_accessor :dwc_occurrence_id
 
-      attr_accessor :otu_id
       attr_accessor :person_id
       attr_accessor :taxon_name_id
 
-      # @return Array
+      # @return [Array]
       #   of labels of ranks in DwcOccurrence
       attr_accessor :empty_rank
 
@@ -51,7 +50,6 @@ module Queries
 
         @dwc_occurrence_id = params[:dwc_occurrence_id]
 
-        @otu_id = params[:otu_id]
         @person_id = params[:person_id]
         @taxon_name_id = params[:taxon_name_id]
 
@@ -66,10 +64,6 @@ module Queries
 
       def dwc_occurrence_id
         [@dwc_occurrence_id].flatten.compact
-      end
-
-      def otu_id
-        [@otu_id].flatten.compact
       end
 
       def person_id
@@ -179,15 +173,19 @@ module Queries
         )
       end
 
-      def otu_id_facet
-        return nil if otu_id.empty?
+      def otu_query_facet
+        return nil if otu_query.nil?
 
+        filter_params = { otu_query: otu_query.params }
         queries = OCCURRENCE_SOURCES.map do |k|
-          ::Queries::DwcOccurrence::Filter.new(
-            "#{k}_query": {
-              otu_id:
-            }
-          ).all
+          source_query = "::Queries::#{k.classify}::Filter".constantize.new(filter_params).all
+          cte_name = "query_otu_#{k}"
+
+          ::DwcOccurrence
+            .with(cte_name => source_query.unscope(:select).select(:id))
+            .select(:id, :dwc_occurrence_object_type, :dwc_occurrence_object_id)
+            .joins("JOIN #{cte_name} AS #{cte_name}1 ON dwc_occurrences.dwc_occurrence_object_id = #{cte_name}1.id AND dwc_occurrences.dwc_occurrence_object_type = '#{k.classify}'")
+            .distinct
         end
 
         ::Queries.union(
@@ -246,7 +244,7 @@ module Queries
           collecting_event_query_facet,
           collection_object_query_facet,
           field_occurrence_query_facet,
-          otu_id_facet,
+          otu_query_facet,
           person_id_facet,
           taxon_name_id_facet
         ]

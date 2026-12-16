@@ -83,7 +83,10 @@ class CollectionObject < ApplicationRecord
   include Shared::QueryBatchUpdate
   include SoftValidation
 
+  # At present must be before BiologicalExtensions
+  include Shared::TaxonDeterminationRequired # only when anatomical_parts exist
   include Shared::BiologicalExtensions
+  include Shared::BiologicalAssociationIndexHooks
 
   include Shared::Taxonomy # at present must be before IsDwcOccurence
 
@@ -136,7 +139,7 @@ class CollectionObject < ApplicationRecord
   belongs_to :preparation_type, inverse_of: :collection_objects
   belongs_to :ranged_lot_category, inverse_of: :ranged_lots
   belongs_to :repository, inverse_of: :collection_objects
-  belongs_to :current_repository, class_name: 'Repository', inverse_of: :collection_objects
+  belongs_to :current_repository, class_name: 'Repository', inverse_of: :current_collection_objects
 
   has_many :georeferences, through: :collecting_event
   has_many :geographic_items, through: :georeferences
@@ -146,13 +149,23 @@ class CollectionObject < ApplicationRecord
   has_many :type_materials, inverse_of: :collection_object, dependent: :restrict_with_error
 
   accepts_nested_attributes_for :collecting_event, allow_destroy: true, reject_if: :reject_collecting_event
+  accepts_nested_attributes_for :type_materials, reject_if: :reject_type_materials
 
   before_validation :assign_type_if_total_or_ranged_lot_category_id_provided
+
+  # TODO: we shouldn't be touching rows directly. It's here because
+  # Dynamic::TaxonName row items are never told when a CollectionObject's
+  # membership changes (its determinations) or when one is destroyed or
+  # unified, so they can't release their rows and destroying this object
+  # would leave rows pointing at nothing. Remove this once those items track
+  # membership.
+  after_destroy :delete_observation_matrix_rows_stopgap
 
   validates_presence_of :type
   validate :check_that_either_total_or_ranged_lot_category_id_is_present
   validate :check_that_both_of_category_and_total_are_not_present
   validate :collecting_event_belongs_to_project
+  validate :total_positive_when_present
 
   soft_validate(
     :sv_missing_accession_fields,
@@ -171,6 +184,12 @@ class CollectionObject < ApplicationRecord
 
   has_many :extracts, through: :origin_relationships, source: :new_object, source_type: 'Extract'
   has_many :sequences, through: :extracts
+
+  def requires_taxon_determination?
+    OriginRelationship
+      .where(old_object: self, new_object_type: 'AnatomicalPart')
+      .exists?
+  end
 
   # This is a hack, maybe related to a Rails 5.1 bug.
   # It returns the SQL that works in 5.0/4.2 that
@@ -198,9 +217,18 @@ class CollectionObject < ApplicationRecord
       object_filter_params: params[:collection_object_query],
       object_params: params[:collection_object],
       preview: params[:preview],
+      user_id: params[:user_id],
+      project_id: params[:project_id]
     )
 
     request.cap = 1000
+
+    if request.capped?
+      r = request.stub_response
+      r.method = 'query_batch_update'
+      r.errors[request.cap_reason] = 1
+      return r
+    end
 
     query_batch_update(request)
   end
@@ -215,9 +243,13 @@ class CollectionObject < ApplicationRecord
     c = q.all.count
 
     if c == 0 || c > 10000
+      # TODO: cap_reason is currently unused, setting errors as well for now
       r.cap_reason = 'Too many (or no) collection objects (max 10k)'
+      r.errors['Too many (or no) collection objects (max 10k)'] = 1
       return r
     end
+
+    r.total_attempted = c
 
     if c < 51
       q.each do |co|
@@ -334,7 +366,7 @@ class CollectionObject < ApplicationRecord
   #
   # Find all collection objects which have collecting events which have georeferences which have geographic_items which
   # are located within the geographic item supplied
-  # @param [GeographicItem] geographic_item_id
+  # @param [GeographicItem] geographic_item
   # @return [Scope] of CollectionObject
   def self.in_geographic_item(geographic_item, limit, steps = false)
     geographic_item_id = geographic_item.id
@@ -616,13 +648,13 @@ class CollectionObject < ApplicationRecord
     CollectionObject.joins(j).pluck(:id).uniq
   end
 
-  # @params target [String] one of `TaxonDetermination`, `BiologicalAssociation` , nil
+  # @param target [String] one of `TaxonDetermination`, `BiologicalAssociation` , nil
   # @return [Hash] otus optimized for user selection
   def self.select_optimized(user_id, project_id, target = nil, ba_target = 'object')
     r = used_recently(user_id, project_id, target, ba_target)
     h = {
       quick: [],
-      pinboard: CollectionObject.pinned_by(user_id).where(project_id:).to_a,
+      pinboard: CollectionObject.pinned_by(user_id).where(project_id:).pinboard_ordered.to_a,
       recent: []
     }
 
@@ -748,6 +780,11 @@ class CollectionObject < ApplicationRecord
 
   protected
 
+  def delete_observation_matrix_rows_stopgap
+    # TODO: bad, see the comment on the callback assignment.
+    ObservationMatrixRow.where(observation_object: self).delete_all
+  end
+
   def collecting_event_belongs_to_project
     if collecting_event&.persisted? && (Current.project_id || project_id)
       errors.add(:base, 'collecting event is not from this project') if collecting_event.project_id != (Current.project_id || project_id)
@@ -762,6 +799,13 @@ class CollectionObject < ApplicationRecord
     errors.add(:base, 'Either total or a ranged lot category must be provided') if ranged_lot_category_id.blank? && total.blank?
   end
 
+  def total_positive_when_present
+    # Allow total: 0 when ranged_lot_category is set
+    return if ranged_lot_category_id.present? && total == 0
+
+    errors.add(:total, 'Must be positive.') if total.present? && total <= 0
+  end
+
   def assign_type_if_total_or_ranged_lot_category_id_provided
     if self.total == 1
       self.type = 'Specimen'
@@ -771,6 +815,10 @@ class CollectionObject < ApplicationRecord
       self.type = 'RangedLot'
     end
     true
+  end
+
+  def reject_type_materials(attributed)
+    attributed['protonym_id'].blank? || attributed['type_type'].blank?
   end
 
   def reject_collecting_event(attributed)
@@ -783,6 +831,13 @@ class CollectionObject < ApplicationRecord
     end
     # !! does not account for georeferences_attributes!
     reject
+  end
+
+  # @return [ActiveRecord::Relation]
+  #   BiologicalAssociationIndex records where this CollectionObject is subject or object
+  def biological_association_indices
+    BiologicalAssociationIndex.where('subject_id = ? AND subject_type = ?', id, self.class.base_class.name)
+      .or(BiologicalAssociationIndex.where('object_id = ? AND object_type = ?', id, self.class.base_class.name))
   end
 
 end

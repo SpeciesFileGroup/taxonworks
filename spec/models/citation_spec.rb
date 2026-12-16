@@ -179,6 +179,28 @@ describe Citation, type: :model, group: [:annotators, :citations] do
       expect(c2.errors.messages[:source_id]).to include('has already been taken')
     end
 
+    specify 'a different is_original does not exempt a citation from the source-and-pages uniqueness check' do
+      c1.update!(pages: '12')
+      c2.pages = '12'
+      c2.is_original = true
+
+      expect(c2.valid?).to be_falsey
+      expect(c2.errors.messages[:source_id]).to include('has already been taken')
+    end
+
+    specify 'a citation with different pages does not conflict' do
+      c1.update!(pages: '12')
+      c2.pages = '34'
+
+      expect(c2.valid?).to be_truthy
+    end
+
+    specify 'updating an existing citation does not conflict with itself' do
+      c1.update!(pages: '12')
+
+      expect(c1.update(pages: '12')).to be_truthy
+    end
+
     specify 'empty pages are null, and therefor not unique' do
       expect(Citation.create(citation_object: otu, source: source, pages: '').id).to be_falsey
     end
@@ -235,6 +257,40 @@ describe Citation, type: :model, group: [:annotators, :citations] do
     otu.citations << Citation.new(source: source, topics_attributes: [{name: 'Special topics', definition: 'This is a really long definition, really!'}])
     expect(Topic.count).to eq(1)
     expect(CitationTopic.count).to eq(1)
+  end
+
+  context 'biological association index hooks' do
+    let(:ba) { FactoryBot.create(:valid_biological_association) }
+    let(:ba_source) { FactoryBot.create(:valid_source_bibtex) }
+
+    specify 'queues job when citation is created on a biological association' do
+      expect {
+        Citation.create!(citation_object: ba, source: ba_source)
+      }.to have_enqueued_job(BiologicalAssociationIndexRefreshJob)
+    end
+
+    specify 'queues job when citation on a biological association is destroyed' do
+      citation = Citation.create!(citation_object: ba, source: ba_source)
+      expect {
+        citation.destroy!
+      }.to have_enqueued_job(BiologicalAssociationIndexRefreshJob)
+    end
+
+    specify 'does not queue job when citation is on a non-BA object' do
+      expect {
+        Citation.create!(citation_object: otu, source: ba_source)
+      }.not_to have_enqueued_job(BiologicalAssociationIndexRefreshJob)
+    end
+
+    specify '#biological_association_indices returns the correct index record' do
+      citation = Citation.create!(citation_object: ba, source: ba_source)
+      expect(citation.biological_association_indices).to include(ba.biological_association_index)
+    end
+
+    specify '#biological_association_indices returns none for non-BA citations' do
+      citation = Citation.create!(citation_object: otu, source: ba_source)
+      expect(citation.biological_association_indices).to be_empty
+    end
   end
 
   context 'concerns' do

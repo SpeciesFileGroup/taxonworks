@@ -11,15 +11,11 @@
           @close="closeModal()"
         >
           <template #header>
-            <div class="horizontal-left-content middle gap-medium">
-              <div
-                :class="['inline model-tag', modelBg]"
-                v-if="metadata"
-              >
-                {{ metadata.object_type }}
-              </div>
-              <span v-html="title" />
-            </div>
+            <RadialHeader
+              :object-type="metadata?.object_type"
+              :object-id="metadata?.object_id"
+              :title="title"
+            />
           </template>
           <template #body>
             <div class="flex-separate">
@@ -37,9 +33,20 @@
                 class="radial-annotator-template panel"
                 v-if="currentAnnotator"
               >
-                <h2 class="capitalize view-title">
-                  {{ currentAnnotator.replace('_', ' ') }}
-                </h2>
+                <div class="flex-separate middle">
+                  <h2 class="capitalize view-title">
+                    {{ currentAnnotator.replace('_', ' ') }}
+                  </h2>
+                  <VBadge
+                    v-if="sharedScope"
+                    v-tooltip="sharedScope.tooltip"
+                    class="line-nowrap"
+                    color="yellow"
+                    tabindex="0"
+                  >
+                    {{ sharedScope.label }}
+                  </VBadge>
+                </div>
                 <component
                   v-if="isMetadataLoaded"
                   class="radial-annotator-container"
@@ -70,7 +77,6 @@
       @click="displayAnnotator()"
     >
       <VIcon
-        :title="buttonTitle"
         name="radialAnnotator"
         x-small
       />
@@ -93,42 +99,23 @@
 <script setup>
 import { ref, computed, watch, onBeforeMount, onBeforeUnmount } from 'vue'
 import { ajaxCall } from '@/helpers'
+import { vTooltip } from '@/directives'
 import { useShortcuts } from '@/components/radials/composables/useShortcuts'
 import { Tag } from '@/routes/endpoints'
 import { RadialAnnotatorEventEmitter } from '@/utils/index.js'
 import { SLICE } from './constants/slices.js'
+import { SHARED_SCOPES } from './constants/sharedScopes.js'
 import RadialMenu from '@/components/radials/RadialMenu.vue'
 import VModal from '@/components/ui/Modal.vue'
 import VSpinner from '@/components/ui/VSpinner.vue'
 import VBtn from '@/components/ui/VBtn/index.vue'
 import VIcon from '@/components/ui/VIcon/index.vue'
+import VBadge from '@/components/ui/VBadge/VBadge.vue'
 import Icons from './images/icons.js'
 import ContextMenu from './components/contextMenu'
-import {
-  PERSON,
-  PREPARATION_TYPE,
-  REPOSITORY,
-  SERIAL,
-  ORGANIZATION,
-  SOURCE,
-  GEOGRAPHIC_AREA,
-  NAMESPACE
-} from '@/constants/modelTypes.js'
+import RadialHeader from '../shared/RadialHeader.vue'
 
 const MIDDLE_RADIAL_BUTTON = 'circleButton'
-
-const DATA_COLOR = {
-  shared: [
-    PERSON,
-    NAMESPACE,
-    REPOSITORY,
-    PREPARATION_TYPE,
-    SERIAL,
-    SOURCE,
-    ORGANIZATION
-  ],
-  application: [GEOGRAPHIC_AREA]
-}
 
 defineOptions({
   name: 'RadialAnnotator'
@@ -205,21 +192,10 @@ const currentAnnotator = ref()
 const title = ref('Radial annotator')
 const metadata = ref(null)
 const defaultTag = ref(null)
-const modelBg = computed(() => {
-  const objectType = metadata.value?.object_type
-
-  if (!objectType) return
-
-  const type = Object.keys(DATA_COLOR).find((key) => {
-    return DATA_COLOR[key].includes(objectType)
-  })
-
-  return type || ''
-})
 const menuOptions = computed(() => {
   const endpoints = metadata.value.endpoints || {}
 
-  const slices = Object.entries(endpoints).map(([annotator, { total }]) => ({
+  const slices = Object.entries(endpoints).map(([annotator, { total, scope }]) => ({
     name: annotator,
     label: (annotator.charAt(0).toUpperCase() + annotator.slice(1)).replace(
       '_',
@@ -227,7 +203,13 @@ const menuOptions = computed(() => {
     ),
     innerPosition: 1.7,
     svgAttributes: {
-      class: currentAnnotator.value === annotator ? 'slice active' : 'slice'
+      class: [
+        'slice',
+        Object.hasOwn(SHARED_SCOPES, scope) && 'slice-shared',
+        currentAnnotator.value === annotator && 'active'
+      ]
+        .filter(Boolean)
+        .join(' ')
     },
     slices: total
       ? [
@@ -265,6 +247,11 @@ const menuOptions = computed(() => {
     slices
   }
 })
+
+const sharedScope = computed(
+  () =>
+    SHARED_SCOPES[metadata.value?.endpoints?.[currentAnnotator.value]?.scope]
+)
 
 const metadataCount = computed(() => {
   if (metadata.value) {
@@ -440,22 +427,33 @@ function createTag() {
     annotated_global_entity: props.globalId
   }
 
-  Tag.create({ tag }).then((response) => {
-    defaultTag.value = response.body
-    TW.workbench.alert.create('Tag item was successfully created.', 'notice')
-  })
+  Tag.create({ tag })
+    .then((response) => {
+      defaultTag.value = response.body
+      metadata.value.endpoints.tags.total++
+      TW.workbench.alert.create('Tag item was successfully created.', 'notice')
+    })
+    .catch(() => {})
 }
 
 function deleteTag() {
-  Tag.destroy(defaultTag.value.id).then(() => {
-    defaultTag.value = undefined
-    TW.workbench.alert.create('Tag item was successfully destroyed.', 'notice')
-  })
+  Tag.destroy(defaultTag.value.id)
+    .then(() => {
+      defaultTag.value = undefined
+      metadata.value.endpoints.tags.total--
+      TW.workbench.alert.create(
+        'Tag item was successfully destroyed.',
+        'notice'
+      )
+    })
+    .catch(() => {})
 }
 
 function resetAnnotator() {
   metadata.value = undefined
 }
+
+defineExpose({ openRadialMenu: displayAnnotator })
 </script>
 <style lang="scss">
 .dark {
@@ -484,6 +482,10 @@ function resetAnnotator() {
     tspan {
       fill: var(--text-color);
     }
+  }
+
+  path.slice-shared {
+    fill: var(--color-shared-bg);
   }
 
   path.active {
@@ -550,25 +552,6 @@ function resetAnnotator() {
 
   .circle-count {
     bottom: -6px;
-  }
-
-  .model-tag {
-    padding: 5px 8px;
-    border-top-right-radius: 0.6rem;
-    border-bottom-right-radius: 0.6rem;
-    border: 1px solid var(--color-primary);
-    border-left: 12px solid var(--color-primary);
-    line-height: 1.2rem;
-  }
-
-  .shared {
-    border: 1px solid var(--data-shared-bg);
-    border-left: 12px solid var(--data-shared-bg);
-  }
-
-  .application {
-    border: 1px solid var(--data-application-defined-bg);
-    border-left: 12px solid var(--data-application-defined-bg);
   }
 }
 

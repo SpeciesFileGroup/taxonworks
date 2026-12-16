@@ -8,6 +8,7 @@
         <TypeMaterialTaxon />
         <TypeMaterialType />
         <TypeMaterialSource />
+        <TypeMaterialPredicates />
         <TypeMaterialAdd class="margin-small-top margin-small-bottom" />
         <TypeMaterialList />
       </div>
@@ -27,6 +28,7 @@ import platformKey from '@/helpers/getPlatformKey'
 import TypeMaterialList from './TypeMaterialList.vue'
 import TypeMaterialTaxon from './TypeMaterialTaxon.vue'
 import TypeMaterialSource from './TypeMaterialSource.vue'
+import TypeMaterialPredicates from './TypeMaterialPredicates.vue'
 import TypeMaterialAdd from './TypeMaterialAdd.vue'
 import { useHotkey } from '@/composables'
 
@@ -62,9 +64,11 @@ const shortcuts = ref([
 
 useHotkey(shortcuts.value)
 
-const typeMaterial = computed(() => store.getters[GetterNames.GetTypeMaterial])
+const typeMaterial = computed(
+  () => store.getters[GetterNames.GetTypeSpecimens][0] || {}
+)
 const hasUnsavedChanges = computed(() =>
-  store.getters[GetterNames.GetTypeMaterials].some((item) => !item.isUnsaved)
+  store.getters[GetterNames.GetTypeSpecimens].some((item) => !item.isUnsaved)
 )
 
 function switchToTask(url) {

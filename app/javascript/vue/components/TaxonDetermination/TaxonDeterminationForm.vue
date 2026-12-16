@@ -37,7 +37,8 @@
         @click="addDetermination"
       >
         {{
-          taxonDetermination.id || taxonDetermination.uuid ? 'Update' : 'Create'
+          buttonLabel ||
+          (taxonDetermination.id || taxonDetermination.uuid ? 'Update' : 'Create')
         }}
       </button>
       <button
@@ -49,7 +50,8 @@
         @click="addDetermination"
       >
         {{
-          taxonDetermination.id || taxonDetermination.uuid ? 'Update' : 'Add'
+          buttonLabel ||
+          (taxonDetermination.id || taxonDetermination.uuid ? 'Update' : 'Add')
         }}
       </button>
       <slot name="footer-right"></slot>
@@ -59,7 +61,7 @@
 
 <script setup>
 import { EVENT_TAXON_DETERMINATION_FORM_RESET } from '@/constants/index.js'
-import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { randomUUID } from '@/helpers'
 
 import TaxonDeterminationOtu from './TaxonDeterminationOtu.vue'
@@ -87,6 +89,12 @@ const props = defineProps({
 
   lockDate: {
     type: Boolean,
+    default: undefined
+  },
+
+  // Overrides the default Create/Add/Update submit button label
+  buttonLabel: {
+    type: String,
     default: undefined
   }
 })

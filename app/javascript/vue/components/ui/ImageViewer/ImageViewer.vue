@@ -45,6 +45,15 @@
                 placeholder="Caption"
               />
             </div>
+            <div class="separate-bottom">
+              <label>
+                <input
+                  type="checkbox"
+                  v-model="depiction.is_metadata_depiction"
+                />
+                Is data depiction
+              </label>
+            </div>
           </div>
           <div class="flex-separate">
             <div>
@@ -124,7 +133,6 @@
             </div>
           </div>
         </template>
-        <hr class="divisor" />
 
         <div class="flex-separate">
           <slot name="infoColumn" />
@@ -155,7 +163,12 @@
         class="cursor-pointer"
         @click="isModalVisible = true"
       >
-        <slot>
+        <slot
+          :image="imageObject"
+          :url="thumbUrlSrc"
+          :depiction="depiction"
+          :has-crop="hasSVGBox"
+        >
           <div :class="[`depiction-${thumbSize}-image`]">
             <img
               class="img-thumb"
@@ -182,9 +195,8 @@ import SvgViewer from '@/components/Svg/SvgViewer.vue'
 import { Depiction, Citation, Attribution } from '@/routes/endpoints'
 import { imageSVGViewBox, imageScale } from '@/helpers/images'
 import { computed, reactive, ref, watch } from 'vue'
-import { IMAGE } from '@/constants'
+import { CONVERT_IMAGE_TYPES, IMAGE } from '@/constants'
 
-const CONVERT_IMAGE_TYPES = ['image/tiff']
 const IMG_MAX_SIZES = {
   thumb: 100,
   medium: 300
@@ -267,7 +279,7 @@ const hasSVGBox = computed(() => props.depiction?.svg_view_box != null)
 const thumbUrlSrc = computed(() => {
   const depiction = props.depiction
 
-  return props.hasSVGBox
+  return hasSVGBox.value
     ? imageSVGViewBox(
         imageObject.value.id,
         depiction.svg_view_box,
@@ -297,7 +309,8 @@ const loadAttributions = async () => {
 const updateDepiction = () => {
   const depiction = {
     caption: props.depiction.caption,
-    figure_label: props.depiction.figure_label
+    figure_label: props.depiction.figure_label,
+    is_metadata_depiction: props.depiction.is_metadata_depiction
   }
 
   Depiction.update(props.depiction.id, { depiction }).then(() => {
@@ -324,7 +337,7 @@ watch(isModalVisible, (newVal) => {
   justify-content: center;
   width: 100px;
   height: 100px;
-  border: 1px solid black;
+  border: 1px solid var(--border-color);
   overflow: hidden;
 }
 
@@ -334,7 +347,7 @@ watch(isModalVisible, (newVal) => {
   justify-content: center;
   max-width: 300px;
   height: 300px;
-  border: 1px solid black;
+  border: 1px solid var(--border-color);
 }
 
 .depiction-thumb-container {
@@ -354,6 +367,7 @@ watch(isModalVisible, (newVal) => {
 
   .img-thumb {
     cursor: pointer;
+    background-color: white;
   }
 
   .img-maxsize {
@@ -373,16 +387,9 @@ watch(isModalVisible, (newVal) => {
     display: flex;
     justify-content: center;
     img {
-      border: 1px solid black;
+      background-color: white;
+      border: 1px solid var(--border-color);
     }
-  }
-  hr {
-    height: 1px;
-    color: #f5f5f5;
-    background: #f5f5f5;
-    font-size: 0;
-    margin: 15px;
-    border: 0;
   }
 }
 </style>

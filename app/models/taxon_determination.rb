@@ -43,11 +43,13 @@ class TaxonDetermination < ApplicationRecord
   include Housekeeping
   include Shared::Citations
   include Shared::DataAttributes
+  include Shared::Identifiers
   include Shared::Notes
   include Shared::Confidences
   include Shared::Labels
   include Shared::Depictions
   include Shared::ProtocolRelationships
+  include Shared::TaxonDeterminationsOtuWatcher
   include Shared::DwcOccurrenceHooks
   include SoftValidation
   include Shared::IsData
@@ -90,23 +92,30 @@ class TaxonDetermination < ApplicationRecord
              "%#{params[:term]}%", "%#{params[:term]}%")
   end
 
-  # @params params [Hash]
-  # @params collection_objectt_id [Array, Integer]
+  BATCH_CREATE_OBJECT_TYPES = %w{CollectionObject FieldOccurrence}.freeze
+
+  # @param object_id [Array, Integer]
   #   an Array or single id
-  # @return Hash
-  def self.batch_create(collection_object_id, params)
-    collection_object_ids = [collection_object_id].flatten.compact.uniq
+  # @param params [Hash] TaxonDetermination attributes, including project_id
+  # @param object_type [String] one of BATCH_CREATE_OBJECT_TYPES
+  # @return [Hash]
+  def self.batch_create(object_id, params, object_type:)
+    if !BATCH_CREATE_OBJECT_TYPES.include?(object_type)
+      raise ArgumentError, "Unsupported object_type: #{object_type}"
+    end
+
+    object_ids = [object_id].flatten.compact.uniq
     result = {
       failed: [],
       total_created: 0
     }
 
-    collection_object_ids.each do |id|
+    object_ids.each do |id|
       begin
         TaxonDetermination.create!(
           params.merge(
             taxon_determination_object_id: id,
-            taxon_determination_object_type: 'CollectionObject'
+            taxon_determination_object_type: object_type
           )
         )
 
@@ -163,9 +172,23 @@ class TaxonDetermination < ApplicationRecord
     return if marked_for_destruction?
     return if taxon_determination_object && taxon_determination_object.respond_to?(:ignore_taxon_determination_restriction) && taxon_determination_object.ignore_taxon_determination_restriction
 
+    # Allow the destroy if taxon_determination_object itself is already
+    # committed to being destroyed by an enclosing Shared::Unify#unify call -
+    # it's not losing its last determination, it's going away entirely, so
+    # the "must have at least one" guard below is moot.
+    return if taxon_determination_object && UnifyDestroyContext.objects_in_destroy&.include?(
+      { id: taxon_determination_object.id, type: taxon_determination_object.class.base_class.name }
+    )
+
     if taxon_determination_object.requires_taxon_determination? &&
         taxon_determination_object.taxon_determinations.count == 1
-      errors.add(:base, 'at least one taxon determination is required')
+      addendum = case taxon_determination_object.class.base_class.name
+        when 'CollectionObject'
+          ' (for related anatomical part(s))'
+        else
+          ''
+        end
+      errors.add(:base, 'at least one taxon determination is required' + addendum)
       throw(:abort)
     end
   end

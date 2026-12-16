@@ -12,11 +12,7 @@ module GeographicAreasHelper
 
   def geographic_area_autocomplete_tag(geographic_area, term, mark = true)
     return nil if geographic_area.nil?
-    if term && mark
-      s = geographic_area.name.gsub(/#{Regexp.escape(term)}/i, "<mark>#{term}</mark>") + ' '
-    else
-      s = geographic_area.name + ' '
-    end
+    s = (mark ? mark_tag(geographic_area.name, term, html_safe: false) : geographic_area.name) + ' '
 
     s = [geographic_area&.parent&.parent&.name, geographic_area&.parent&.name, s].compact.join(': ').gsub('Earth: ', '')
 
@@ -48,8 +44,16 @@ module GeographicAreasHelper
     end
   end
 
-  def geographic_area_data_origin_select_tag
-    select_tag(:data_origin, options_for_select(GeographicArea.pluck(:data_origin).uniq), include_blank: true)
+  # @param selected [String, nil] the data_origin to preselect
+  def geographic_area_data_origin_select_tag(selected = nil)
+    select_tag(
+      :data_origin,
+      options_for_select(
+        GeographicArea.distinct.order(:data_origin).pluck(:data_origin),
+        selected
+      ),
+      include_blank: true
+    )
   end
 
 end

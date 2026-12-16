@@ -1,7 +1,8 @@
 import { defineStore } from 'pinia'
-import { BiologicalAssociation } from '@/routes/endpoints'
+import { BiologicalAssociation, Citation } from '@/routes/endpoints'
 import { smartSelectorRefresh } from '@/helpers/smartSelector/index.js'
-import { addToArray, removeFromArray } from '@/helpers'
+import { addToArray, removeFromArray, setParam } from '@/helpers'
+import { RouteNames } from '@/routes/routes'
 import makeCitation from '@/factory/Citation'
 
 function makeBiologicalAssociation(data = {}) {
@@ -30,6 +31,7 @@ function makeBiologicalAssociationItem(item) {
       id: item.biological_relationship_id,
       object_tag: item.biological_relationship.object_tag
     },
+    citations: item.citations || [],
     citation: item.citations?.[0] || makeCitation()
   }
 }
@@ -57,7 +59,15 @@ function makeBiologicalAssociationPayload({
   }
 }
 
-const extend = ['subject', 'object', 'biological_relationship', 'citations']
+// `source` is what nests citation.source, needed to link each citation to
+// /tasks/nomenclature/by_source
+const extend = [
+  'subject',
+  'object',
+  'biological_relationship',
+  'citations',
+  'source'
+]
 
 export const useStore = defineStore('NewBiologicalAssociation', {
   state: () => ({
@@ -84,12 +94,18 @@ export const useStore = defineStore('NewBiologicalAssociation', {
   },
 
   actions: {
-    setBiologicalAssociation(ad) {
-      this.biologicalAssociation = makeBiologicalAssociation(ad)
-      this.object = ad.object
-      this.subject = ad.subject
-      this.relationship = ad.relationship
-      this.citation = ad.citation
+    setBiologicalAssociation(ba) {
+      this.biologicalAssociation = makeBiologicalAssociation(ba)
+      this.object = ba.object
+      this.subject = ba.subject
+      this.relationship = ba.relationship
+      this.citation = ba.citation
+
+      setParam(
+        RouteNames.NewBiologicalAssociations,
+        'biological_association_id',
+        ba.id
+      )
     },
 
     toggleLock() {
@@ -98,6 +114,21 @@ export const useStore = defineStore('NewBiologicalAssociation', {
       for (const key in this.lock) {
         this.lock[key] = lockAll
       }
+    },
+
+    loadBiologicalAsscoation(id) {
+      this.isLoading = true
+
+      BiologicalAssociation.find(id, { extend })
+        .then(({ body }) => {
+          const ba = makeBiologicalAssociationItem(body)
+
+          this.setBiologicalAssociation(ba)
+        })
+        .catch(() => {})
+        .finally(() => {
+          this.isLoading = false
+        })
     },
 
     async loadRecentBiologicalAssociations() {
@@ -127,6 +158,22 @@ export const useStore = defineStore('NewBiologicalAssociation', {
         extend
       }
 
+      if (!this.biologicalAssociation.id) {
+        const { body } = await BiologicalAssociation.where({
+          biological_relationship_id: this.relationship.id,
+          biological_association_subject_id: this.subject.id,
+          biological_association_subject_type: this.subject.base_class,
+          biological_association_object_id: this.object.id,
+          biological_association_object_type: this.object.base_class
+        })
+
+        if (body.length) {
+          const [existingBA] = body
+
+          this.biologicalAssociation.id = existingBA.id
+        }
+      }
+
       const request = this.biologicalAssociation.id
         ? BiologicalAssociation.update(this.biologicalAssociation.id, payload)
         : BiologicalAssociation.create(payload)
@@ -142,21 +189,28 @@ export const useStore = defineStore('NewBiologicalAssociation', {
             'Biological association was successfully saved.',
             'notice'
           )
-          this.reset()
           smartSelectorRefresh()
         })
         .catch(() => {})
+        .finally(() => {
+          this.reset()
+        })
     },
 
-    removeBiologicalAssociation(item) {
-      BiologicalAssociation.destroy(item.id).then(() => {
-        removeFromArray(this.biologicalAssociations, item)
+    removeBiologicalAssociationCitation(citation) {
+      const biologicalAssociation = this.biologicalAssociations.find(
+        (ba) => ba.id === citation.citation_object_id
+      )
 
-        TW.workbench.alert.create(
-          'Biological association was successfully destroyed.',
-          'notice'
-        )
-      })
+      Citation.destroy(citation.id)
+        .then(() => {
+          if (biologicalAssociation) {
+            removeFromArray(biologicalAssociation.citations, citation)
+            biologicalAssociation.citation =
+              biologicalAssociation.citations[0] || makeCitation()
+          }
+        })
+        .catch(() => {})
     },
 
     reset() {
@@ -179,6 +233,11 @@ export const useStore = defineStore('NewBiologicalAssociation', {
       if (!this.lock.relationship) {
         this.relationship = null
       }
+
+      setParam(
+        RouteNames.NewBiologicalAssociations,
+        'biological_association_id'
+      )
     }
   }
 })

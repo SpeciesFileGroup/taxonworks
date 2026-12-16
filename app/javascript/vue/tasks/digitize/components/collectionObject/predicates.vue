@@ -1,13 +1,10 @@
 <template>
   <CustomAttributes
-    v-if="projectPreferences"
     ref="customAttributeRef"
     :object-id="collectionObject.id"
     :object-type="COLLECTION_OBJECT"
     :model="COLLECTION_OBJECT"
-    :model-preferences="
-      projectPreferences.model_predicate_sets.CollectionObject
-    "
+    legend=""
     @on-update="setAttributes"
   />
 </template>
@@ -29,17 +26,13 @@ const collectionObject = computed({
   set: (value) => store.commit(MutationNames.SetCollectionObject, value)
 })
 
-const projectPreferences = computed(
-  () => store.getters[GetterNames.GetProjectPreferences]
-)
-
 const unsubscribe = store.subscribeAction({
   after: (action) => {
     if (action.type === ActionNames.SaveCollectionObject) {
-      customAttributeRef.value.loadDataAttributes()
+      customAttributeRef.value?.loadDataAttributes()
     }
     if (action.type === ActionNames.ResetStore) {
-      customAttributeRef.value.resetRows()
+      customAttributeRef.value?.resetRows()
     }
   }
 })

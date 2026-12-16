@@ -61,7 +61,7 @@ class Repository < ApplicationRecord
 
   # See serial.rb
   def unify_relations
-    ApplicationEnumeration.klass_reflections(self.class).select{|a|
+    ApplicationEnumeration.klass_reflections(self.class, :has_many).select{|a|
       [
         :current_collection_objects,
       ].include?(a.name) }
@@ -92,7 +92,7 @@ class Repository < ApplicationRecord
     h = {
       recent: (Repository.where('"repositories"."id" IN (?)', r.first(10) ).order(:name).to_a +
                Repository.where(created_by_id: user_id, created_at: 3.hours.ago..Time.now).limit(5).to_a).uniq,
-    pinboard: Repository.pinned_by(user_id).pinned_in_project(project_id).to_a
+    pinboard: Repository.pinned_by(user_id).pinned_in_project(project_id).pinboard_ordered.to_a
     }
 
     h[:quick] = (Repository.pinned_by(user_id).pinboard_inserted.pinned_in_project(project_id).to_a +

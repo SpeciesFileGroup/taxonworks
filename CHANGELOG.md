@@ -2,20 +2,1055 @@
 
 All (hopefully) notable changes to this project will be documented in this file.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
-This project <em>does not yet</em> adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) as the API is evolving and MINOR patches may be backwards incompatible.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
+This project <em>does not yet</em> adhere to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) as the API is evolving and MINOR patches may be backwards incompatible.
 
 ## [unreleased]
 
+### Added
+
+- `extend[]=taxonomy` on `/api/v1/asserted_distributions`, OTU objects only [#5229]
+- Unify people button on Filter People, to send from 2-50 checked people to the Unify People task [#5232]
+
+### Changed
+
+### Changed
+
+- Automatically remove expired download records and their stored files.
+
 ### Fixed
 
-- Searching for very large numbers in autocomplete sometimes caused errors. [#4321]
+- DwC occurrences not rebuilt when an OTU's taxon name changes
+- DwC occurrences of field occurrences and asserted distributions not rebuilt when a taxon name relationship changes, e.g. synonymy
+
+[#5229]: https://github.com/SpeciesFileGroup/taxonworks/issues/5229
+
+## [0.68.1] - 2026-12-14
+
+### Added
+
+- Add modal to the type material panel to create a taxon determination after creating a type, if one doesn't already exist. [#5210]
+- Radial annotator: Add edit option to identifiers annotator [#5221]
+
+### Changed
+
+- Browse taxon name: Soft validations are loaded automatically when the filter is active. [#5227]
+
+### Fixed
+
+- TaxonName filter by id not being passed through to batch operations
+- Taxon determination panel doesn't preserve the correct order when users reorder the list before creating determinations.
+- Searching for an AssertedDistribution by its internal id [#4780]
+- Browse OTU doesn't load OTUs without a taxon name [#5219]
+- Light table: releasing the space bar after panning triggers the last clicked toolbar button
+- /api/v1/taxon_names/:id/inventory/summary endpoint doesn't show the subject's original combination. [#5230]
+- /api/v1/taxon_names/:id/inventory/catalog endpoint and Paper catalog show "classified as" names in original combination instead of current form [#5230]
+
+[#4780]: https://github.com/SpeciesFileGroup/taxonworks/issues/4780
+[#5210]: https://github.com/SpeciesFileGroup/taxonworks/issues/5210
+[#5219]: https://github.com/SpeciesFileGroup/taxonworks/issues/5219
+[#5221]: https://github.com/SpeciesFileGroup/taxonworks/issues/5221
+[#5227]: https://github.com/SpeciesFileGroup/taxonworks/issues/5227
+[#5230]: https://github.com/SpeciesFileGroup/taxonworks/issues/5230
+[#5232]: https://github.com/SpeciesFileGroup/taxonworks/issues/5232
+
+## [0.68.0] - 2026-12-04
+
+### Added
+
+- Organizations can be tagged
+- Require type and description to initiate DwC Importer [#5198]
+- `api/v1/preparation_types.json|csv`
+- Occurrences importer: Cite imported Otu, TaxonName, CollectionObject, FieldOccurrence, CollectingEvent, and TypeMaterial records via `TW:<Model>:source_id`, `TW:<Model>:source_pages`, and `TW:<Model>:source_is_original` (e.g. `TW:TaxonName:source_id`) [#2153]
+- Asserted distribution batch load: `pages` and `is_original` columns, and an option to make the citation of each new asserted distribution original [#5186]
+- Light table task [#42]
+- Match Sources task (match citation strings to Sources in TaxonWorks) [#5002]
+- Filter images: with/without attribution facet
+- Filter sounds: attribution facets (creator, editor, owner, copyright holder, license, copyright year, with/without attribution)
+- Browse OTU: synonyms to descendants panel
+
+### Changed
+
+- The API endpoints `api/v1/biological_associations/extended` and `api/v1/biological_associations/simple` now separate their `subject_properties` and `object_properties` with ' | ' instead of '|'
+- Replaced the jQuery tablesorter plugin with a native sorter.
+- System news bar: titles are now always underlined and the whole bar is clickable, making it clear that news items are links
+- `/api/v1/otus/:id/taxonomy`: include non-synonym invalid names in OTU taxonomy inventory descendant [#5201]
+- Uniformized some UI labels: always use the full "Data Attributes" when referring to a model's user-created Data Attributes, use just "Attributes" when referring to non-DataAttribute/built-in model values [#4974]
+- Updated Ruby gems
+
+### Fixed
+
+- Fixed some annotator scoping issues (e.g. Verifiers showing up on Community data)
+- Restore Batch Descriptor preview functionality [#5185]
+- Serial name change doesn't cascade to Source cached [#5192]
+- Darwin Core Media Extension Preview
+- Browse OTU link in OTU show page (Report) and taxon determination links not loading the OTU in the task
+- Pinboard buttons do not synchronize across browser tabs [#5167]
+- Fix some table columns sorting by text rather than number (Project page's 'last seen', 'time in project'; Data tab list tables' 'last updated'; Downloads list table's 'expires') [#5175]
+- Keyboard shortcuts: Alt key stays active after typing a character with an Alt + number [#5181]
+- Asserted distribution batch load could only import one citation per OTU/area pair [#5131]
+- Asserted distribution batch load: 'Preferred gazetteer' chosen for preview was not kept for create [#5186]
+- Include id of the existing Document when error message "Error uploading document: has already been taken" is shown
+- `api/v1/biological_associations/extended` error when a Biological Association isn't from and to an OTU
+
+[#42]: https://github.com/SpeciesFileGroup/taxonworks/issues/42
+[#2153]: https://github.com/SpeciesFileGroup/taxonworks/issues/2153
+[#4974]: https://github.com/SpeciesFileGroup/taxonworks/issues/4974
+[#5002]: https://github.com/SpeciesFileGroup/taxonworks/issues/5002
+[#5198]: https://github.com/SpeciesFileGroup/taxonworks/issues/5198
+[#5185]: https://github.com/SpeciesFileGroup/taxonworks/issues/5192
+[#5192]: https://github.com/SpeciesFileGroup/taxonworks/issues/5192
+[#5131]: https://github.com/SpeciesFileGroup/taxonworks/issues/5131
+[#5167]: https://github.com/SpeciesFileGroup/taxonworks/issues/5167
+[#5175]: https://github.com/SpeciesFileGroup/taxonworks/issues/5175
+[#5181]: https://github.com/SpeciesFileGroup/taxonworks/issues/5181
+[#5186]: https://github.com/SpeciesFileGroup/taxonworks/issues/5186
+[#5201]: https://github.com/SpeciesFileGroup/taxonworks/issues/5201
+
+## [0.67.0] - 2026-11-04
+
+### Added
+
+- Support organizations as collectors in collecting events [#5164].
+- Occurrences importer: Import people and organizations via `TW:TaxonDetermination:determiner_ids` (e.g. `Person/123 | Organization/456`).
+- Occurrences importer: Import people and organizations as collectors via `TW:CollectingEvent:collector_ids` (e.g. `Person/123 | Organization/456`).
+- Composition and CompositionItem models, the first Render models for tracking display of Data items in the UI [#5116] [#5117]
+- `coordinate_otus` parameter to `/api/v1/otus/<id>/inventory/content`
+- `coordinate_otus` parameter to `/api/v1/otus/<id>/inventory/distribution.geojson`
+- `coordinate_otus` parameter to `/api/v1/otus/<id>/inventory/distribution_is_absent.geojson`
+- Browse OTUs: `All` tab in Timeline panel
+- extend[]=citations param to /api/v1/leads
+- Batch add/remove AssertedEnvironments from Filter OTU and Collecting Event [#5128]
+- Citations by source: Add depictions to summarize OTUs list [#5141]
+- "Is data depiction" checkbox to Image viewer [#5144]
+- Radial mass navigator: Edit slice
+- New source: Italic button to Abstract field
+- Taxon name pills to OTU tags
+- `/taxon_names/<id>/inventory/catalog` includes `nomenclatural_synonyms_otu_id`
+- Radial annotator: highlight annotations shared across projects on community data
+
+### Changed
+
+- `/api/v1/otus/<id>/inventory/type_material` includes type material of synonyms
+- Browse OTUs: Contents are now grouped by OTU when there is more than one. [#5136]
+- `/taxon_names/<id>/inventory/catalog` sends sources in chronological order [#200]
+- Autocompletes: Removed bold and softened the yellow highlight for matching text [#5151]
+- Filter Biological Associations: change default taxon name search to `or` mode [#5153]
+- New observation matrix: replaced OTU autocompletes by autoselects
+- New image: Replaced OTU autocomplete by autoselect in "Depict some" panel [#5143]
+- Updated RubyGems and Node packages
+
+### Fixed
+
+- Batch update of Data Attributes - from filters _other than_ Collection Objects, Collecting Events, Field Occurrences, OTUs, or Taxon Names - updated Data Attributes on every record in the project, not just the filtered ones [#5163]
+- Batch remove protocol in filters removed all protocols from the selected records instead of just the selected protocol [#5163]
+- Batch remove source from project removed sources from a project even when they were cited in that project [#5163]
+- Batch add sources to a project used to stop at the first source already in the project [#5163]
+- Contents are not republished after saving content that was already published [#5133]
+- Browse OTUs: Timeline shows citations for all taxon names when it should only show the current one
+- Biological Properties usage count now returns the number of Biological Associations using a Biological Relationship that has that property on its subject, object, or both sides
+- Filter TNR: After destroying a record in filter taxon name relationships the record still displays [#5137]
+- Browse OTU: OTU distribution map does not load for Combinations [#5152]
+- Field Occurrences don't fill in taxonomy columns (family, genus, etc.) when included in Darwin Core exports
+- CSD: Saving a CO with a CE that has multiple uses displays a confirmation modal even if it has not been modified [#5146]
+- Unify issues related to matrices [#5129]
+- The PDF toolbar overlaps the scroll button
+- Outdated Names linker task from Filter Collection Objects reported wrong results for invalid names under a subgenus [#5115]
+- Improved coverage at https://rdoc.taxonworks.org/
+- Taxon determinations not consistently returned in position order
+
+[#200]: https://github.com/SpeciesFileGroup/taxonpages/issues/200
+[#5115]: https://github.com/SpeciesFileGroup/taxonworks/issues/5115
+[#5116]: https://github.com/SpeciesFileGroup/taxonworks/issues/5116
+[#5117]: https://github.com/SpeciesFileGroup/taxonworks/issues/5117
+[#5128]: https://github.com/SpeciesFileGroup/taxonworks/issues/5128
+[#5129]: https://github.com/SpeciesFileGroup/taxonworks/issues/5129
+[#5133]: https://github.com/SpeciesFileGroup/taxonworks/issues/5133
+[#5136]: https://github.com/SpeciesFileGroup/taxonworks/issues/5136
+[#5137]: https://github.com/SpeciesFileGroup/taxonworks/issues/5137
+[#5141]: https://github.com/SpeciesFileGroup/taxonworks/issues/5141
+[#5143]: https://github.com/SpeciesFileGroup/taxonworks/issues/5143
+[#5144]: https://github.com/SpeciesFileGroup/taxonworks/issues/5144
+[#5146]: https://github.com/SpeciesFileGroup/taxonworks/issues/5146
+[#5151]: https://github.com/SpeciesFileGroup/taxonworks/issues/5151
+[#5152]: https://github.com/SpeciesFileGroup/taxonworks/issues/5152
+[#5153]: https://github.com/SpeciesFileGroup/taxonworks/issues/5153
+[#5163]: https://github.com/SpeciesFileGroup/taxonworks/issues/5163
+[#5164]: https://github.com/SpeciesFileGroup/taxonworks/pull/5164
+
+## [0.66.1] - 2026-10-09
+
+### Added
+
+- Browse OTUs: preference to display the task in full width
+- Browse OTUs: links to OTUs coordinate
+
+### Changed
+
+- Filter sources: search sources in project by default
+- Browse OTUs: Distribution panel only loads data for the selected OTUs [#4453]
+- Browse OTUs: The image panel displays only OTU and observation images [#5130]
+- Browse OTUs: Replace per-OTU selection with All / Current / Coordinates only scope
+
+### Fixed
+
+- Browse OTUs: Thumbnails may be cropped in the images panel
+- "Internal error" screen instead of error toast when error occurs during Batch Asserted Distribution upload
+- New collecting events: Fix CORS error and allow free text in CE Group/Formation fields
+
+[#4453]: https://github.com/SpeciesFileGroup/taxonworks/issues/4453
+[#5130]: https://github.com/SpeciesFileGroup/taxonworks/issues/5130
+
+## [0.66.0] - 2026-10-07
+
+### Added
+
+- Autocomplete for Organization
+- `/api/v1/alternate_values` and `/api/v1/alternate_values/<id>` endpoints
+- Adds extend[]=citations to /api/v1/common_names endpoint
+- Asserted Environments (with terms from the ENVO ontology) for Collecting Events, Gazetteers, and OTUs [#114]
+- New Asserted Environment task [#5107]
+- Taxon Determination facet to Filter Field Occurrences [#5090]
+- Status (i.e. Classification) slice to Filter Taxon Names radial (ids side only); replaces/extends separate Fossil slice [#5088]
+- Filter descriptors: Modal to update descriptors position
+- Filter field occurrences: Add mass delete (Up to a maximun of 25 records)
+- Browse OTU: Map now display absent distribution.
+
+### Changed
+
+- Biological Association autocomplete is faster and finds more matches
+- Updated attribution label in `/api/v1/leads/key/<id>`
+- Radial annotator: Replace background color by badge when citation is original [#4979]
+- Add support for setting a Taxon Determination for a batch import of iNaturalist observations [#4912]
+- Browse OTU: Refactor BA panel [#4487]
+- Updated Ruby gems
+- Updated NPM packages
+
+### Fixed
+
+- Asserted Distribution autocomplete raised an error when searching on biological association matches
+- DwC-A Workbench ignored the selected string delimiter, causing text imports with literal double quotes to fail even when `None` was selected [#5120]
+- DwC importer incorrectly applied `CollectionObject` project predicates with DwC URIs to `HumanObservation` records, missed `FieldOccurrence` DwC predicate mappings, and failed to flag unused model-specific columns as ignored
+- `controlled_vocabulary_term_id` param is not working on the controlled vocabulary terms endpoint
+- `New taxon name`: browser back/forward buttons left the form out of sync with the URL
+- `New taxon name`: returning with the browser back button from "Add new source" left the task with no taxon loaded
+- Fix error when searching Catalogue of Life level of OTU and Taxon Name autoselects [#5097]
+- Bug allowing to create more than one type genus, type family, etc. [#5106]
+- iNaturalist OTU matching fails on subgenera [#5086]
+- Match OTU to Taxon Name can fail to label ambiguity when an input name matches both a name with subgenus and a name without subgenus [#5066]
+- Browse OTU page of higher level taxa does not list collection objects/field observations [#5070]
+- Browse OTU errors on GETs requests that are too long. [#5082]
+- In some cases, Browse OTU displays duplicated type specimens. [#4875]
+
+[#114]: https://github.com/SpeciesFileGroup/taxonworks/issues/114
+[#4487]: https://github.com/SpeciesFileGroup/taxonworks/issues/4487
+[#4875]: https://github.com/SpeciesFileGroup/taxonworks/issues/4875
+[#4912]: https://github.com/SpeciesFileGroup/taxonworks/issues/4912
+[#4979]: https://github.com/SpeciesFileGroup/taxonworks/issues/4979
+[#5066]: https://github.com/SpeciesFileGroup/taxonworks/issues/5066
+[#5067]: https://github.com/SpeciesFileGroup/taxonworks/issues/5067
+[#5070]: https://github.com/SpeciesFileGroup/taxonworks/issues/5070
+[#5082]: https://github.com/SpeciesFileGroup/taxonworks/issues/5082
+[#5086]: https://github.com/SpeciesFileGroup/taxonworks/issues/5086
+[#5088]: https://github.com/SpeciesFileGroup/taxonworks/issues/5088
+[#5090]: https://github.com/SpeciesFileGroup/taxonworks/issues/5090
+[#5097]: https://github.com/SpeciesFileGroup/taxonworks/issues/5097
+[#5107]: https://github.com/SpeciesFileGroup/taxonworks/issues/5107
+[#5106]: https://github.com/SpeciesFileGroup/taxonworks/issues/5106
+[#5120]: https://github.com/SpeciesFileGroup/taxonworks/issues/5120
+
+## [0.65.0] - 2026-09-04
+
+### Added
+
+- `Add simple key` task for recording the OTUs and associated data like sex, life stage, locality covered by the key without needing to enter the entire key [#4965]
+- Autoselect replaces OTU smart selector in Comprehensive Specimen Management.
+- Raw id search for Biological Association autocompletes
+- `New Collection Object`: Added a CO Total field to the CO form. Added a `identifier end` field that automatically increments based on the Identifier and the total number of specimens/lots being created. [#4873]
+- `New asserted distribution`: Added preferences modal, moved autosave there, and added option to hide Confidence panel
+- Smart selector for preparation type [#1130]
+- Smart selector for protocols [#2890]
+- `Match collection objects`: Added button to destroy selected collection objects [#2942]
+- Custom attributes for type material in comprehensive and new type specimen tasks
+- `Grid digitizer`: catalogue numbers can be numbered in any of 8 directions, combining across/down first with a left or right start and a top or bottom start [#1394]
+- `Filter CO`: container facet [#3196]
+- Rails initializer for the Autoselect component
+- `Browse sounds task`: Timeline under the waveform. Toggles to hide the regions and the spectrograms
+- `Radial navigator`: `filter collection object` slice for taxon names [#4963]
+- Sessions in open tabs are kept alive, and an expired session is now explained instead of failing requests with a generic error
+- Support for `HumanObservation` in DwC importer
+
+### Changed
+
+- OTU labels and tags now display more intuitively, and relations to TaxonNames are locked down [#1998]
+- `Simple new specimen` task is now `New collection object`
+- Support partial dates (year only, year-month only) for `startDate` and `endDate` from the api
+- Sort people by uses in Match Authors to People
+- `Citations by source`: All OTU links now redirect to Browse OTU [#2261]
+- Autocomplete highlighting now matches each occurrence of each of your search terms in the result: e.g. if you search on `aus cus` and one of the results is `Aus (bus) cus`, the "Aus" and "cus" terms in the result will be highlighted [#5043]
+- `New images task`: Images now display a warning or check mark icon to indicate whether annotations have been applied. [#1060]
+- `Radial CE`: Assign georeference slice now only displays collecting events with georeferences. [#4797]
+- Replaced otu picker by autoselect in Taxon determinations form
+- Replaced taxon name autocomplete by autoselect in the Edit OTU form
+- `Taxon name stats task`: Now uses the standard filter interface
+- `Field synchronize task`: Allow filling multiple columns by pasting from the clipboard [#4286]
+- `Browse sounds task`: Layout updated. Sound regions now use different colors to identify the associated conveyance object. Spectrogram now uses a linear frequency scale.
+- Quick Forms: biological associations slice now display all BAs where the current object is set [#1100]
+- Georeferences with an error radius now show a point marker while the zoom is too far out for the circle to be visible
+
+### Fixed
+
+- `Filter biological associations`: `taxon_name_id`, `subject_taxon_name_id` and `object_taxon_name_id` now also match associations involving an AnatomicalPart
+- Error when clicking quick forms radial menu in New Asserted Distribution
+- Error on viewing deprecated Edit Taxon Determination page for a taxon determination on a Field Occurrence
+- Field synchronize and multi update task are not sorting records by id [#5045]
+- Browse OTUs: TIFF images of observations are not displayed in the image viewer
+- OTU autocomplete overwhelmed by incorrect fuzzy matches on 'hybrid' genus + otu_name searches like "Tapinoma CASC_123" [#5047]
+- Don't include highlights with text chosen in autocompletes [#5052]
+- New OTU task keeps existing OTUs selected after Find [#5054]
+- In the Match Taxon Name to OTU task:
+  - add ability to filter on columns [#5051]
+  - changing options shouldn't be able to unselect an OTU the user has specifically chosen [#5051]
+  - add 'ambiguous' count to summary [#5051]
+  - add mode for matching to OTUs in addition to Taxon Names - OTUs only match on names in the morphospecies format [genus] + [one-word-otu_name], e.g. `Tetramorium FHG_pumi` [#5039]
+  - uses autoselect instead of autocomplete for Taxon Name and OTU selection [#5051]
+  - 'Ignore subgenus' option now ignores all genusGroup ranks (other than genus), matches on any gender ending for all speciesGroup ranks, and matches on current or original genus [#5056]
+- Adding duplicate images to an observation now uses the image that was already created instead of returning an error stating that the image is already in use [#4146]
+- Sped up Person autocomplete [#5037]
+- The `pinboard` tab of smart selectors now lists items in the order they were arranged on the pinboard [#5058]
+- Smart selectors for depictions and observations listed conveyances instead of depictions and observations
+- `Taxon name stats`: the `Observation matrices dashboard` app mounted over the task, replacing its interface
+- `Taxon name stats`: `Set to <parent>` is not displayed after selecting a taxon name
+- Biological associations linked to an anatomical part not showing on its origin field occurrence or collection object [#5061]
+- Coordinate parsing from verbatim labels
+- Improve the error message in People unify when the person to be destroyed is associated with a user [#5065]
+- The iNaturalist importer can create multiple Person::Unvetted for a single user [#5065]
+- `Quick Forms`: Missing Flip button in biological associations slice [#5073]
+- Report instead of erroring when a Sound file is missing [#5075]
+- Click on 'All tasks' menu from the Navigator radial in the Anatomical Parts graph task not working [#5078]
+- Add Autoselect CoL dataset picker for !p preferences to all autoselects that didn't have it [#5040]
+
+[#1998]: https://github.com/SpeciesFileGroup/taxonworks/issues/1998
+[#1060]: https://github.com/SpeciesFileGroup/taxonworks/issues/1060
+[#1100]: https://github.com/SpeciesFileGroup/taxonworks/issues/1100
+[#1130]: https://github.com/SpeciesFileGroup/taxonworks/issues/1130
+[#1394]: https://github.com/SpeciesFileGroup/taxonworks/issues/1394
+[#2261]: https://github.com/SpeciesFileGroup/taxonworks/issues/2261
+[#2890]: https://github.com/SpeciesFileGroup/taxonworks/issues/2890
+[#2942]: https://github.com/SpeciesFileGroup/taxonworks/issues/2942
+[#3196]: https://github.com/SpeciesFileGroup/taxonworks/issues/3196
+[#4146]: https://github.com/SpeciesFileGroup/taxonworks/issues/4146
+[#4286]: https://github.com/SpeciesFileGroup/taxonworks/issues/4286
+[#4797]: https://github.com/SpeciesFileGroup/taxonworks/issues/4797
+[#4873]: https://github.com/SpeciesFileGroup/taxonworks/issues/4873
+[#4963]: https://github.com/SpeciesFileGroup/taxonworks/issues/4963
+[#4965]: https://github.com/SpeciesFileGroup/taxonworks/issues/4965
+[#5037]: https://github.com/SpeciesFileGroup/taxonworks/issues/5037
+[#5039]: https://github.com/SpeciesFileGroup/taxonworks/issues/5039
+[#5040]: https://github.com/SpeciesFileGroup/taxonworks/issues/5040
+[#5043]: https://github.com/SpeciesFileGroup/taxonworks/issues/5043
+[#5045]: https://github.com/SpeciesFileGroup/taxonworks/issues/5045
+[#5047]: https://github.com/SpeciesFileGroup/taxonworks/issues/5047
+[#5051]: https://github.com/SpeciesFileGroup/taxonworks/issues/5052
+[#5052]: https://github.com/SpeciesFileGroup/taxonworks/issues/5052
+[#5054]: https://github.com/SpeciesFileGroup/taxonworks/issues/5054
+[#5058]: https://github.com/SpeciesFileGroup/taxonworks/issues/5058
+[#5056]: https://github.com/SpeciesFileGroup/taxonworks/issues/5056
+[#5061]: https://github.com/SpeciesFileGroup/taxonworks/issues/5061
+[#5065]: https://github.com/SpeciesFileGroup/taxonworks/issues/5065
+[#5073]: https://github.com/SpeciesFileGroup/taxonworks/issues/5073
+[#5075]: https://github.com/SpeciesFileGroup/taxonworks/issues/5075
+[#5078]: https://github.com/SpeciesFileGroup/taxonworks/issues/5078
+
+## [0.64.0] - 2026-08-04
+
+### Added
+
+- Assing OTU to taxon name task [#130]
+- ProjectOrganization model, link projects to org/depiction metadata [#5027]
+- Radial annotator: Add pagination to citations slice [#4964]
+- In the TaxonName verbatim author/year task, add a Source selector as an option when citing, and add a modal for assigning page numbers to source-only citations that get added to names
+- Add object ID to Radial annotator/object/navigator header [#4978]
+- TypeMaterials slice to radial collection objects in Filter Collection Objects [#4974]
+- Taxon Name search now matches on full name + author_year strings, e.g. "Isocapnia crinita (Needham & Claassen, 1925)" [#4976]
+- Index option in the downloads dropdown in Filter Biological Associations - includes more data than the standard filter results download [#5017]
+- Biological Associations Index tsv download link from Project data overview and download [#5017]
+- Add help text on Geographic Area autocompletes explaining that searching for `washington un`, e.g., returns Washington state, United States (so does `WA` by the way!)
+- Add sort-column icons to the header row of the labels table in Print Labels
+
+### Changed
+
+- Upgraded postresql client to version 18
+- Names limit in the Match OTUs to Taxon Names task is now 3k, up from 1k
+- Move the list of unifiable types to Ruby (no user-facing changes)
+- `View observation matrix` task is now `Browse observation matrix`
+- The Print Labels table wraps the text in its columns more, to fit the whole table on smaller screens
+- Updated Ruby gems
+
+### Fixed
+
+- Filters: Sort buttons do not reset their state when the table content changes
+- Notification sound triggers multiple times when there is more than one notification. [#4964]
+- Error when changing the type of a label from qrcode/barcode to text
+- DwC occurrences importer not checking existing nomenclature date data correctly when matching on author/year
+- Regexes are applied when the user clicks the 'Match' button in the Match OTUs to Taxon Names task
+- "Is absent" checkbox does not display the value saved in session storage when citation form is loaded
+- Include citations on the OTU itself in addition to associated objects, for the endpoint /api/v1/otus/:id/inventory/citations [#4983]
+- Collecting Events with Georeferences raise an error when attempting to destroy [#4937]
+- Unify fixes related to: Georeferences when Collecting Events are unified, matrix columns when descriptors are unified, and dynamix matrix rows/columns when dynamic data are unified [#4944]
+- Unify now preserves list order of associated data: e.g. if two Collection Objects are unified, the kept object has its original list of Taxon Determinations in the same order, followed by the Taxon Determinations of the destroyed Collection Object in their original order
+- Can't unify two Taxon Names when they have the same relationship type from/to a same third Taxon Name [#4971]
+- A "successful" unify between two Taxon Names, one of which has a synonym, can leave the synonym in an unusable state [#4971]
+- Unify of two Asserted Distributions with the "same" Citation can cause loss of annotation data from the citation that gets destroyed [#4971]
+- Unify blocked by "duplicate" is_original citations now works [#4971]
+- Monograph facilitator: Determination label is not visible in Safari browser
+- Checklist importer crashing on empty `originalNameUsageID` in some cases
+- Source and Repository autocompletes sometimes miss results, repository usage counts were sometimes wrong [#4990]
+- OTU autocomplete sometimes returns unuseful results instead of an exact match, even when an exact match exists [#4994]
+- Biological Association UUID sent to GBIF was bad data (not a UUID)
+- PDF viewer is not rendering pages [#5023]
+- Add 'Exclude' option to Tags and Confidences facets in filters (for finding objects NOT satisfying the given conditions) [#4157]
+- New BA: Forms do not reset if a citation has already been created
+- Unexpected failure from api/v1/otus?extend[]=taxon_name when a returned OTU has no taxon name
+
+[#130]: https://github.com/SpeciesFileGroup/taxonworks/issues/130
+[#5027]: https://github.com/SpeciesFileGroup/taxonworks/issues/5027
+[#4157]: https://github.com/SpeciesFileGroup/taxonworks/issues/4157
+[#4937]: https://github.com/SpeciesFileGroup/taxonworks/issues/4937
+[#4944]: https://github.com/SpeciesFileGroup/taxonworks/issues/4944
+[#4964]: https://github.com/SpeciesFileGroup/taxonworks/issues/4964
+[#4974]: https://github.com/SpeciesFileGroup/taxonworks/issues/4974
+[#4976]: https://github.com/SpeciesFileGroup/taxonworks/issues/4976
+[#4978]: https://github.com/SpeciesFileGroup/taxonworks/issues/4978
+[#4983]: https://github.com/SpeciesFileGroup/taxonworks/issues/4983
+[#4990]: https://github.com/SpeciesFileGroup/taxonworks/issues/4990
+[#4994]: https://github.com/SpeciesFileGroup/taxonworks/issues/4994
+[#5017]: https://github.com/SpeciesFileGroup/taxonworks/issues/5017
+[#5023]: https://github.com/SpeciesFileGroup/taxonworks/issues/5023
+[#4971]: https://github.com/SpeciesFileGroup/taxonworks/issues/4971
+
+## [0.63.1] - 2026-06-22
+
+### Added
+
+- `type_taxon_name_relationship` support to the extend[] parameter in `inventory/summary.json`
+- Quick Forms: Pagination to Biological associations slice
+- CSD: Added a button to load the associated CO when the identifier is already in use by another CO
+- Ctrl+v to paste images and documents in "Drop [image/doc] here"
+- New descriptors: character states' thumbnails [#4796]
+- Project usage count for authors in Match Author task of New Source [#4943]
+- extend[]=descendants option for api/v1/taxon_names/123/monograph endpoint (defaults to 50 results, use page= and per= paging params to get more) [#4860]
+- Data Attributes facet to Filter anatomical parts, contents, descriptors, extracts, loans, and sounds tasks [#4940]
+
+### Changed
+
+- Use floating-ui instead of native button tooltips to improve how button information is displayed. [#4946]
+- Dropped support for legacy MS Excel format (xls, not xlsx) in DwC importer
+- New Taxon Name: The source section is now disabled while a taxon name is being saved. [#4909]
+- The With/Without Type Information facet in Filter Taxon Names now returns higher ranks with/without a type [#4958]
+- Updated Ruby gems
+- Jobs from 'default' jobs queue are now processed in docker deployment image (ActiveStorage uses this queue)
+
+### Fixed
+
+- Browse taxon name: Sometimes the page can't be scrolled when the taxon has a large hierarchy tree
+- Browse taxon name: header always uses the "invalid" background color in dark mode
+- DwC Import: Disabled and Ignored cells have the same color
+- New taxon name: The scroll bar is missing in the right column [#4932]
+- Sometimes, the autocomplete spinner doesn't appear [#4946]
+- Reset sort direction when sorting by a different column in filter table
+- DwC importer crashing when staging data with NUL chars
+- Biological relationship facet in Filter OTU [#4929]
+- CSD: Sometimes, not all images are created when the user clicks on "Save and New"
+- CSD: Delete buttons in the Determinations list don't work when the panel is locked and the task is reset [#4928]
+- No result for Collecting Events tab of the Collection Summary task for some combinations of parameters
+- Print labels: In some cases, labels are cut off in preview mode. [#4959]
+- alt+h and alt+? not working outside of text inputs
+- Include Anatomical Part object info in anatomical part labels and tags [#4970]
+
+[#4796]: https://github.com/SpeciesFileGroup/taxonworks/issues/4796
+[#4909]: https://github.com/SpeciesFileGroup/taxonworks/issues/4909
+[#4860]: https://github.com/SpeciesFileGroup/taxonworks/issues/4860
+[#4928]: https://github.com/SpeciesFileGroup/taxonworks/issues/4928
+[#4929]: https://github.com/SpeciesFileGroup/taxonworks/issues/4929
+[#4932]: https://github.com/SpeciesFileGroup/taxonworks/issues/4932
+[#4940]: https://github.com/SpeciesFileGroup/taxonworks/issues/4940
+[#4943]: https://github.com/SpeciesFileGroup/taxonworks/issues/4943
+[#4946]: https://github.com/SpeciesFileGroup/taxonworks/issues/4946
+[#4958]: https://github.com/SpeciesFileGroup/taxonworks/issues/4958
+[#4959]: https://github.com/SpeciesFileGroup/taxonworks/issues/4959
+[#4970]: https://github.com/SpeciesFileGroup/taxonworks/issues/4970
+
+## [0.63.0] - 2026-05-15
+
+### Added
+
+- Preview material examined task [#2325]
+- Unify projects (a rake task, not runnable from the UI) [#4445]
+- Add Filter CO/FO to CE radial navigator [#4925]
+- `TW:TaxonDetermination:otu_id` DwC occurrence importer field for direct OTU mapping
+
+### Changed
+
+- Allow catalog and record number identifiers on field occurrences
+- Updated Ruby gems
+
+### Fixed
+
+- Taxon Pages Biological Associations returns no results
+- error on /api/v1/dwc_occurrences
+- /downloads/1 shows `Expires: n days` when the download has been _expired_ for n days
+- New Source can fail to update a serial when the serial being updated to has no issn [#4921]
+- In New Source, an issn value never overrides the serial selected by the user
+- Filter CO: Biological associations facet doesn't work with the `without` option [#4926]
+- Sqed images are automatically processed when created [#3178]
+
+[#4921]: https://github.com/SpeciesFileGroup/taxonworks/issues/4921
+[#2325]: https://github.com/SpeciesFileGroup/taxonworks/issues/2325
+[#4445]: https://github.com/SpeciesFileGroup/taxonworks/issues/4445
+[#3178]: https://github.com/SpeciesFileGroup/taxonworks/issues/3178
+[#4925]: https://github.com/SpeciesFileGroup/taxonworks/issues/4925
+[#4926]: https://github.com/SpeciesFileGroup/taxonworks/issues/4926
+
+## [0.62.0] - 2026-05-08
+
+### Added
+
+- Collection layout task, with preliminary vizualization
+- Autoselect playground task, first step towards new "autocompletes" #3519
+- Distribution absence inference and mapping endpoints #4896
+- `subject_otu_id` and `object_otu_id` to biological associations `/api/v1/biological_associations/basic` endpoint
+- Filters: Copy to clipboard button for API Url [#4852]
+- Filters: Toggle hide/show non-frozen columns
+- In the New Asserted Distribution task, add map tab to Gazetteer selection for shape [#4853]
+- `/leads`, `/leads/:id/remaining_otus`and `/leads/:id/eliminated_otus` API endpoints
+- Filters: Save freeze columns state [#4882]
+- Filter Source: Add TaxonWorks CSL format to `download formatted` button [#4661]
+- DwCA names checklist export (from Filter OTUs as a download type) [#4643]
+- Create Anatomical Parts from the Biological Associations annotator slice [#4716]
+- Batch update synonym type from the Filter Taxon Name Relationships task [#4828]
+- You can now create a Georeference using a Gazetteer shape [#4383]
+- `api/v1/taxon_name/:id/monograph` endpoint, including classifications, relationships, and citations associated with a name
+- iNaturalist import task: import observations from iNaturalist, along with their images and/or sounds [#2723]
+
+### Changed
+
+- Updated Ruby gems
+- Upgraded to Node 24 LTS
+- OTU Smart Selector now sorts recent list by most recently used [#4865]
+- API endpoint for observation matrices only returns public ones instead of all
+- `Download formatted` modal now display italics in preview box [#1856]
+- Browse Taxon Name: Save `Redirect to valid name` state in user preferences [#4892]
+- New taxon name: Save `Autosave` state in user preferences
+- New source: Save `Autosave` state in user preferences
+- Remove all `user_id`s from api outputs [#4888]
+
+### Fixed
+
+- CSD: CE Form changes were not detected on Alt+S due to missing change event while input was focused [#4851]
+- New collecting event form: Allows to create georeferences with invalid coordinates from verbatim data
+- New BA: Delete a biological association redirects to the wrong page instead of refreshing the table [#4864]
+- New OTU Widget: Autocomplete list overlays create button [#4866]
+- Sometimes smart selectors trigger selected event twice
+- Filter Collecting Event can return an error from the Matching Identifiers facet when the "Internal" type is set but none of the identifiers provided are internal (i.e. numeric)
+- Unable to delete descriptor character states from the New Descriptor interface
+- Don't label 0-column matrices as image matrices in the Observation Matrix Hub
+- Handle bad BibTeX and html returned during New Source's CrossRef lookup
+- Handle `%` in New Source's CrossRef lookup
+- DwC importer failing when importing unparsable people
+- Browse OTU button creates OTUs with an incorrect taxon name ID on the /otus/:id page [#4879]
+- The Browse taxon name task bar is positioned incorrectly when the header bar is fixed.
+- Filter Source: The style selection in formatted download always applies the same style regardless of what is selected.
+- Fix some tests that intermittently fail in our CI (Continuous Integration) environment, add a script to produce a report of such failures [#4891]
+- Added `otu_id` to DwcOccurrence model [#4767]
+- Improved speed of OTU distribution responses
+- [#2141] On the Browse OTU page, display Biological Associations related to an OTU by:
+  - Biological Association -> subject/object is a Collection Object or Field Occurrence -> the Taxon Determination of the Collection Object or Field Occurrence is the OTU in question
+  - Anatomical Part has origin OTU the OTU in question
+- ISBNs with 7-digit parts not recognized as valid [#4819]
+- Batch Source Import returns 'Serial identifiers identifier has already been taken' with no clear reason or explanation
+- Pin source button is missing in New Image task
+- Add extra protections to prevent saving data with associated data from a different project [#4881] [#4895]
+- Unions of Gazetteers may not always include the shapes the union was made of (off by tiny slivers); that could still be an issue with some unions that have already been created [#4823]
+- Improve matching in the Author match modal from the New Source task: now matches on initials, maiden names, alternate values [#4847]
+- CSD: Ctrl/Alt + T shortcut is not passing taxon_name_id parameter to new taxon name task
+
+[#3519]: https://github.com/SpeciesFileGroup/taxonworks/issues/3519
+[#1856]: https://github.com/SpeciesFileGroup/taxonworks/issues/1856
+[#2141]: https://github.com/SpeciesFileGroup/taxonworks/issues/2141
+[#2723]: https://github.com/SpeciesFileGroup/taxonworks/issues/2723
+[#4383]: https://github.com/SpeciesFileGroup/taxonworks/issues/4383
+[#4643]: https://github.com/SpeciesFileGroup/taxonworks/issues/4643
+[#4661]: https://github.com/SpeciesFileGroup/taxonworks/issues/4661
+[#4716]: https://github.com/SpeciesFileGroup/taxonworks/issues/4716
+[#4767]: https://github.com/SpeciesFileGroup/taxonworks/issues/4767
+[#4819]: https://github.com/SpeciesFileGroup/taxonpages/issues/4819
+[#4823]: https://github.com/SpeciesFileGroup/taxonpages/issues/4823
+[#4828]: https://github.com/SpeciesFileGroup/taxonpages/issues/4828
+[#4847]: https://github.com/SpeciesFileGroup/taxonpages/issues/4847
+[#4851]: https://github.com/SpeciesFileGroup/taxonpages/issues/4851
+[#4852]: https://github.com/SpeciesFileGroup/taxonpages/issues/4852
+[#4853]: https://github.com/SpeciesFileGroup/taxonpages/issues/4853
+[#4864]: https://github.com/SpeciesFileGroup/taxonpages/issues/4864
+[#4865]: https://github.com/SpeciesFileGroup/taxonpages/issues/4865
+[#4866]: https://github.com/SpeciesFileGroup/taxonpages/issues/4866
+[#4879]: https://github.com/SpeciesFileGroup/taxonpages/issues/4879
+[#4881]: https://github.com/SpeciesFileGroup/taxonpages/issues/4881
+[#4882]: https://github.com/SpeciesFileGroup/taxonpages/issues/4882
+[#4888]: https://github.com/SpeciesFileGroup/taxonpages/issues/4888
+[#4891]: https://github.com/SpeciesFileGroup/taxonpages/issues/4891
+[#4892]: https://github.com/SpeciesFileGroup/taxonpages/issues/4892
+[#4895]: https://github.com/SpeciesFileGroup/taxonpages/issues/4895
+[#4896]: https://github.com/SpeciesFileGroup/taxonworks/issues/4896
+
+## [0.61.0] - 2026-02-20
+
+### Added
+
+- Fuzzy match to the common_names API endpoint [#4757]
+- Add and remove fossil status from Filter Taxon Names [#4700]
+- Taxon determination to New type specimen task [#4745]
+- Browse OTUs: Quick forms in Biological associations table [#4782]
+- Bulk Image and Documents downloaders from Filter Images and Filter Sources results via linker radial [#4683]
+- Collecting event form: Preview map for verbatim coordinates, georeferences and geographic areas [#4785]
+- New collecting event: Added a toggle in the Collection Object modal to mark a repository as current [#4794]
+- Ungrouped section to "Manage biocuration classes and groups" [#4813]
+- Freeform digitize: Stroke width input [#4807]
+- Filter image: Add facet `Metadata depiction` [#4805]
+- Matrix row coder task: Add next|back links to bottom [#4795]
+- New task: New biological associations II [#4784]
+- Multi-update task: Sort column and fill column button [#4826]
+- OTU citations endpoints - results are not yet available in the UI [#4423]
+
+### Fixed
+
+- Catalogue of Life Data Package export [#4816]
+- Task bar overlays panels when header is locked in New taxon name and New source tasks
+- Basic Endemism task reports an error
+- Selecting `Object Graph` from the navigator radial of an OTU with an Asserted Distribution reports an error
+- BiologicalAssociationIndex is not updated when additional citations are added or removed, TaxonPages BiologicalAssociation panel has outdated citations information [#345]
+- Filter Namespaces card not included in filter favorites [#4778]
+- Image Matrix task was returning depictions from multiple types instead of only Observation
+- alt+S on a new name in the New Taxon Name task saves two new names [#4777]
+- Handle errors on bad BibTeX data in New Source and return a more useful message
+- Handle errors on negative width/height at api/v1/images/123/ocr
+- Prevent bad OCR requests from SQED image task
+- Valid/Invalid Taxon Name facet value wasn't being used in the Exact case
+- New Taxon Name task can create two associated OTUs via its OTU radials [#4790]
+- Add OTU ids to Biological Associations data sent to Taxon Pages [#4783]
+- Error on clicking the 'add children' button on a lead that's a redirect
+- Error on geographic_items/1.json
+- Improved error reporting for Georeference WKT (well-known-text) errors
+- Image matrix viewing issues with transparent PNGs. [#4800]
+- Images in HEIC format do not load in the image viewer [#4811]
+- Allow creating multiple authors at a time from the New Source authors matcher [#4791]
+- Freeform digitize: In some cases, the SVG editor does not use the full available space. [#4806]
+- Not all selected character state text being returned to a standard key during standard key construction from interactive key
+
+### Changed
+
+- Moved slide panel buttons to navigation bar [#4694]
+- The edit link now opens the New Asserted Distribution task instead of old data editing interface when accessed via Radial Navigator [#4768]
+- Filter tables: results table is now fixed to the screen while scrolling facets, with sticky column headers. [#4271]
+- DwC Importer: When the Import/Retry button is pressed for a Checklist dataset, all rows are downloaded again instead of only the selected row.
+- In filters, Taxon Name facets now default to 'Valid only' and 'Current only', and Taxon Determination facets now default to 'Current only'
+- Searching for Repositories now matches across multiple terms, e.g. 'hist dep' now matches '... Department ... History ...' [#4769]
+- Browse Collection Object: When opened without specifying an ID, the pinned ID is loaded. If no pinned ID is available, a random one is selected instead [#4810]
+- Filters: keep per state after reset [#4831]
+- Updated Ruby gems
+- Refactor Filter annotations task [#4809]
+- Focus the next keyboard input after mouse clicks in New Taxon Name
+
+[#345]: https://github.com/SpeciesFileGroup/taxonpages/issues/345
+[#4271]: https://github.com/SpeciesFileGroup/taxonworks/issues/4271
+[#4423]: https://github.com/SpeciesFileGroup/taxonworks/issues/4423
+[#4683]: https://github.com/SpeciesFileGroup/taxonworks/issues/4683
+[#4694]: https://github.com/SpeciesFileGroup/taxonworks/issues/4694
+[#4700]: https://github.com/SpeciesFileGroup/taxonworks/issues/4700
+[#4745]: https://github.com/SpeciesFileGroup/taxonworks/issues/4745
+[#4768]: https://github.com/SpeciesFileGroup/taxonworks/issues/4768
+[#4769]: https://github.com/SpeciesFileGroup/taxonworks/issues/4769
+[#4778]: https://github.com/SpeciesFileGroup/taxonworks/issues/4778
+[#4777]: https://github.com/SpeciesFileGroup/taxonworks/issues/4777
+[#4782]: https://github.com/SpeciesFileGroup/taxonworks/issues/4782
+[#4783]: https://github.com/SpeciesFileGroup/taxonworks/issues/4783
+[#4784]: https://github.com/SpeciesFileGroup/taxonworks/issues/4784
+[#4785]: https://github.com/SpeciesFileGroup/taxonworks/issues/4785
+[#4790]: https://github.com/SpeciesFileGroup/taxonworks/issues/4790
+[#4791]: https://github.com/SpeciesFileGroup/taxonworks/issues/4791
+[#4794]: https://github.com/SpeciesFileGroup/taxonworks/issues/4794
+[#4795]: https://github.com/SpeciesFileGroup/taxonworks/issues/4795
+[#4800]: https://github.com/SpeciesFileGroup/taxonworks/issues/4800
+[#4806]: https://github.com/SpeciesFileGroup/taxonworks/issues/4806
+[#4807]: https://github.com/SpeciesFileGroup/taxonworks/issues/4807
+[#4809]: https://github.com/SpeciesFileGroup/taxonworks/issues/4809
+[#4810]: https://github.com/SpeciesFileGroup/taxonworks/issues/4810
+[#4811]: https://github.com/SpeciesFileGroup/taxonworks/issues/4811
+[#4813]: https://github.com/SpeciesFileGroup/taxonworks/issues/4813
+[#4805]: https://github.com/SpeciesFileGroup/taxonworks/issues/4805
+[#4816]: https://github.com/SpeciesFileGroup/taxonpages/issues/4816
+[#4826]: https://github.com/SpeciesFileGroup/taxonworks/issues/4826
+[#4831]: https://github.com/SpeciesFileGroup/taxonworks/issues/4831
+
+## [0.60.0] - 2026-02-20
+
+### Added
+
+- Match OTU by TaxonName task
+- DarwinCore summary task
+- Report per-object duplicate predicate use [#4741]
+- Batch import BibTeX sources option to include Identifier
+- Batch Upload Asserted Distributions now supports a `gazetteer_id` column [#4739]
+- Lock header bar button [#4750]
+- Filter namespaces [#4749]
+
+### Fixed
+
+- Improved scoping of Catalogue of Life Exports
+- Data attribute and nil handling bugs on COLDP exports
+- Save notice is missing in New type specimen task
+- Fix: Rails now correctly applies time zones for `user_date_start` and `user_date_end` parameters from the `X-Timezone` header [#4721]
+- Classes not being eager loaded in background jobs, causing dwc importer to fail
+- Admin checkboxes in project members table are not visible to project administrators.
+- Add historical determination options to Taxon Name facet of Filter Collection Objects [#4742]
+- Serial author match out of order when reopened after one match selected [#4743]
+
+### Changed
+
+- Removed unused BibTeX task [#1440]
+- Updated Ruby gems
+
+[#4741]: https://github.com/SpeciesFileGroup/taxonworks/issues/4741
+[#4742]: https://github.com/SpeciesFileGroup/taxonworks/issues/4742
+[#1440]: https://github.com/SpeciesFileGroup/taxonworks/issues/1440
+[#4721]: https://github.com/SpeciesFileGroup/taxonworks/issues/4721
+[#4739]: https://github.com/SpeciesFileGroup/taxonworks/issues/4739
+[#4743]: https://github.com/SpeciesFileGroup/taxonworks/issues/4743
+[#4749]: https://github.com/SpeciesFileGroup/taxonworks/issues/4749
+[#4750]: https://github.com/SpeciesFileGroup/taxonworks/issues/4750
+
+## [0.59.0] - 2026-02-04
+
+### Added
+
+- New task - Year in review - graphs and data summarizing a calendar year
+- Clone last attribution button [#4718]
+- Browse images task [#4689][#3194]
+
+### Fixed
+
+- New asserted distribution task is not loading
+- Biological Associations always report success on delete, even when the destroy fails because the association is the object of an Asserted Distribution [#4731]
+- `New` link redirects to graph instead of new Biological Association task [#4732]
+- Improvements to key work using OTU lists and interactions with interactive keys [#4527]
+
+### Changed
+
+- Data Attribute and Object Attribute facets in all filters, to add functionality and make it clearer what is being searched for [#4634]
+- The inventory keys API endpoint has been updated to indicate when an observation matrix is a media matrix.
+- You can now delete a TaxonName if the only thing blocking the delete is an "empty" OTU [#1451]
+- Updated Ruby gems
+- Updated NPM packages
+
+[#1451]: https://github.com/SpeciesFileGroup/taxonworks/issues/1451
+[#3194]: https://github.com/SpeciesFileGroup/taxonworks/issues/3194
+[#4527]: https://github.com/SpeciesFileGroup/taxonworks/issues/4527
+[#4634]: https://github.com/SpeciesFileGroup/taxonworks/issues/4634
+[#4689]: https://github.com/SpeciesFileGroup/taxonworks/issues/4689
+[#4718]: https://github.com/SpeciesFileGroup/taxonworks/issues/4718
+[#4731]: https://github.com/SpeciesFileGroup/taxonworks/issues/4731
+[#4732]: https://github.com/SpeciesFileGroup/taxonworks/issues/4732
+
+## [0.58.0] - 2026-01-23
+
+### Added
+
+- New task: Verbatim author/year to cite taxon name
+- New task: Dichotomous key
+- Scalebar form to New simple specimen task [#4689]
+- New repository link to New type specimen task [#4692]
+- Monograph facilitator to OTU radial linker [#4690]
+- Batch create genus gender for those without one from Filter Taxon Names [#4669]
+- Source facet to Filter Asserted Distributions
+- 'Replace source' batch update to Filter Asserted Distributions [#4647]
+- Send filter results between Sounds and OTUs/TaxonNames
+- Batch upload Asserted Distributions can now match on an OTU's Taxon Name name instead of/in addition to the OTU's name
+- Batch update 'Prioritize Geographic Area when indexing' value from Filter Collecting Events [#4036]
+- Deleting a taxon name from the New Taxon Name task takes you to Browse Taxon Name for the parent of the taxon [#3155]
+
+### Fixed
+
+- Filters return incorrect results when using the right Radial Filter with 21 or more selected objects. [#4676]
+- Browse News: Old administration news is shown first instead of new news.
+- Batch operation now works on venn query results, venn query results can now be sent to other filters [#4663]
+- No error message when trying to delete a combination attached to an OTU [#4670]
+- Error notice is now returned when trying to include media extension in DwCA export without a project API token (media links embed API token)
+- Match Taxon Names task downloads have wrong valid name [#4682]
+- New source task: Title is required to create a BibTeX source [#4688]
+- Error on sending Taxon Name filter result to Asserted Distributions
+- DwCA export optimizations [#4607]
+- Inconsistent TW:otu_name selection from multiple values in DwCA exports in some cases
+- DwCA TW:data_attributes now includes all values on a given predicate (not just the last)
+- /api/v1/sounds/1
+- furtherInformationURL for sounds in DwCA media export
+- Performance regression in cached maps re-indexing via the rake task
+- `Create citation` button doesn't keep citations state once the observation is moved to another cell in Image matrix task
+- Add autosave option to New source task [#4691]
+- Completed Filter connections between Filter Biological Association and Filter Taxon Name/Filter OTU to include relations by Collection Object Taxon Determination, Field Occurrence Taxon Determination, and Anatomical Part origin OTU [#4685]
+- Alt+t on Browse Taxon Names doesn't work unless you've focused the page [#4703]
+- Selection tool not working on the Monograph Facilitator map
+- Depictions stop changing when switching between types in Edit Type Specimen task [#4702]
+- Citations with italics don't match in Batch Upload Asserted Distributions [#4268]
+- Useful error messages when batch loan operations fail in Filter Collection Objects [#4171]
+- The Biological Associations index computed an error string for Anatomical Part citations [#4712]
+- Don't calculate distribution for api/v1/taxon_names/:id/inventory/catalog (performance improvement for Taxon Pages)
+- Add more LSID validations [#3608]
+- Filter depiction doesn't return field occurrence images
+
+### Changed
+
+- Large performance improvements to Catalog of Life Data Package export; some small regressions introduced
+- Disabled autosave by default for New asserted distribution task. [#4698]
+- Filter Contents downloads are TSV (no longer CSV)
+- Updated Ruby gems
+- Updated NPM packages
+
+[#3155]: https://github.com/SpeciesFileGroup/taxonworks/issues/3155
+[#3608]: https://github.com/SpeciesFileGroup/taxonworks/issues/3608
+[#4036]: https://github.com/SpeciesFileGroup/taxonworks/issues/4036
+[#4171]: https://github.com/SpeciesFileGroup/taxonworks/issues/4171
+[#4268]: https://github.com/SpeciesFileGroup/taxonworks/issues/4268
+[#4607]: https://github.com/SpeciesFileGroup/taxonworks/issues/4607
+[#4647]: https://github.com/SpeciesFileGroup/taxonworks/issues/4647
+[#4663]: https://github.com/SpeciesFileGroup/taxonworks/issues/4663
+[#4669]: https://github.com/SpeciesFileGroup/taxonworks/issues/4669
+[#4670]: https://github.com/SpeciesFileGroup/taxonworks/issues/4670
+[#4676]: https://github.com/SpeciesFileGroup/taxonworks/issues/4676
+[#4682]: https://github.com/SpeciesFileGroup/taxonworks/issues/4682
+[#4685]: https://github.com/SpeciesFileGroup/taxonworks/issues/4685
+[#4688]: https://github.com/SpeciesFileGroup/taxonworks/issues/4688
+[#4689]: https://github.com/SpeciesFileGroup/taxonworks/issues/4689
+[#4690]: https://github.com/SpeciesFileGroup/taxonworks/issues/4690
+[#4691]: https://github.com/SpeciesFileGroup/taxonworks/issues/4691
+[#4692]: https://github.com/SpeciesFileGroup/taxonworks/issues/4692
+[#4698]: https://github.com/SpeciesFileGroup/taxonworks/issues/4698
+[#4702]: https://github.com/SpeciesFileGroup/taxonworks/issues/4702
+[#4703]: https://github.com/SpeciesFileGroup/taxonworks/issues/4703
+[#4712]: https://github.com/SpeciesFileGroup/taxonworks/issues/4712
+
+## [0.57.0] - 2026-01-06
+
+### Added
+
+- Unify button to Manage Controlled vocabulary task [#4653]
+- Source autocomplete now matches on alternate values of authors as People [#4617]
+- Available facet to Filter Taxon Names [#4667]
+- Create User form now includes adding new user to projects [#4639]
+
+### Fixed
+
+- Observation matrix dashboard: several filter options don't work [#4640]
+- New collecting event task: Biocurations panel is not working [#4646]
+- Error on batch update from left object radial in filters using 'match identifiers'
+- Browse taxon names: Sometimes when users scroll through the taxonomic tree panel, names at the bottom are not visible. [#4654]
+- Browse taxon names: Navbar overlaps radial modals [#4649]
+- CSD: The biocurations form doesn't show classes that do not belong to a group [#4658]
+- New Extract task: Minor fixes related to the identifiers form [#4626]
+- New Biological Association task: A new citation is not added when a biological association already exists, instead, it attempts to create a new one.
+- Housekeeping facet: sometimes date range is off [#4644]
+- DwCA export now correctly includes 'fossil' as `basisOfRecord`
+
+### Changed
+
+- Update to Rails 8.0; update gems
+- Add the POST method for Image matrix to handle many OTUs
+- New task: Refactor the task and add responsive design to the form [#4628]
+- Removed alternate values on Source author and editor (use Person alternate values instead)
+
+[#4617]: https://github.com/SpeciesFileGroup/taxonworks/issues/4617
+[#4626]: https://github.com/SpeciesFileGroup/taxonworks/issues/4626
+[#4628]: https://github.com/SpeciesFileGroup/taxonworks/issues/4628
+[#4639]: https://github.com/SpeciesFileGroup/taxonworks/issues/4639
+[#4640]: https://github.com/SpeciesFileGroup/taxonworks/issues/4640
+[#4644]: https://github.com/SpeciesFileGroup/taxonworks/issues/4644
+[#4646]: https://github.com/SpeciesFileGroup/taxonworks/issues/4646
+[#4649]: https://github.com/SpeciesFileGroup/taxonworks/issues/4649
+[#4653]: https://github.com/SpeciesFileGroup/taxonworks/issues/4653
+[#4654]: https://github.com/SpeciesFileGroup/taxonworks/issues/4654
+[#4658]: https://github.com/SpeciesFileGroup/taxonworks/issues/4658
+[#4667]: https://github.com/SpeciesFileGroup/taxonworks/issues/4667
+
+## [0.56.1] - 2025-12-12
+
+### Added
+
+- subject/object type to indexed biological associations endpoint
+- Source autocomplete now matches on alternate author names [#4617]
+
+### Fixed
+
+- Rendering error on NOMEN batch load
+- api/v1/dwc_occurrences/area_autocomplete when target=stateProvince
+- Magnify icon is missing from the autocomplete
+
+### Changed
+
+- Autocomplete list wraps the text instead of applying ellipses by default.
+
+[#4617]: https://github.com/SpeciesFileGroup/taxonworks/issues/4617
+
+## [0.56.0] - 2025-12-11
+
+### Added
+
+- Anatomical part [#4407]
+- Project/Admin News (blog posts, notices, warnings, instructions) [#1308]
+- Collecting event form: Field notes
+- Taxon name reclassifier: Unify and refresh buttons [#4609]
+- Radial navigator: Taxon name reclassifier [#4609]
+- New source: display error messages when a document upload fails
+- Added superorder rank for botanical nomenclature [#4619]
+- Added soft validation for unjustified emendation
+- Support repeated attributes with different values (to be ORed) in Collecting Event filter's Collecting Event attribute facet [#4622]
+- Batch create Labels from Collecting Event filter [#3814]
+- New status/control area on Complete DwCA Settings page
+- Convert Collection Object to Field Occurrence [#4521]
+- Biological Associations index [#4613]
+
+### Fixed
+
+- Radial annotator: Citations forms throws an error when you try to replace an original citation
+- Image matrix endpoint is not sending the correct image path
+- Biological Relationship search
+- Exception on Filter Source with verbatim sources
+- Exception on empty searches
+- Exception in New Source when serial no longer exists
+- Exception in Batch Source import when import file is missing
+- Respect no_dwc_occurrence setting for AssertedDistribution creation
+- Don't display 'null' in Change Namespace dialog for mass Identifier annotator in Filter Collection Object/Filter Collecting Event [#4618]
+- 'Collection objects with determinations' appears twice in Collection summary task/Taxonomic scope [#4620]
+- Unify OTU sometimes blocked by old unused AssertedDistribution columns which have now been removed [#4556]
+- DwC Importer preventing duplicate RecordNumber identifiers from being created [#4096]
+- Collecting Event clone with increment-identifier fails when identifier has no numeric part
+- Filtering on Data Attributes where the same attribute is repeated with a different value (matches to be ORed)
+- Filtering on Data Attributes in Filter Asserted Distributions
+- Prioritize abbreviated genus and species name in TaxonName autocomplete
+- Make sure file is provided when doing bibtex batch loads
+
+### Changed
+
+- Autocomplete list dynamically adjust to fit content on screen
+- New source: add BibTeX source to project automatically
+- Removed the Origin Relationship search boxes
+- Taxon name reclassifier: disable the drop zone when rank of dragged taxon is higher than the target.
+- CSD: Allow create duplicate RecordNumber identifiers [#4096]
+- Updated Ruby gems
+- Updated NPM packages
+
+[#1308]: https://github.com/SpeciesFileGroup/taxonworks/issues/1308
+[#3814]: https://github.com/SpeciesFileGroup/taxonworks/issues/3814
+[#4096]: https://github.com/SpeciesFileGroup/taxonworks/issues/4096
+[#4407]: https://github.com/SpeciesFileGroup/taxonworks/issues/4407
+[#4521]: https://github.com/SpeciesFileGroup/taxonworks/issues/4521
+[#4556]: https://github.com/SpeciesFileGroup/taxonworks/issues/4556
+[#4609]: https://github.com/SpeciesFileGroup/taxonworks/issues/4609
+[#4613]: https://github.com/SpeciesFileGroup/taxonworks/issues/4613
+[#4618]: https://github.com/SpeciesFileGroup/taxonworks/issues/4618
+[#4619]: https://github.com/SpeciesFileGroup/taxonworks/issues/4619
+[#4620]: https://github.com/SpeciesFileGroup/taxonworks/issues/4620
+[#4622]: https://github.com/SpeciesFileGroup/taxonworks/issues/4622
+
+## [0.55.0] - 2025-11-05
+
+### Added
+
+- Reclassifier task: drag-drop to change the parents of TaxonNames
+- extend[]=notes to all api endpoints for which it makes sense
+
+### Fixed
+
+- Background/asynchronous jobs for radial batch annotator and radial object from all filters were not creating/updating (non-asynchronous jobs were unaffected) [#4592]
+- Show OTUs whose Taxon Name has primary type `syntypes` (plural) as type 'primary type' on distribution maps (`syntype` already was)
+- Radial annotator: Sometimes, the modal to update the original citation doesn't display
+- Increase the expiration data of complete downloads so that a GBIF call after max-age is guaranteed to occur before the existing download expires, causing regeneration of a fresh complete download for the next GBIF call
+- Clicking on cached Taxon Name values in the Project Vocabulary task displays all Taxon Names instead of just those matching the cached value [#4610]
+
+### Changed
+
+- Updated Ruby gems
+- Updated NPM packages
+
+[#4592]: https://github.com/SpeciesFileGroup/taxonworks/issues/4592
+[#4610]: https://github.com/SpeciesFileGroup/taxonworks/issues/4610
+
+## [0.54.3] - 2025-11-02
+
+### Added
+
+- Project Vocabulary link to Filter Taxon Names
+- CodeMirror functionality to EML editing
+- Option to load EML from an existing file
+
+### Fixed
+
+- Exception on destroying a genus with gender
+- Exception on resetting user hub prefs when none already exist
+- Exception when removing oneself from a project
+- Exception when using Project Activity task for DwcOccurrence
+- Exception when unify fails with InvalidForeignKey error
+- New CE form: Identifier form does not display a warning when the Namespace is missing [#4599]
+- DwC occurrence importer not able to import on taxon names without pre-existing OTU
+- Search on both year and stated_year in Source autocomplete [#4536]
+- Project EML for complete project downloads fails to save if EML is too long [#4602]
+- Closed a loophole allowing EML to be saved with STUBs
 
 ### Changed
 
 - Updated Ruby gems
 
+[#4536]: https://github.com/SpeciesFileGroup/taxonworks/issues/4536
+[#4599]: https://github.com/SpeciesFileGroup/taxonworks/issues/4599
+[#4602]: https://github.com/SpeciesFileGroup/taxonworks/issues/4602
+
+## [0.54.2] - 2025-10-23
+
+### Added
+
+- New TaxonName Relationship: nomen oblitum rejected between 1961 and 1972
+- New field occurrences task: Layout settings [#4131]
+- Project - customize attributes: Add spinner [#2217]
+- Radial Batch: Added Auto-refresh checkbox to enable or disable automatic filter refresh after adding or updating records [#4590]
+- Browse OTU: Radial navigator in BA table
+- `api/v1/images/:1/as_png` and `images/:1/as_png` to download an image as a png
+- Added new TaxonNameRelationship 'Unavailable' as a subclass of 'Unavailable or Invalid'
+
+### Fixed
+
+- Searching for very large numbers in autocomplete sometimes caused errors. [#4321]
+- Radial annotator: Tag count doesn’t update after creating or deleting a tag using the middle menu button
+- Collecting Event Clone button assigns existing annotations to the new object instead of creating new ones [#4583]
+- Filter sources: `In project` facet does not return correct results when selecting the "No" option.
+- Unify now reports an error when it fails because of too many relations
+- DwC Archive download uniqueness check not scoped to unexpired downloads
+- Internal/TW values don't appear with complete downloads [#4581]
+- Fix exception on `api/v1/images/sha/`
+
+### Changed
+
+- Added warning that deleting a project's project_token can potentially break links from outside providers back to TaxonWorks for things like images
+- Updated Ruby gems
+- Updated NPM packages
+- Save taxonomic tree settings in user preferences [#4577]
+- Radial Navigator: BA edit/new slices now points to the `New Biological Association` task (previously new BA graph task)
+- Delete complete downloads if project's project_token is deleted
+- `api/v1/image/:1/scaled_to_box` now returns a png instead of a jpg
+
+[#2217]: https://github.com/SpeciesFileGroup/taxonworks/issues/2217
 [#4321]: https://github.com/SpeciesFileGroup/taxonworks/issues/4321
+[#4131]: https://github.com/SpeciesFileGroup/taxonworks/issues/4131
+[#4581]: https://github.com/SpeciesFileGroup/taxonworks/issues/4581
+[#4583]: https://github.com/SpeciesFileGroup/taxonworks/issues/4583
+[#4590]: https://github.com/SpeciesFileGroup/taxonworks/issues/4590
 
 ## [0.54.1] - 2025-10-09
 
@@ -5747,7 +6782,27 @@ _Special thanks to Tom Klein for his amazing open-source contributions on this r
 - Loosing input page numbers when switching tabs on New Taxon Name task
 
 [#1532]: https://github.com/SpeciesFileGroup/taxonworks/issues/1532
-[unreleased]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.54.1...development
+[unreleased]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.68.1...development
+[0.68.1]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.68.0...v0.68.1
+[0.68.0]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.67.0...v0.68.0
+[0.67.0]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.66.1...v0.67.0
+[0.66.1]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.66.0...v0.66.1
+[0.66.0]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.65.0...v0.66.0
+[0.65.0]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.64.0...v0.65.0
+[0.64.0]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.63.1...v0.64.0
+[0.63.1]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.63.0...v0.63.1
+[0.63.0]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.62.0...v0.63.0
+[0.62.0]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.61.0...v0.62.0
+[0.61.0]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.60.0...v0.61.0
+[0.60.0]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.59.0...v0.60.0
+[0.59.0]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.58.0...v0.59.0
+[0.58.0]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.57.0...v0.58.0
+[0.57.0]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.56.1...v0.57.0
+[0.56.1]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.56.0...v0.56.1
+[0.56.0]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.55.0...v0.56.0
+[0.55.0]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.54.3...v0.55.0
+[0.54.3]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.54.2...v0.54.3
+[0.54.2]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.54.1...v0.54.2
 [0.54.1]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.54.0...v0.54.1
 [0.54.0]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.53.2...v0.54.0
 [0.53.2]: https://github.com/SpeciesFileGroup/taxonworks/compare/v0.53.1...v0.53.2

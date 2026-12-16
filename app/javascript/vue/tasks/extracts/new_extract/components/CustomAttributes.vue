@@ -1,15 +1,14 @@
 <template>
   <block-layout>
     <template #header>
-      <h3>Custom attributes</h3>
+      <h3>Data attributes</h3>
     </template>
     <template #body>
       <custom-attributes
-        v-if="projectPreferences"
         :object-id="extractId"
         object-type="Extract"
         model="Extract"
-        :model-preferences="projectPreferences.model_predicate_sets.Extract"
+        legend=""
         @onUpdate="setAttributes"
       />
     </template>
@@ -31,10 +30,6 @@ export default {
   },
 
   computed: {
-    projectPreferences() {
-      return this.$store.getters[GetterNames.GetProjectPreferences]
-    },
-
     extractId() {
       return this.$store.getters[GetterNames.GetExtract].id
     }

@@ -2,6 +2,7 @@
   <div class="full_width">
     <div class="horizontal-left-content full_width gap-small">
       <VAutocomplete
+        ref="autocomplete"
         url="/sources/autocomplete"
         min="3"
         param="term"
@@ -9,21 +10,29 @@
         placeholder="Type a source..."
         display="label"
         clear-after
+        :disabled="isSaving"
         @getItem="({ id }) => setSource({ id, pages: citation?.pages })"
       />
       <ButtonPinned
         label="source"
         type="Source"
         section="Sources"
+        :disabled="isSaving"
         @get-item="({ id }) => setSource({ id, pages: citation?.pages })"
       />
       <FormCitationClone
+        :disabled="isSaving"
         @clone="(c) => setSource({ id: c.source_id, pages: c.pages })"
       />
+      <a
+        :href="RouteNames.NewSource"
+        data-turbolinks="false"
+        >Add new source</a
+      >
     </div>
     <hr class="divisor" />
     <div v-if="citation">
-      <div class="flex-separate middle">
+      <div class="flex-separate middle gap-small">
         <p>
           <span
             class="break_words"
@@ -38,9 +47,10 @@
         </p>
         <div class="horizontal-left-content gap-small">
           <CitationPages
+            :citation="citation"
+            :disabled="isSaving"
             @setPages="addPages"
             @save="triggerSave"
-            :citation="taxon"
           />
           <PdfButton
             v-if="citation.hasOwnProperty('target_document')"
@@ -66,7 +76,7 @@ import { ActionNames } from '../../store/actions/actions'
 import { GetterNames } from '../../store/getters/getters'
 import { MutationNames } from '../../store/mutations/mutations'
 import { useStore } from 'vuex'
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 
 import VAutocomplete from '@/components/ui/Autocomplete.vue'
 import ButtonPinned from '@/components/ui/Button/ButtonPinned.vue'
@@ -76,6 +86,10 @@ import PdfButton from '@/components/ui/Button/ButtonPdf'
 import CitationPages from '../citationPages.vue'
 import SoftValidation from '@/components/soft_validations/objectValidation.vue'
 import FormCitationClone from '@/components/Form/FormCitation/FormCitationClone.vue'
+
+import { RouteNames } from '@/routes/routes.js'
+
+const autocomplete = ref(null)
 
 let autosave = null
 
@@ -91,8 +105,11 @@ const taxon = computed({
 })
 
 const isAutosaveActive = computed(() => store.getters[GetterNames.GetAutosave])
+const isSaving = computed(() => store.getters[GetterNames.GetSaving])
 
 function setSource({ id, pages }) {
+  if (isSaving.value) return
+
   const payload = {
     id,
     pages: pages || null
@@ -126,10 +143,16 @@ function triggerSave(citation) {
 function removeSource(id) {
   if (
     window.confirm(
-      "You're trying to delete this record. Are you sure want to proceed?"
+      "You're trying to delete this record. Are you sure you want to proceed?"
     )
   ) {
     store.dispatch(ActionNames.RemoveSource, id)
   }
 }
+
+function focus() {
+  autocomplete.value?.setFocus()
+}
+
+defineExpose({ focus })
 </script>

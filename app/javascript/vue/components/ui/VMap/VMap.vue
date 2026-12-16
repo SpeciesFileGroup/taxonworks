@@ -19,7 +19,7 @@ import { getMapTiles } from './utils/getMapTiles'
 import { addPatternToMap } from './utils/addPatternToMap.js'
 import { setRectangleSelectTool } from './tools/rectangleSelect'
 import L from 'leaflet'
-import 'leaflet.markercluster/dist/leaflet.markercluster'
+import { MarkerClusterGroup } from 'leaflet.markercluster'
 import '@geoman-io/leaflet-geoman-free'
 
 const TILE_MAP_STORAGE_KEY = 'tw::map::tile'
@@ -102,6 +102,11 @@ const props = defineProps({
   removalMode: {
     type: Boolean,
     default: false
+  },
+
+  resetOnEmpty: {
+    type: Boolean,
+    default: true
   },
 
   rotateMode: {
@@ -255,7 +260,7 @@ onMounted(() => {
   mapObject.whenReady(() => addPatternToMap(mapObject.getContainer()))
 
   drawnItems = props.cluster
-    ? new L.markerClusterGroup(makeClusterOptions())
+    ? new MarkerClusterGroup(makeClusterOptions())
     : new L.FeatureGroup()
   drawnItems.addTo(mapObject)
 
@@ -425,7 +430,9 @@ function getDefaultTile() {
 
 function geoJSON(geoJsonFeatures) {
   if (geoJsonFeatures?.length === 0) {
-    mapObject.setView([0, 0], props.zoom)
+    if (props.resetOnEmpty) {
+      mapObject.setView([0, 0], props.zoom)
+    }
   } else {
     addGeoJsonLayer(geoJsonFeatures)
   }
@@ -439,8 +446,9 @@ function addGeoJsonLayer(geoJsonLayers) {
 
   geojsonLayer.eachLayer((layer) => {
     addEventsToLayer(layer)
-    drawnItems.addLayer(layer)
   })
+
+  geojsonLayer.addTo(drawnItems)
 
   if (props.fitBounds && !isShapeToolActive) {
     centerShapesInMap()

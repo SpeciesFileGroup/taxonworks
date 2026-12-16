@@ -1,5 +1,8 @@
 <template>
-  <div id="new_taxon_name_task">
+  <div
+    id="app-new-taxon-name"
+    class="container-xl"
+  >
     <div class="flex-separate middle">
       <h1>{{ taxon.id ? 'Edit' : 'New' }} taxon name</h1>
       <div class="horizontal-right-content middle">
@@ -13,6 +16,7 @@
           />
           Autosave
         </label>
+
         <autocomplete
           v-if="!taxon.id"
           class="autocomplete-search-bar"
@@ -27,55 +31,39 @@
       </div>
     </div>
     <div>
-      <nav-header />
+      <NavHeader @section-clicked="focusSectionComponent" />
       <div class="flexbox horizontal-center-content align-start">
-        <div class="ccenter item">
-          <spinner
+        <div class="item full_width">
+          <VSpinner
             full-screen
             :legend="isLoading ? 'Loading...' : 'Saving changes...'"
             :logo-size="{ width: '100px', height: '100px' }"
             v-if="isLoading"
           />
           <template
-            v-for="{ component, title, isAvailableFor } in SectionComponents"
+            v-for="(
+              { component, title, isAvailableFor }, index
+            ) in SectionComponents"
             :key="title"
           >
             <component
               v-if="isAvailableFor(taxon)"
+              :ref="
+                (el) => {
+                  if (el) sectionRefs[index] = el
+                  else delete sectionRefs[index]
+                }
+              "
               class="margin-medium-bottom"
               :is="component"
             />
           </template>
         </div>
-        <div
+        <ColumnRight
           v-if="taxon.id"
           class="cright item margin-medium-left"
-        >
-          <div
-            id="cright-panel"
-            ref="rightPanelRef"
-          >
-            <div class="panel content margin-medium-bottom">
-              <autocomplete
-                id="taxonname-autocomplete-search"
-                url="/taxon_names/autocomplete"
-                param="term"
-                :add-params="{ 'type[]': 'Protonym' }"
-                label="label_html"
-                placeholder="Search a taxon name..."
-                @get-item="loadTaxon"
-                clear-after
-              />
-            </div>
-            <check-changes />
-            <taxon-name-box class="separate-bottom" />
-            <soft-validation
-              v-if="checkSoftValidation"
-              class="separate-top"
-              :validations="validations"
-            />
-          </div>
-        </div>
+          @select-taxon="loadTaxon"
+        />
       </div>
     </div>
   </div>
@@ -84,27 +72,30 @@
 <script setup>
 import Autocomplete from '@/components/ui/Autocomplete'
 import NavHeader from './components/navHeader.vue'
-import TaxonNameBox from './components/taxonNameBox.vue'
-import CheckChanges from './components/checkChanges.vue'
-import SoftValidation from '@/components/soft_validations/panel.vue'
-import Spinner from '@/components/ui/VSpinner.vue'
+import VSpinner from '@/components/ui/VSpinner.vue'
 import platformKey from '@/helpers/getPlatformKey'
-import { useHotkey } from '@/composables'
+import ColumnRight from './components/ColumnRight.vue'
+import {
+  useHotkey,
+  usePopstateListener,
+  useUserPreference
+} from '@/composables'
 import { SectionComponents } from './const/components.js'
-import { convertType } from '@/helpers/types.js'
 import { GetterNames } from './store/getters/getters'
 import { MutationNames } from './store/mutations/mutations'
 import { ActionNames } from './store/actions/actions'
-import { computed, ref, onMounted } from 'vue'
+import { computed, ref, onMounted, watch } from 'vue'
 import { useStore } from 'vuex'
 
 defineOptions({
   name: 'NewTaxonName'
 })
 
-const store = useStore()
+const KEY_STORAGE_AUTOSAVE = 'task::NewTaxonName::Autosave'
 
-const rightPanelRef = ref(null)
+const store = useStore()
+const sectionRefs = {}
+
 const isLoading = ref()
 const shortcuts = ref([
   {
@@ -118,87 +109,60 @@ const shortcuts = ref([
 
 useHotkey(shortcuts.value)
 
-const validations = computed(() => store.getters[GetterNames.GetSoftValidation])
 const taxon = computed(() => store.getters[GetterNames.GetTaxon])
-const checkSoftValidation = computed(
-  () =>
-    validations.value.taxon_name.list.length ||
-    validations.value.taxonStatusList.list.length ||
-    validations.value.taxonRelationshipList.list.length
+
+const isAutosaveActive = useUserPreference(KEY_STORAGE_AUTOSAVE, true)
+
+watch(
+  isAutosaveActive,
+  (value) => store.commit(MutationNames.SetAutosave, value),
+  { immediate: true }
 )
 
-const isAutosaveActive = computed({
-  get() {
-    return store.getters[GetterNames.GetAutosave]
-  },
-  set(value) {
-    store.commit(MutationNames.SetAutosave, value)
-  }
-})
-
 onMounted(() => {
-  const urlParams = new URLSearchParams(window.location.search)
-  let taxonId = urlParams.get('taxon_name_id')
-  const value = convertType(
-    sessionStorage.getItem('task::newtaxonname::autosave')
-  )
-
-  if (value !== null) {
-    isAutosaveActive.value = value
-  }
-
-  if (!taxonId) {
-    taxonId = location.pathname.split('/')[4]
-  }
-
-  window.addEventListener('scroll', scrollBox)
+  const taxonId = getTaxonIdFromUrl()
 
   initLoad().then(() => {
-    if (/^\d+$/.test(taxonId)) {
-      store
-        .dispatch(ActionNames.LoadTaxonName, taxonId)
-        .then((taxon) => {
-          store.dispatch(ActionNames.LoadTaxonStatus, taxonId)
-          store.dispatch(ActionNames.LoadTaxonRelationships, taxonId)
-          store.dispatch(ActionNames.LoadOriginalCombination, taxonId)
-          store.dispatch(ActionNames.LoadCombinations, taxon.id)
-        })
-        .finally(() => {
-          isLoading.value = false
-        })
-    } else {
-      isLoading.value = false
+    if (taxonId) {
+      loadTaxonById(taxonId)
     }
   })
 
   addShortcutsDescription()
 })
 
-function scrollBox() {
-  const element = rightPanelRef.value
-  const softValidationContainer = document.querySelector(
-    '#new_taxon_name_task .soft-validation-box'
-  )
-  if (softValidationContainer) {
-    const innerHeight = window.innerHeight
-    const elementRect = softValidationContainer.getBoundingClientRect()
+usePopstateListener(() => {
+  const taxonId = getTaxonIdFromUrl()
 
-    softValidationContainer.style.maxHeight = `${
-      innerHeight - elementRect.top - 20
-    }px`
+  if (taxonId) {
+    loadTaxonById(taxonId)
+  } else {
+    store.commit(MutationNames.ResetTaxon)
   }
-  if (element) {
-    if (
-      (window.pageYOffset ||
-        document.documentElement.scrollTop ||
-        document.body.scrollTop ||
-        0) > 154
-    ) {
-      element.classList.add('cright-fixed-top')
-    } else {
-      element.classList.remove('cright-fixed-top')
-    }
-  }
+})
+
+function getTaxonIdFromUrl() {
+  const urlParams = new URLSearchParams(window.location.search)
+  const taxonId =
+    urlParams.get('taxon_name_id') || location.pathname.split('/')[4]
+
+  return /^\d+$/.test(taxonId) ? taxonId : undefined
+}
+
+function loadTaxonById(taxonId) {
+  isLoading.value = true
+  store
+    .dispatch(ActionNames.LoadTaxonName, taxonId)
+    .then((taxon) => {
+      store.dispatch(ActionNames.LoadTaxonStatus, taxonId)
+      store.dispatch(ActionNames.LoadTaxonRelationships, taxonId)
+      store.dispatch(ActionNames.LoadOriginalCombination, taxonId)
+      store.dispatch(ActionNames.LoadCombinations, taxon.id)
+    })
+    .catch(() => {})
+    .finally(() => {
+      isLoading.value = false
+    })
 }
 
 function addShortcutsDescription() {
@@ -259,6 +223,15 @@ function loadTaxon(taxon) {
   )
 }
 
+function focusSectionComponent(index) {
+  const component = sectionRefs[index]
+  if (!component) return
+  component.$el
+    ?.querySelector('a[name]')
+    ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  component.focus?.()
+}
+
 function focusSearch() {
   if (taxon.value.id) {
     document.querySelector('#taxonname-autocomplete-search input').focus()
@@ -269,11 +242,9 @@ function focusSearch() {
 </script>
 
 <style lang="scss">
-#new_taxon_name_task {
+#app-new-taxon-name {
   flex-direction: column-reverse;
   margin: 0 auto;
-  margin-top: 1em;
-  max-width: 1240px;
 
   .autocomplete-search-bar {
     input {
@@ -286,25 +257,11 @@ function focusSearch() {
     width: 100%;
   }
 
-  .cleft,
-  .cright {
-    min-width: 350px;
-    max-width: 350px;
-    width: 300px;
-  }
-  .ccenter {
-    max-width: 1240px;
-  }
   #cright-panel {
-    width: 350px;
-    max-width: 350px;
+    width: 400px;
+    max-width: 400px;
   }
-  .cright-fixed-top {
-    top: 76px;
-    width: 1240px;
-    z-index: 200;
-    position: fixed;
-  }
+
   .anchor {
     display: block;
     height: 65px;

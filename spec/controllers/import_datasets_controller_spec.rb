@@ -31,7 +31,11 @@ RSpec.describe ImportDatasetsController, type: :controller do
   # ImportDataset. As you add validations to ImportDataset, be sure to
   # adjust the attributes here as well.
   let(:valid_attributes) {
-    { source: fixture_file_upload((Rails.root + 'spec/files/import_datasets/dwca_occurrences.txt'), 'text/plain'), description: 'Testing' }
+    {
+      source: fixture_file_upload((Rails.root + 'spec/files/import_datasets/dwca_occurrences.txt'), 'text/plain'),
+      description: 'Testing',
+      import_settings: { row_type: ImportDataset::DarwinCore::OCCURRENCES_ROW_TYPE }
+    }
   }
 
   let(:invalid_attributes) {
@@ -75,6 +79,37 @@ RSpec.describe ImportDatasetsController, type: :controller do
   end
 
   describe "POST #create" do
+    context 'with literal quotes in a TSV' do
+      let(:quoted_attributes) do
+        {
+          source: fixture_file_upload(Rails.root.join('spec/files/import_datasets/literal_quotes.tsv'), 'text/tab-separated-values'),
+          description: 'Literal quotes regression',
+          import_settings: { row_type: ImportDataset::DarwinCore::OCCURRENCES_ROW_TYPE, col_sep: "\t", quote_char: 'none' }
+        }
+      end
+
+      it 'creates an occurrence dataset when quoting is disabled' do
+        expect {
+          post :create, params: { import_dataset: quoted_attributes }, format: :json
+        }.to change(ImportDataset, :count).by(1)
+
+        expect(response).to have_http_status(:created)
+        expect(ImportDataset.last).to be_a(ImportDataset::DarwinCore::Occurrences)
+        expect(ImportDataset.last.metadata.dig('import_settings', 'quote_char')).to eq('none')
+      end
+
+      it 'rejects illegal quoting when the double quote delimiter is selected' do
+        quoted_attributes[:import_settings][:quote_char] = '"'
+
+        expect {
+          post :create, params: { import_dataset: quoted_attributes }, format: :json
+        }.not_to change(ImportDataset, :count)
+
+        expect(response).to have_http_status(422)
+        expect(JSON.parse(response.body)['source'].join(' ')).to include('Illegal quoting')
+      end
+    end
+
     context "with valid params" do
       it "creates a new ImportDataset" do
         expect {
@@ -85,6 +120,17 @@ RSpec.describe ImportDatasetsController, type: :controller do
       it "redirects to the created import_dataset" do
         post :create, params: {import_dataset: valid_attributes}, session: valid_session
         expect(response).to redirect_to(ImportDataset.last.becomes(ImportDataset))
+      end
+    end
+
+    context 'without a dataset type (row_type)' do
+      it 'does not create an ImportDataset' do
+        expect {
+          post :create, params: { import_dataset: valid_attributes.except(:import_settings) }, format: :json
+        }.not_to change(ImportDataset, :count)
+
+        expect(response).to have_http_status(422)
+        expect(JSON.parse(response.body)['source'].join(' ')).to include('dataset type (row_type) must be selected')
       end
     end
 

@@ -116,17 +116,25 @@ class DatasetRecord::DarwinCore::Taxon < DatasetRecord::DarwinCore
         end
         year ||= get_field_value('namePublishedInYear')
 
-        # TODO validate that rank is a real rank, otherwise Combination will crash on find_or_initialize_by
         rank = get_field_value('taxonRank')
+        rank_class = Ranks.lookup(nomenclature_code, rank)
+
         is_hybrid = metadata['is_hybrid'] # TODO: NO...
+
+        raise DarwinCore::InvalidData.new(
+          { "taxonRank": [rank.present? ? "Unrecognized taxon rank #{rank}" : 'Taxon rank is missing'] }
+        ) if rank_class.nil?
 
         if metadata['parent'].nil?
           if self.import_dataset.use_existing_hierarchy?
-            protonym_attributes = { name:, #
+            protonym_attributes = { name:,
                                     cached: get_field_value(:scientificName),
-                                    rank_class: Ranks.lookup(nomenclature_code, rank),
-                                    verbatim_author: author_name,
-                                    year_of_publication: year}
+                                    rank_class: 
+                                  }
+                                    
+            protonym_attributes[:verbatim_author] = author_name if author_name.present?
+            protonym_attributes[:year_of_publication] = year if year.present?
+
             potential_protonyms = TaxonName.where(protonym_attributes.merge({project:})) # merged project here so data is not leaked in error messages.
 
             if potential_protonyms.count == 1
@@ -145,7 +153,7 @@ class DatasetRecord::DarwinCore::Taxon < DatasetRecord::DarwinCore
             parent = project.root_taxon_name
           end
         else
-          parent = TaxonName.find(get_parent.metadata['imported_objects']['taxon_name']['id'])
+          parent = TaxonName.find_by(id: get_parent.metadata['imported_objects']['taxon_name']['id'])
         end
 
         if metadata['type'] == 'protonym'
@@ -174,12 +182,15 @@ class DatasetRecord::DarwinCore::Taxon < DatasetRecord::DarwinCore
 
           unless taxon_name.persisted?
             taxon_name.taxon_name_classifications.build(type: TaxonNameClassification::Icn::Hybrid) if is_hybrid
-            taxon_name.data_attributes.build(import_predicate: 'DwC-A import metadata', type: 'ImportAttribute', value: {
-              scientificName: get_field_value('scientificName'),
-              scientificNameAuthorship: get_field_value('scientificNameAuthorship'),
-              taxonRank: get_field_value('taxonRank'),
-              metadata:
-            })
+            taxon_name.data_attributes.build(
+              import_predicate: 'DwC-A import metadata',
+              type: 'ImportAttribute',
+              value: {
+                scientificName: get_field_value('scientificName'),
+                scientificNameAuthorship: get_field_value('scientificNameAuthorship'),
+                taxonRank: get_field_value('taxonRank'),
+                metadata: }.to_json # Will not serialize properly just passing the Hash!
+            )
 
             taxon_name.save!
           end
@@ -239,6 +250,7 @@ class DatasetRecord::DarwinCore::Taxon < DatasetRecord::DarwinCore
 
           # don't create OC relationship with self if OC was assumed, default to true for any datasets
           # created before this feature existed (since creating OC was always expected then)
+          oc_dataset_record_id = nil
           if metadata.fetch('create_original_combination', true)
 
             # when creating the OC record pointing to self,
@@ -251,6 +263,8 @@ class DatasetRecord::DarwinCore::Taxon < DatasetRecord::DarwinCore
               .at(get_field_mapping(:taxonID))
               .having_value(get_field_value(:originalNameUsageID))
               .pick(:dataset_record_id)
+
+            raise DarwinCore::InvalidData.new({ originalNameUsageID: ["No record with taxonID = #{get_field_value(:originalNameUsageID)} was found."] }) if oc_dataset_record_id.nil?
 
             oc_protonym_rank = import_dataset.core_records_fields
               .where(dataset_record_id: oc_dataset_record_id)
@@ -454,7 +468,7 @@ class DatasetRecord::DarwinCore::Taxon < DatasetRecord::DarwinCore
             # if taxon has different original combination conjugation, and genus has gender, use OC name.
             # It will be conjugated correctly with new genus and the original combination will use the correct conjugation
 
-            if oc_dataset_record_id != self.id &&
+            if oc_dataset_record_id.present? && oc_dataset_record_id != self.id &&
                 taxon_name.is_species_rank? &&
                 taxon_name.ancestor_at_rank('genus').cached_gender
 
@@ -463,7 +477,7 @@ class DatasetRecord::DarwinCore::Taxon < DatasetRecord::DarwinCore
                 .at(get_field_mapping(:scientificName))
                 .pick(:value)
 
-              finest_oc_name = oc_name.split.last
+              finest_oc_name = oc_name&.split&.last
 
               # check if OC name is conjugated differently, then see if current name can be conjugated into oc name
               if finest_oc_name != name and ::Utilities::Nomenclature.predict_three_forms(taxon_name.name).values.include?(finest_oc_name)
@@ -505,7 +519,7 @@ class DatasetRecord::DarwinCore::Taxon < DatasetRecord::DarwinCore
 
         if taxon_name.save
           # TODO add relationships and combinations to this hash
-          self.metadata[:imported_objects] = { taxon_name: { id: taxon_name.id } }
+          self.metadata['imported_objects'] = { taxon_name: { id: taxon_name.id } }
           self.status = 'Imported'
         else
           self.status = 'Errored'
@@ -524,7 +538,7 @@ class DatasetRecord::DarwinCore::Taxon < DatasetRecord::DarwinCore
             errored_relationships.each { |r| r.errors.map { |error| taxon_name.errors.add(:taxon_name_relationships, message: error.message) } }
           end
 
-          self.metadata[:error_data] = {
+          self.metadata['error_data'] = {
             messages: taxon_name.errors.messages
           }
         end
@@ -558,7 +572,7 @@ class DatasetRecord::DarwinCore::Taxon < DatasetRecord::DarwinCore
     rescue StandardError => e
       raise if Rails.env.development?
       self.status = 'Failed'
-      self.metadata[:exception_data] = {
+      self.metadata['exception_data'] = {
         message: e.message,
         backtrace: e.backtrace
       }
@@ -603,7 +617,7 @@ class DatasetRecord::DarwinCore::Taxon < DatasetRecord::DarwinCore
     parent_elements
   end
 
-  # @return Optional[DatasetRecord::DarwinCore::Taxon, Array<DatasetRecord::DarwinCore::Taxon>]
+  # @return [DatasetRecord::DarwinCore::Taxon, nil]
   def get_parent
     DatasetRecord::DarwinCore::Taxon.where(id: import_dataset.core_records_fields
       .at(get_field_mapping(:taxonID))
@@ -612,7 +626,7 @@ class DatasetRecord::DarwinCore::Taxon < DatasetRecord::DarwinCore
       .first
   end
 
-  # @return Optional[DatasetRecord::DarwinCore::Taxon, Array<DatasetRecord::DarwinCore::Taxon>]
+  # @return [DatasetRecord::DarwinCore::Taxon, nil]
   def get_original_combination
     DatasetRecord::DarwinCore::Taxon.where(
       id: import_dataset.core_records_fields.at(get_field_mapping(:taxonID))
@@ -621,7 +635,7 @@ class DatasetRecord::DarwinCore::Taxon < DatasetRecord::DarwinCore
       .first
   end
 
-  # @return Optional[DatasetRecord::DarwinCore::Taxon, Array<DatasetRecord::DarwinCore::Taxon>]
+  # @return [DatasetRecord::DarwinCore::Taxon, nil]
   def find_by_taxonID(taxon_id)
     DatasetRecord::DarwinCore::Taxon.where(
       id: import_dataset.core_records_fields.at(get_field_mapping(:taxonID))

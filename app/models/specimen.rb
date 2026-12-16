@@ -1,13 +1,13 @@
 # A Specimen is a single (by single we mean a curator has enumerated the object as 1), physical, and biological individual that has been collected.
 #
 #
-# @attribute total
+# @!attribute total
 #   @return [1]
 #     a specimen always has a total of one.
 #
 class Specimen < CollectionObject::BiologicalCollectionObject
 
-  is_origin_for 'Specimen', 'Extract', 'AssertedDistribution', 'Sequence', 'Sound'
+  is_origin_for 'Specimen', 'Extract', 'AssertedDistribution', 'Sequence', 'Sound', 'AnatomicalPart'
   originates_from 'Specimen', 'Lot', 'RangedLot'
 
   with_options if: -> {self.type == 'Specimen'} do |s|

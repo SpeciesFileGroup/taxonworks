@@ -14,6 +14,7 @@ const permitParams = {
     link_out: Text,
     link_out_text: String,
     is_public: Boolean,
+    is_virtual: Boolean,
     global_id: String
   }
 }
@@ -21,51 +22,63 @@ const permitParams = {
 export const Lead = {
   ...baseCRUD(controller, permitParams),
 
-  insert_couplet: (id) => AjaxCall(
-    'post', `/${controller}/${id}/insert_couplet.json`
-  ),
+  insert_couplet: (id) =>
+    AjaxCall('post', `/${controller}/${id}/insert_couplet.json`),
 
-  edit: (id) => AjaxCall(
-    'get', `/${controller}/${id}/edit.json`
-  ),
+  edit: (id) => AjaxCall('get', `/${controller}/${id}/edit.json`),
 
-  add_children: (id, params) => AjaxCall(
-    'post', `/${controller}/${id}/add_children.json`, params
-  ),
+  add_children: (id, params) =>
+    AjaxCall('post', `/${controller}/${id}/add_children.json`, params),
 
-  redirect_option_texts: (id) => AjaxCall(
-    'get', `/${controller}/${id}/redirect_option_texts.json`
-  ),
+  redirect_option_texts: (id) =>
+    AjaxCall('get', `/${controller}/${id}/redirect_option_texts.json`),
 
-  destroy_children: (id) => AjaxCall(
-    'post', `/${controller}/${id}/destroy_children.json`
-  ),
+  destroy_children: (id) =>
+    AjaxCall('post', `/${controller}/${id}/destroy_children.json`),
 
-  delete_children: (id) => AjaxCall(
-    'post', `/${controller}/${id}/delete_children.json`
-  ),
+  delete_children: (id) =>
+    AjaxCall('post', `/${controller}/${id}/delete_children.json`),
 
-  otus: (id) => AjaxCall(
-    'get', `/${controller}/${id}/otus.json`
-  ),
+  destroySimpleLead: (id) =>
+    AjaxCall('delete', `/${controller}/${id}/destroy_simple_lead.json`),
 
-  destroy_subtree: (id, params = null) => AjaxCall(
-    'post', `/${controller}/${id}/destroy_subtree.json`, params
-  ),
+  otus: (id) => AjaxCall('get', `/${controller}/${id}/otus.json`),
 
-  reorder_children: (parent_id, params) => AjaxCall(
-    'patch', `/${controller}/${parent_id}/reorder_children.json`, params
-  ),
+  destroy_subtree: (id, params = null) =>
+    AjaxCall('post', `/${controller}/${id}/destroy_subtree.json`, params),
 
-  insert_key: (id, params) => AjaxCall(
-    'post', `/${controller}/${id}/insert_key.json`, params
-  ),
+  reorder_children: (parent_id, params) =>
+    AjaxCall(
+      'patch',
+      `/${controller}/${parent_id}/reorder_children.json`,
+      params
+    ),
 
-  batchCreateLeadItems: (params) => AjaxCall(
-    'post', `/${controller}/batch_create_lead_items.json`, params
-  ),
+  insert_key: (id, params) =>
+    AjaxCall('post', `/${controller}/${id}/insert_key.json`, params),
 
-  setObservationMatrix: (id, params) => AjaxCall(
-    'post', `/${controller}/${id}/set_observation_matrix.json`, params
-  ),
+  batchCreateLeadItems: (params) =>
+    AjaxCall('post', `/${controller}/batch_create_lead_items.json`, params),
+
+  resetLeadItems: (id) => AjaxCall('post', `/${controller}/${id}/reset_lead_items.json`),
+
+  setObservationMatrix: (id, params) =>
+    AjaxCall(
+      'post',
+      `/${controller}/${id}/set_observation_matrix.json`,
+      params
+    ),
+
+  remainingOtus: (id) => AjaxCall('get', `/${controller}/${id}/remaining_otus`),
+
+  eliminatedOtus: (id) =>
+    AjaxCall('get', `/${controller}/${id}/eliminated_otus`),
+
+  depictions: (id, params) =>
+    AjaxCall('post', `/${controller}/${id}/depictions.json`, params),
+
+  citeKeyBootstrap: ({ otuIds, otuQuery } = {}) =>
+    AjaxCall('get', `/${controller}/cite_key_bootstrap.json`, {
+      params: { otu_ids: otuIds, otu_query: otuQuery }
+    })
 }

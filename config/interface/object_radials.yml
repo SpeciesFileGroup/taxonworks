@@ -22,12 +22,23 @@
 #    * most commonly used 2
 #
 ---
+AnatomicalPart:
+  tasks:
+    - anatomical_parts_graph_task
+    - filter_anatomical_parts_task
 AssertedDistribution:
+  edit: new_asserted_distribution_task
   tasks:
     - asserted_distributions_basic_endemism_task
     - new_asserted_distribution_task
     - browse_asserted_distributions_task
     - unify_objects_task
+  config:
+    recent: true
+AssertedEnvironment:
+  tasks:
+    - new_asserted_environment_task
+    - filter_asserted_environments_task
   config:
     recent: true
 BiologicalAssociation:
@@ -37,8 +48,8 @@ BiologicalAssociation:
     - browse_asserted_distributions_task
     - new_asserted_distribution_task
     - unify_objects_task
-  edit: edit_biological_associations_graph_task
-  new: edit_biological_associations_graph_task
+  edit: new_biological_association_task
+  new: new_biological_association_task
   config:
     recent: true
 BiologicalAssociationsGraph:
@@ -64,10 +75,11 @@ CollectionObject:
     - browse_collection_objects_task
     - comprehensive_collection_object_task
     - filter_collection_objects_task
-    - edit_biological_associations_graph_task
     - browse_collecting_events_task
+    - edit_biological_associations_graph_task
     - new_taxon_name_task
     - new_extract_task
+    - anatomical_parts_graph_task
     - browse_otus_task
     - build_biocuration_groups_task
     - report_dwc_task
@@ -82,8 +94,11 @@ CollectingEvent:
     - browse_collecting_events_task
     - new_collecting_event_task
     - filter_collecting_events_task
+    - filter_collection_objects_task
+    - filter_field_occurrences_task
     - comprehensive_collection_object_task
     - new_field_occurrence_task
+    - new_asserted_environment_task
     - unify_objects_task
   config:
     recent: true
@@ -127,7 +142,9 @@ FieldOccurrence:
   tasks:
     - browse_field_occurrence_task
     - new_field_occurrence_task
+    - filter_field_occurrences_task
     - unify_objects_task
+    - anatomical_parts_graph_task
   edit: new_field_occurrence_task
   new: new_field_occurrence_task
   config:
@@ -136,6 +153,8 @@ Gazetteer:
   tasks:
     - new_gazetteer_task
     - import_gazetteers_task
+    - new_asserted_distribution_task
+    - new_asserted_environment_task
   new: new_gazetteer_task
   edit: new_gazetteer_task
 GeographicArea:
@@ -144,6 +163,7 @@ GeographicArea:
     - filter_collecting_events_task
     - filter_otus_task
     - asserted_distributions_basic_endemism_task
+    - new_asserted_distribution_task
   config:
     recent: false
 GeographicItem:
@@ -155,6 +175,8 @@ Image:
   tasks:
     - filter_images_task
     - unify_objects_task
+    - browse_images_task
+    - sqed_depiction_breakdown_todo_map_task
   config:
     recent: false
   new: new_image_task
@@ -163,6 +185,8 @@ Lead:
     - show_lead_task
     - leads_hub_task
     - print_key_task
+    - dichotomous_key_task
+    - cite_key_task
   new: new_lead_task
   edit: new_lead_task
 Loan:
@@ -194,13 +218,18 @@ Otu:
   tasks:
     - browse_otus_task
     - filter_otus_task
+    - material_examined_otus_task
     - comprehensive_collection_object_task
     - new_field_occurrence_task
     - edit_biological_associations_graph_task
     - content_editor_task
     - cite_otus_task
     - browse_asserted_distributions_task
+    - new_asserted_distribution_task
+    - new_asserted_environment_task
     - unify_objects_task
+    - anatomical_parts_graph_task
+    - monograph_facilitator_task
   home: browse_otus_task
   config:
     recent: true
@@ -239,6 +268,7 @@ TaxonName:
     - new_taxon_name_task
     - new_combination_task
     - filter_taxon_names_task
+    - filter_collection_objects_task
     - edit_type_material_task
     - comprehensive_collection_object_task
     - browse_otus_task
@@ -246,6 +276,7 @@ TaxonName:
     - asserted_distributions_basic_endemism_task
     - paper_catalog_generator_task
     - unify_objects_task
+    - taxon_name_reclassifier_task
   edit: new_taxon_name_task
   new: new_taxon_name_task
   home: browse_nomenclature_task

@@ -5,6 +5,8 @@
 # @!attribute geography
 #   @return [RGeo::Geographic::Geography]
 #   Holds a shape of any geographic type.
+#   !! Our geography values have z-values, but they're not currently officially
+#      supported (cf. discussion in Gazetteer.rb). !!
 #
 # @!attribute cached_total_area
 #   @return [Numeric]
@@ -23,7 +25,7 @@ class GeographicItem < ApplicationRecord
   include Shared::SharedAcrossProjects
 
   # @return [Boolean, RGeo object]
-  # @params value [Hash in GeoJSON format] ?!
+  # @param value [Hash in GeoJSON format] ?!
   # TODO: WHY! boolean not nil, or object
   # Used to build geographic items from a shape [ of what class ] !?
   attr_accessor :shape
@@ -70,6 +72,12 @@ class GeographicItem < ApplicationRecord
   scope :geo_with_collecting_event, -> { joins(:collecting_events_through_georeferences) }
   scope :err_with_collecting_event, -> { joins(:georeferences_through_error_geographic_item) }
 
+  # @return [Boolean] True if this geographic_item has no references to it and
+  # can be safely destroyed.
+  def unreferenced_for_cleanup?
+    ApplicationEnumeration.no_related_data?(self)
+  end
+
   # !! Think twice and _measure_ before using these, they can prevent your query
   # from using a spatial index, making them very slow. See the && query pattern
   # here and elsewhere for one way to alleviate.!!
@@ -91,7 +99,7 @@ class GeographicItem < ApplicationRecord
   before_save :normalize_point_longitude
 
   after_save :set_cached, unless: Proc.new {|n| n.no_cached || errors.any? }
-  after_save :align_winding
+  before_save :align_winding
 
   class << self
 
@@ -122,12 +130,21 @@ class GeographicItem < ApplicationRecord
     # @return [Scope] of items covering the union of geographic_item_ids;
     # does not include any of geographic_item_ids
     def superset_of_union_of(*geographic_item_ids)
-      where(
-        superset_of_sql(
-          items_as_one_geometry_sql(*geographic_item_ids)
-        )
+      geographic_item_ids.flatten!
+      shape = items_as_one_geometry_sql(*geographic_item_ids)
+
+      # Use && bounding box operator to leverage the GiST spatial index
+      # before the expensive ST_Covers check
+      shape_sql = shape.respond_to?(:to_sql) ? shape.to_sql : shape
+      bounding_box_sql = Arel::Nodes::InfixOperation.new(
+        '&&',
+        Arel.sql('geography'),
+        Arel.sql("(#{shape_sql})::geography")
       )
-      .not_ids(*geographic_item_ids)
+
+      where(bounding_box_sql)
+        .where(superset_of_sql(shape))
+        .not_ids(*geographic_item_ids)
     end
 
     def st_covered_by_sql(shape1, shape2)
@@ -437,7 +454,7 @@ class GeographicItem < ApplicationRecord
     end
 
     # @param [String] wkt
-    # @param [Integer] buffer distance
+    # @param [Integer] distance buffer distance
     # @return [Boolean]
     #   whether or not the radius-buffer of wkt-point intersects the
     #   anti-meridian
@@ -473,7 +490,7 @@ class GeographicItem < ApplicationRecord
     # SQL fragments
     #
 
-    # @param [Integer, String]
+    # @param geographic_item_id [Integer, String]
     # @return [SelectManager]
     #   a SQL select statement that returns the *geometry* for the
     #   geographic_item with the specified id
@@ -483,7 +500,7 @@ class GeographicItem < ApplicationRecord
         .where(arel_table[:id].eq(geographic_item_id))
     end
 
-    # @param [Integer, String]
+    # @param geographic_item_id [Integer, String]
     # @return [SelectManager]
     #   a SQL select statement that returns the geography for the
     #   geographic_item with the specified id
@@ -493,7 +510,7 @@ class GeographicItem < ApplicationRecord
         .where(arel_table[:id].eq(geographic_item_id))
     end
 
-    # @param [Symbol] choice, either :latitude or :longitude
+    # @param [Symbol] choice either :latitude or :longitude
     # @return [Arel::Nodes::NamedFunction]
     #   a fragment returning either latitude or longitude columns
     def lat_long_sql(choice)
@@ -529,7 +546,7 @@ class GeographicItem < ApplicationRecord
 
     # @param [Integer] geographic_item_id
     # @param [Number] distance (in meters) (positive only?!)
-    # @param [Number] buffer: distance in meters to grow/shrink the shapes
+    # @param [Number] buffer distance in meters to grow/shrink the shapes
     #   checked against (negative allowed)
     # @return [NamedFunction] Shapes whose `buffer` is within `distance` of
     #   geographic_item
@@ -608,8 +625,8 @@ class GeographicItem < ApplicationRecord
     end
 
     # @param [Integer, Array of Integer] geographic_item_ids
-    # @return [SelectManager for one id, Arel::Nodes::SqlLiteral for more than
-    #   one]
+    # @return [Arel::SelectManager, Arel::Nodes::SqlLiteral]
+    #   SelectManager for one id, SqlLiteral for more than one
     def items_as_one_geometry_sql(*geographic_item_ids)
       geographic_item_ids.flatten! # *ALWAYS* reduce the pile to a single level of ids
       if geographic_item_ids.count == 1
@@ -619,7 +636,7 @@ class GeographicItem < ApplicationRecord
       end
     end
 
-    # @params [String] wkt
+    # @param [String] wkt
     # @return [NamedFunction] SQL fragment limiting geographic items to those
     # covered by this WKT
     def covered_by_wkt_sql(wkt)
@@ -707,7 +724,7 @@ class GeographicItem < ApplicationRecord
           )
         }
 
-        # @TODO change 'id in (?)' to some other sql construct
+        # @todo change 'id in (?)' to some other sql construct
         GeographicItem.where(id: pieces.flatten.map(&:id))
       else
         a = geographic_item_ids.flatten.collect { |geographic_item_id|
@@ -811,7 +828,7 @@ class GeographicItem < ApplicationRecord
         SHAPE_TYPES.each { |s|
           part.push(GeographicItem.st_covered_by(s, geographic_items).to_a)
         }
-        # @TODO change 'id in (?)' to some other sql construct
+        # @todo change 'id in (?)' to some other sql construct
         GeographicItem.where(id: part.flatten.map(&:id))
 
       when 'any_poly', 'any_line'
@@ -822,7 +839,7 @@ class GeographicItem < ApplicationRecord
             part.push(GeographicItem.st_covered_by(s, geographic_items).to_a)
           end
         }
-        # @TODO change 'id in (?)' to some other sql construct
+        # @todo change 'id in (?)' to some other sql construct
         GeographicItem.where(id: part.flatten.map(&:id))
 
       else
@@ -848,7 +865,7 @@ class GeographicItem < ApplicationRecord
 
     # @param [RGeo::Point] center in lon/lat
     # @param [Integer] radius of the circle, in meters
-    # @param [Integer] buffer_resolution: the number of sides of the polygon
+    # @param [Integer] buffer_resolution the number of sides of the polygon
     #                  approximation per quarter circle
     # @return [RGeo::Polygon] A polygon approximation of the desired circle, in
     #                         geographic coordinates
@@ -885,7 +902,7 @@ class GeographicItem < ApplicationRecord
       Arel.sql('geography::geometry')
     end
 
-    # @param [GeographicItem]
+    # @param geographic_items [GeographicItem, Array<GeographicItem>]
     # @return [Scope]
     def not_including(geographic_items)
       where.not(id: geographic_items)
@@ -930,7 +947,7 @@ class GeographicItem < ApplicationRecord
   end
 
   def geographic_name_hierarchy
-    a = quick_geographic_name_hierarchy # quick; almost never the case, UI not setup to do this
+    a = quick_geographic_name_hierarchy # quick; almost never works (georefs), UI not setup to do this
     return a if a.present?
     inferred_geographic_name_hierarchy # slow
   end
@@ -999,20 +1016,20 @@ class GeographicItem < ApplicationRecord
 
   # !!TODO: migrate these to use native column calls
 
-  # @param [geo_object]
+  # @param target_geo_object [RGeo::Feature::Geometry]
   # @return [Boolean]
   def contains?(target_geo_object)
     return nil if target_geo_object.nil?
     self.geo_object.contains?(target_geo_object)
   end
 
-  # @param [geo_object]
+  # @param target_geo_object [RGeo::Feature::Geometry]
   # @return [Boolean]
   def within?(target_geo_object)
     self.geo_object.within?(target_geo_object)
   end
 
-  # @param [geo_object]
+  # @param target_geo_object [RGeo::Feature::Geometry]
   # @return [Boolean]
   def intersects?(target_geo_object)
     self.geo_object.intersects?(target_geo_object)
@@ -1020,11 +1037,7 @@ class GeographicItem < ApplicationRecord
 
   # @return [Hash] in GeoJSON format
   def to_geo_json
-    JSON.parse(
-      select_from_self(
-        self.class.st_as_geo_json_sql(self.class.arel_table[:geography])
-      )['st_asgeojson']
-    )
+    RGeo::GeoJSON.encode(geography)
   end
 
   # @return [Hash]
@@ -1104,7 +1117,7 @@ class GeographicItem < ApplicationRecord
   end
 
   # Convention is to store in PostGIS in CCW
-  # @return Array [Boolean]
+  # @return [Array<Boolean>]
   #   false - cw
   #   true - ccw (preferred), except see donuts
   def orientations
@@ -1124,7 +1137,7 @@ class GeographicItem < ApplicationRecord
     end
   end
 
-  # @return Boolean
+  # @return [Boolean]
   #   looks at all orientations
   #   if they follow the pattern [true, false, ... <all false>] then `true`, else `false`
   # !! Does not confirm that shapes are nested !!
@@ -1168,7 +1181,7 @@ class GeographicItem < ApplicationRecord
 
   private
 
-  # @param [String or Symbol] shape, the kind of shape you want, e.g. :polygon
+  # @param [String, Symbol] shape the kind of shape you want, e.g. :polygon
   # @return [Arel::Nodes::Case]
   #   A Case statement that selects the geography column if that column is of
   #   type `shape`, otherwise NULL
@@ -1219,14 +1232,17 @@ class GeographicItem < ApplicationRecord
   end
 
   def align_winding
-    if orientations.flatten.include?(false)
-      if (geography_is_polygon? || geography_is_multi_polygon?)
-        ApplicationRecord.connection.execute(
-          "UPDATE geographic_items SET geography = ST_ForcePolygonCCW(geography::geometry)
-            WHERE id = #{self.id};"
-          )
-      end
-    end
+    return unless geography.present?
+    return unless geography_is_polygon? || geography_is_multi_polygon?
+
+    wkb_bytes = RGeo::WKRep::WKBGenerator.new(hex: false, emit_ewkb_srid: false).generate(geography)
+    row = ApplicationRecord.connection.exec_query(
+      'SELECT ST_ForcePolygonCCW(ST_GeomFromWKB($1, 4326)) AS ccw',
+      'GeographicItem#align_winding',
+      [ActiveRecord::Relation::QueryAttribute.new('wkb', wkb_bytes, ActiveRecord::Type::Binary.new)]
+    ).first
+
+    self[:geography] = Gis::FACTORY.parse_wkb(row['ccw'])
   end
 
   # Crude debuging helper, write the shapes

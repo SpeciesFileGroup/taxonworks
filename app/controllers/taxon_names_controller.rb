@@ -3,6 +3,7 @@ class TaxonNamesController < ApplicationController
 
   before_action :set_taxon_name, only: [:show, :edit, :update, :destroy, :browse, :original_combination, :catalog, :api_show, :api_summary, :api_catalog]
   after_action -> { set_pagination_headers(:taxon_names) }, only: [:index, :api_index, :origin_citation], if: :json_request?
+  after_action -> { set_pagination_headers(:descendants_scope) }, only: [:api_monograph], if: -> { json_request? && @descendants_scope }
 
   # GET /taxon_names
   # GET /taxon_names.json
@@ -45,7 +46,7 @@ class TaxonNamesController < ApplicationController
         format.json { render :show, status: :created, location: @taxon_name.metamorphosize }
       else
         format.html { render action: :new }
-        format.json { render json: @taxon_name.errors, status: :unprocessable_entity }
+        format.json { render json: @taxon_name.errors, status: :unprocessable_content }
       end
     end
   end
@@ -63,7 +64,7 @@ class TaxonNamesController < ApplicationController
         format.json { render :show, status: :ok, location: @taxon_name.metamorphosize }
       else
         format.html { render action: :edit }
-        format.json { render json: @taxon_name.errors, status: :unprocessable_entity }
+        format.json { render json: @taxon_name.errors, status: :unprocessable_content }
       end
     end
   end
@@ -71,14 +72,17 @@ class TaxonNamesController < ApplicationController
   # DELETE /taxon_names/1
   # DELETE /taxon_names/1.json
   def destroy
+    parent_id = @taxon_name.parent_id
     @taxon_name.destroy
     respond_to do |format|
       if @taxon_name.destroyed?
         format.html { destroy_redirect @taxon_name, notice: 'TaxonName was successfully destroyed.' }
-        format.json { head :no_content }
+        format.json {
+          render json: { parent_id: }
+        }
       else
         format.html { destroy_redirect @taxon_name, notice: 'TaxonName was not destroyed, ' + @taxon_name.errors.full_messages.join('; ') }
-        format.json { render json: @taxon_name.errors, status: :unprocessable_entity }
+        format.json { render json: @taxon_name.errors, status: :unprocessable_content }
       end
     end
   end
@@ -146,7 +150,11 @@ class TaxonNamesController < ApplicationController
       validity: params[:validity],
       combinations: params[:combinations],
       project_id: sessions_current_project_id,
-      rank_data: params[:rank_data]
+      rank_data: params[:rank_data],
+      descriptors_scored_for_otu: params[:descriptors_scored_for_otu],
+      otu_observation_count: params[:otu_observation_count],
+      otu_observation_depictions: params[:otu_observation_depictions],
+      otus: params[:otus]
     )
   end
 
@@ -218,7 +226,11 @@ class TaxonNamesController < ApplicationController
   end
 
   def parse
-    @combination = Combination.where(project_id: sessions_current_project_id).find(params[:combination_id]) if params[:combination_id]
+    if params[:combination_id]
+      @combination = Combination
+        .where(project_id: sessions_current_project_id)
+        .find(params[:combination_id])
+    end
     @result = Vendor::Biodiversity::Result.new(
       query_string: params.require(:query_string),
       project_id: sessions_current_project_id,
@@ -231,6 +243,40 @@ class TaxonNamesController < ApplicationController
     render json: { names: }
   end
 
+  # POST /taxon_names/match.json
+  #   subgenus_matching - 'with' (default): match names as given; 'without':
+  #   if that fails, retry ignoring subgenus; 'both': always try both, so
+  #   different taxa matched each way are reported as ambiguous
+  def match
+    names = match_params[:names] || []
+    project_id = sessions_current_project_id
+    taxon_name_id = match_params[:taxon_name_id]
+    subgenus_matching = match_params[:subgenus_matching]
+
+    tn_results = Match::Otu::TaxonName.new(
+      names:,
+      project_id:,
+      levenshtein_distance: match_params[:levenshtein_distance] || 0,
+      taxon_name_id:,
+      resolve_synonyms: match_params[:resolve_synonyms] == 'true',
+      try_without_subgenus: %w{without both}.include?(subgenus_matching),
+      try_without_subgenus_after_exact_match: subgenus_matching == 'both'
+    ).call
+
+    @result = if match_params[:match_otu_names] == 'true'
+      otu_results = Match::Otu::MorphospeciesName.new(
+        names:, project_id:, taxon_name_id:
+      ).call
+      Match::Otu::MergeResults.new(tn_results:, otu_results:).call
+    else
+      tn_results.map { |r|
+        r.merge(match_source: r[:matched] ? 'taxon_name' : nil)
+      }
+    end
+
+    render :match
+  end
+
   # GET /taxon_names/1/original_combination
   def original_combination
   end
@@ -241,10 +287,11 @@ class TaxonNamesController < ApplicationController
         preview: params[:preview],
         taxon_name: taxon_name_params.merge(by: sessions_current_user_id),
         taxon_name_query: params[:taxon_name_query].merge(by: sessions_current_user_id),
-    )
+        user_id: sessions_current_user_id,
+        project_id: sessions_current_project_id)
       render json: r.to_json, status: :ok
     else
-      render json: {}, status: :unprocessable_entity
+      render json: {}, status: :unprocessable_content
     end
   end
 
@@ -279,15 +326,39 @@ class TaxonNamesController < ApplicationController
     render '/taxon_names/api/v1/summary'
   end
 
+  # GET /api/v1/taxon_names/:id/monograph
+  def api_monograph
+    if helpers.extend_response_with('descendants')
+      @descendants_scope = TaxonName
+        .with_project_id(sessions_current_project_id)
+        .find(params[:id])
+        .descendants
+        .order('taxon_names.id')
+        .page(params[:page])
+        .per(params[:per])
+    else
+      @taxon_name_scope = TaxonName.with_project_id(sessions_current_project_id).where(id: params[:id])
+    end
+    render '/taxon_names/api/v1/monograph'
+  end
+
   # GET /api/v1/taxon_names/:id/inventory/catalog
   # Contains stats block
   def api_catalog
-    @data = helpers.recursive_catalog_json(taxon_name: @taxon_name, target_depth: params[:target_depth] || 0 )
+    @data = helpers.recursive_catalog_json(
+      taxon_name: @taxon_name,
+      target_depth: params[:target_depth] || 0,
+      include_distribution: false
+    )
     render '/taxon_names/api/v1/catalog'
   end
 
   def api_parse
-    @combination = Combination.where(project_id: sessions_current_project_id).find(params[:combination_id]) if params[:combination_id]
+    if params[:combination_id]
+      @combination = Combination
+        .where(project_id: sessions_current_project_id)
+        .find(params[:combination_id])
+    end
     @result = Vendor::Biodiversity::Result.new(
       query_string: params.require(:query_string),
       project_id: sessions_current_project_id,
@@ -335,10 +406,66 @@ class TaxonNamesController < ApplicationController
     end
   end
 
+  # GET /taxon_names/autoselect
+  def autoselect
+    render json: ::Autoselect::TaxonName::Autoselect.new(
+      term: params[:term],
+      level: params[:level],
+      project_id: sessions_current_project_id,
+      user_id: sessions_current_user_id,
+      **autoselect_params
+    ).response
+  end
+
+  # GET /taxon_names/col_datasets?q=...
+  def autoselect_col_datasets
+    results = ::Vendor::Colrapi.datasets(q: params[:q].to_s, limit: 20)
+    render json: results
+  end
+
+  # POST
+  def autoselect_col_create
+    result = ::Autoselect::TaxonName::CatalogueOfLifeCreator.new(
+      rows: autoselect_col_create_params,
+      col_code: params[:col_code],
+      project_id: sessions_current_project_id,
+      user_id: sessions_current_user_id
+    ).call
+    tn = ::TaxonName.find(result[:taxon_name_id])
+    render json: result.merge(global_id: tn.to_global_id.to_s)
+  rescue ::Autoselect::TaxonName::CatalogueOfLifeCreator::CreationError => e
+    render json: {
+      error: e.message,
+      failed_col_name: e.col_name,
+      failed_col_id: e.col_id
+    }, status: :unprocessable_entity
+  end
+
   private
 
+  def autoselect_col_create_params
+    params.permit(
+      rows: [
+        :col_name, :col_rank, :col_id, :dataset_id, :taxonworks_id,
+        :col_authorship, :col_year, :col_status
+      ]
+    )
+      .fetch(:rows, [])
+      .map(&:to_h)
+  end
+
+  def autoselect_params
+    params.permit(
+      :valid, :exact, :no_leaves, :dataset_id, :show_info,
+      type: [], parent_id: [], nomenclature_group: []
+    ).to_h.symbolize_keys
+  end
+
   def set_taxon_name
-    @taxon_name = TaxonName.with_project_id(sessions_current_project_id).includes(:creator, :updater).find(params[:id])
+    @taxon_name = TaxonName
+      .with_project_id(sessions_current_project_id)
+      .includes(:creator, :updater)
+      .find(params[:id])
     @recent_object = @taxon_name
   end
 
@@ -347,6 +474,17 @@ class TaxonNamesController < ApplicationController
       :valid, :exact, :no_leaves,
       type: [], parent_id: [], nomenclature_group: []
     ).to_h.symbolize_keys.merge(project_id: sessions_current_project_id)
+  end
+
+  def match_params
+    params.permit(
+      :levenshtein_distance,
+      :taxon_name_id,
+      :resolve_synonyms,
+      :subgenus_matching,
+      :match_otu_names,
+      names: []
+    )
   end
 
   def taxon_name_params

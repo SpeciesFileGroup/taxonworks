@@ -3,6 +3,13 @@ require 'rails_helper'
 describe TaxonNamesHelper, type: :helper do
   let(:taxon_name) {FactoryBot.create(:valid_protonym) }
 
+  specify '#taxon_name_autocomplete_tag  Root' do
+    root = FactoryBot.create(:root_taxon_name)
+    s = helper.taxon_name_autocomplete_tag(root, 'Root').to_s
+    expect(s).to include('Root')
+    expect(s).to include('nomenclatural rank')
+  end
+
   specify '#taxon_name_autocomplete_tag 1' do
     expect(helper.taxon_name_autocomplete_tag(taxon_name, 'Aus (')).to be_truthy
   end
@@ -25,6 +32,17 @@ describe TaxonNamesHelper, type: :helper do
 
   specify '#taxon_name_rank_select_tag' do
     expect(helper.taxon_name_rank_select_tag(taxon_name: taxon_name, code: :iczn)).to have_select('taxon_name_rank_class')
+  end
+
+  specify '#taxon_name_original_combination_tag marks a matching term, since cached_original_combination is itself searched by the autocomplete query' do
+    n = Struct.new(:cached_original_combination).new('Empoascanara arooni')
+    expect(helper.taxon_name_original_combination_tag(n, term: 'aro').to_s)
+      .to include('Empoascanara <mark>aro</mark>oni')
+  end
+
+  specify '#taxon_name_original_combination_tag does not mark anything when no term is given' do
+    n = Struct.new(:cached_original_combination).new('Empoascanara arooni')
+    expect(helper.taxon_name_original_combination_tag(n).to_s).to_not include('<mark>')
   end
 
   context 'taxon_name_inventory_stats' do

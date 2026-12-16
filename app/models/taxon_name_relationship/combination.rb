@@ -4,12 +4,6 @@ class TaxonNameRelationship::Combination < TaxonNameRelationship
   validates_uniqueness_of :object_taxon_name_id, scope: :type
   validate :subject_is_protonym
 
-  # This is over-writing the assignment in taxon_name.rb, which restricts destroy.
-  # In this case we want to destroy all the relationships.
-  has_many :related_taxon_name_relationships, class_name: 'TaxonNameRelationship',
-    foreign_key: :object_taxon_name_id,
-    inverse_of: :object_taxon_name
-
   # @return [Integer, nil]
   def self.order_index
     RANKS.index(::ICN_LOOKUP[self.name.demodulize.underscore.humanize.downcase])
@@ -41,24 +35,24 @@ class TaxonNameRelationship::Combination < TaxonNameRelationship
     type_name.demodulize.humanize.downcase
   end
 
-  # @return String
+  # @return [String]
   #    the status inferred by the relationship to the object name
   def object_status
     rank_name + ' in combination'
   end
 
-  # @return String
+  # @return [String]
   #    the status inferred by the relationship to the subject name
   def subject_status
     ' as ' +  rank_name + ' in combination'
   end
 
-  # @return String
+  # @return [String]
   def subject_status_connector_to_object
     ''
   end
 
-  # @return String
+  # @return [String]
   def object_status_connector_to_subject
     ' with'
   end

@@ -13,7 +13,7 @@
       @get-item="loadOrganization"
     />
     <button
-      v-if="nothing"
+      v-if="showNewButton && nothing"
       type="button"
       @click="isModalVisible = true"
       class="button normal-input button-default"
@@ -114,6 +114,17 @@
           </div>
           <div>
             <div class="field">
+              <label>Geographic area</label>
+              <VAutocomplete
+                url="/geographic_areas/autocomplete"
+                placeholder="Search a geographic area"
+                param="term"
+                label="label_html"
+                display="label"
+                @get-item="organization.geographic_area_id = $event.id"
+              />
+            </div>
+            <div class="field">
               <label>Area served</label>
               <VAutocomplete
                 url="/geographic_areas/autocomplete"
@@ -182,6 +193,13 @@ import { ref, useTemplateRef, watch } from 'vue'
 
 const emit = defineEmits(['select'])
 
+const props = defineProps({
+  showNewButton: {
+    type: Boolean,
+    default: true
+  }
+})
+
 const isModalVisible = ref(false)
 const nothing = ref(false)
 const organization = ref(makeOrganization())
@@ -207,6 +225,7 @@ function makeOrganization() {
     global_location_number: undefined,
     legal_name: undefined,
     area_served_id: undefined,
+    geographic_area_id: undefined,
     department_id: undefined,
     parent_organization_id: undefined
   }

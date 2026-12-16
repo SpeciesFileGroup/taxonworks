@@ -2,8 +2,7 @@
 module Shared::IsDwcOccurrence
   extend ActiveSupport::Concern
 
-  # These probably belong in a global helper
-  DWC_DELIMITER = ' | '.freeze
+  DWC_DELIMITER = Export::Dwca::DELIMITER
 
   VIEW_EXCLUSIONS = [
     :footprintWKT
@@ -14,7 +13,7 @@ module Shared::IsDwcOccurrence
 
     # TODO: do we need a ENV check option for disableing dwc_occurrence setting here as well?
 
-    # @return Boolean, nil
+    # @return [Boolean, nil]
     #   when true prevents automatic dwc_index from being created
     attr_accessor :no_dwc_occurrence
 
@@ -29,7 +28,7 @@ module Shared::IsDwcOccurrence
 
   module ClassMethods
 
-    # @return Array of Arel::Attributes::Attribute
+    # @return [Array] of Arel::Attributes::Attribute
     def dwc_attribute_vector(mode = :all)
       t = ::DwcOccurrence.arel_table
       s = self.arel_table
@@ -79,7 +78,47 @@ module Shared::IsDwcOccurrence
     dwc_occurrence&.occurrence_identifier&.cached
   end
 
-  # @return Hash
+  # @return [String]
+  #   the Darwin Core basisOfRecord value for this occurrence
+  # Moved here from DwcOccurrence#basis since that method is only called in
+  # before_validate, which never gets called on the dwc_occurrence_attributes
+  # path here that happens when something like adding a new BiocurationClass
+  # triggers a background job set_dwc_occurrence call to update dwc_occurrence.
+  def dwc_occurrence_basis
+    case self.class.base_class.name
+    when 'CollectionObject'
+      is_fossil? ? 'FossilSpecimen' : 'PreservedSpecimen'
+    when 'AssertedDistribution'
+      # Used to fork b/b Source::Human and Source::Bibtex:
+      case source&.type || sources.order(cached_nomenclature_date: :DESC).first&.type
+      when 'Source::Bibtex'
+        'MaterialCitation'
+      when 'Source::Human'
+        'HumanObservation'
+      else # Not recommended at this point
+        'Occurrence'
+      end
+    when 'FieldOccurrence'
+      machine_output? ? 'MachineObservation' : 'HumanObservation'
+    else
+      'Undefined'
+    end
+  end
+
+  # @return [Integer, nil]
+  #   TaxonWorks OTU id included on the denormalized DwcOccurrence row.
+  def dwc_otu_id
+    case self.class.base_class.name
+    when 'CollectionObject', 'FieldOccurrence'
+      current_otu&.id
+    when 'AssertedDistribution'
+      otu&.id
+    else
+      raise NotImplementedError, "Unhandled dwc_otu_id for #{self.class.base_class.name}"
+    end
+  end
+
+  # @return [Hash]
   #   of field: value
   #
   # !! This is expensive, it recomputes values for every field.
@@ -91,8 +130,10 @@ module Shared::IsDwcOccurrence
     end
 
     a[:occurrenceID] = dwc_occurrence_id
+    a[:basisOfRecord] = dwc_occurrence_basis
 
     if taxonworks_fields
+      a[:otu_id] = dwc_otu_id
       a[:project_id] = project_id
 
       # TODO: semantics of these may need to be revisited, particularly updated_by_id

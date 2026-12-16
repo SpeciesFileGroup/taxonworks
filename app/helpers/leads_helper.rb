@@ -24,8 +24,8 @@ module LeadsHelper
     link_to(lead_tag(lead), lead)
   end
 
-  def lead_autocomplete_tag(lead)
-    lead_tag(lead)
+  def lead_autocomplete_tag(lead, term = nil)
+    mark_tag(lead_tag(lead), term)
   end
 
   def label_for_lead(lead)
@@ -135,6 +135,20 @@ module LeadsHelper
     hsh
   end
 
+  def key_depictions(lead)
+    root = lead.parent_id.nil? ? lead : lead.ancestors.last
+    lead_ids = [root.id] + root.descendant_ids
+
+    depictions = Depiction
+      .where(
+        depiction_object_type: 'Lead',
+        depiction_object_id: lead_ids
+      )
+      .group_by(&:depiction_object_id)
+
+    lead_ids.index_with { |id| depictions[id] || [] }
+  end
+
   # An index of lead.id pointing to its content.
   # lead_items is for internal use only.
   def key_data(lead, metadata, lead_items: false, back_couplets: false)
@@ -156,6 +170,11 @@ module LeadsHelper
         if back_couplets && (b = metadata.dig(l.parent_id, :couplet_number))
           data[:back_couplets][couplet_number] = b
         end
+      elsif l.redirect_id
+        d.merge!(
+          target_type: :redirect,
+          redirect_id: l.redirect_id,
+        )
       elsif l.otu
         d.merge!(
           target_label: ( l.otu ? label_for_otu(l.otu) : nil ),
@@ -193,7 +212,7 @@ module LeadsHelper
       return []
     end
 
-    Otu.where(id: otu_ids).map { |o| label_for_otu(o) }.sort!
+    Otu.where(id: otu_ids).map { |o| { id: o.id, label:label_for_otu(o) }}.sort_by { |h| h[:label] }
   end
 
   # Used to serve Keys to the API.
@@ -208,7 +227,7 @@ module LeadsHelper
         key_version: '0.0.1',
         title: lead.text,
         origin_citation: lead.source&.cached,
-        attribution: attribution_to_json(lead.attribution),
+        attribution: label_for_attribution(lead.attribution),
         taxonomic_scope: label_for_otu(lead.otu) # perhaps extend with identifiers, probably ultimately nested, with IDs
       },
       data: {
@@ -271,7 +290,9 @@ module LeadsHelper
   def couplets_count(lead)
     # Couplets - which can have more than two options - are in 1-1
     # correspondence with nodes that have children (via 'couplet' <--> 'parent
-    # of that couplet').
+    # of that couplet'). Simple (virtual) keys are flat and don't use couplets.
+    return 0 if lead.is_virtual
+
     lead.self_and_descendants.count - lead.leaves.count
   end
 

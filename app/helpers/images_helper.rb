@@ -19,7 +19,7 @@ module ImagesHelper
 
 
   # "/images/scale_to_box/:x/:y/:width/:height/:box_width/:box_height"
-  def original_as_png_via_api(image, api: true)
+  def original_as_scaled_png_via_api(image, api: true)
     h = image.height
     w = image.width
 
@@ -29,8 +29,16 @@ module ImagesHelper
     s
   end
 
+  # "/images/:1/as_png"
+  def original_as_png_via_api(image, api: true)
+    s = api ? '/api/v1' : ''
+
+    s << "/images/#{image.id}/as_png"
+    s
+  end
+
   # Return a ShortenedUrl to the original file image
-  # @params image [Image, Integer]
+  # @param image [Image, Integer]
   def image_short_url(image, api: true)
     if !image.kind_of?(::Image) && (Integer(image) rescue false)
       image = ::Image.find(image)
@@ -80,8 +88,8 @@ module ImagesHelper
   # Integrate images and Depictions for concise, Otu-based responses
   # that are sortable by depiction type context. Somewhat convoluted.
   #
-  # @return Hash  {image_order:, images: }
-  # @param sort_order Array of base-class names
+  # @return [Hash] {image_order:, images: }
+  # @param sort_order [Array] of base-class names
   def image_inventory(depictions, api: true, sort_order: [])
     q = depictions
     sort_order = %w{Otu CollectionObject Observation} if sort_order.blank?
@@ -109,7 +117,7 @@ module ImagesHelper
 
     images.values.each do |i|
       p = {
-        original_png: original_as_png_via_api(i, api:),
+        original_png: original_as_scaled_png_via_api(i, api:),
         content_type: i.image_file_content_type,
         thumb: short_url(i.image_file.url(:thumb)),
         medium: short_url(i.image_file.url(:medium)),

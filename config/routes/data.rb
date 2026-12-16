@@ -11,22 +11,43 @@ concern :data_routes do |options|
     get 'autocomplete'
     get 'search' # TODO: deprecate/remove
   end
-
-  member do
-    get 'related' # TODO: remove or redirect here to Task route
-  end
 end
 
 resources :alternate_values, except: [:show, :new] do
   concerns [:data_routes]
+  collection do
+    match :filter, to: 'alternate_values#index', via: [:get, :post]
+  end
 end
 match '/alternate_values/:global_id/metadata', to: 'alternate_values#metadata', via: :get, defaults: {format: :json}
+
+resources :anatomical_parts do
+  concerns [:data_routes]
+  collection do
+    match :filter, to: 'anatomical_parts#index', via: [:get, :post]
+    get :select_options, defaults: {format: :json}
+    get :graph, defaults: {format: :json}
+    get :ontologies, defaults: {format: :json}
+    get :children_of, defaults: {format: :json}
+    get :ontology_autocomplete, defaults: {format: :json}
+    get :templates, defaults: {format: :json}
+    get :used_ontologies, defaults: {format: :json}
+
+    scope :select_ontologies, controller: 'tasks/anatomical_parts/select_ontologies' do
+      # Scope these under the select_ontologies task controller for access
+      # control and functional grouping.
+      post :save_ontologies_to_project, defaults: {format: :json}
+      get :ontology_preferences, defaults: {format: :json}
+    end
+  end
+end
 
 match '/attributions/licenses', to: 'attributions#licenses', via: :get, defaults: {format: :json}
 match '/attributions/role_types', to: 'attributions#role_types', via: :get, defaults: {format: :json}
 resources :attributions, except: [:new] do
   concerns [:data_routes]
   collection do
+    match :filter, to: 'attributions#index', via: [:get, :post]
     post :batch_by_filter_scope, defaults: {format: :json}
   end
 end
@@ -36,11 +57,25 @@ resources :asserted_distributions do
   collection do
     patch :batch_update
     post :batch_template_create, defaults: {format: :json}
+    post :sources, defaults: {format: :json}
     post :preview_simple_batch_load # should be get
-    post :create_simple_batch_load, defaults: {format: :json}
+    post :create_simple_batch_load
     match :filter, to: 'asserted_distributions#index', via: [:get, :post]
   end
   resources :origin_relationships, shallow: true, only: [:index], defaults: {format: :json}
+end
+
+resources :asserted_environments, except: [:update] do
+  collection do
+    get :list
+    get :download
+    get :search
+    get :autocomplete, defaults: {format: :json}
+    get :autoselect, defaults: {format: :json}
+    get :object_types, defaults: {format: :json}
+    match :filter, to: 'asserted_environments#index', via: [:get, :post]
+    post :batch_by_filter_scope, defaults: {format: :json}
+  end
 end
 
 resources :biocuration_classifications, only: [:create, :update, :destroy] do
@@ -59,6 +94,8 @@ resources :biological_associations do
     patch :batch_update
     get :autocomplete, defaults: {format: :json}
     get :select_options, defaults: {format: :json}
+    get :subject_object_types, defaults: {format: :json}
+    get :origin_subject_index, defaults: {format: :json}
   end
 end
 
@@ -98,6 +135,7 @@ resources :citation_topics, only: [:create, :update, :destroy]
 resources :citations do # except: [:show]
   concerns [:data_routes]
   collection do
+    match :filter, to: 'citations#index', via: [:get, :post]
     post :batch_create, defaults: {format: :json}
   end
 end
@@ -193,12 +231,26 @@ end
 
 resources :common_names do
   concerns [:data_routes]
+  collection do
+    match :filter, to: 'common_names#index', via: [:get, :post]
+  end
+end
+
+resources :composition_items, only: [:show, :create, :update, :destroy], defaults: {format: :json}
+
+resources :compositions do
+  concerns [:data_routes]
+  collection do
+    get :select_options, defaults: {format: :json}
+  end
+  resources :composition_items, shallow: true, only: [:index], defaults: {format: :json}
 end
 
 get 'confidences/exists', to: 'confidences#exists', defaults: {format: :json}
 resources :confidences do # , except: [:edit, :show]
   concerns [:data_routes]
   collection do
+    match :filter, to: 'confidences#index', via: [:get, :post]
     post :confidence_object_update
     post :batch_by_filter_scope, defaults: {format: :json}
   end
@@ -254,6 +306,7 @@ resources :conveyances do
     get :navigation, defaults: {format: :json}
   end
   collection do
+    match :filter, to: 'conveyances#index', via: [:get, :post]
     get :autocomplete, defaults: {format: :json}
     get :select_options, defaults: {format: :json}
   end
@@ -293,6 +346,7 @@ resources :descriptors do
   end
   collection do
     match :filter, to: 'descriptors#index', via: [:get, :post]
+    patch :sort, defaults: {format: :json}
     get :units
     post :preview_modify_gene_descriptor_batch_load
     post :create_modify_gene_descriptor_batch_load
@@ -312,14 +366,11 @@ end
 
 resources :documentation, as: :documentation do
   collection do
+    match :filter, to: 'documentation#index', via: [:get, :post]
     get 'download'
     get 'list'
 
     patch :sort
-  end
-
-  member do
-    get 'related'
   end
 end
 
@@ -329,6 +380,12 @@ resources :documents do
     get :select_options, defaults: {format: :json}
     match :filter, to: 'documents#index', via: [:get, :post]
     get :file_extensions, defaults: {format: :json}
+  end
+end
+
+resources :biological_association_indices, only: [] do
+  collection do
+    get 'download'
   end
 end
 
@@ -366,6 +423,7 @@ resources :field_occurrences do
   collection do
     match :filter, to: 'field_occurrences#index', via: [:get, :post]
     get :select_options, defaults: {format: :json}
+    post :from_collection_object, defaults: {format: :json}
   end
 end
 
@@ -398,10 +456,6 @@ resources :geographic_areas, only: [:index, :show] do
     get :select_options, defaults: {format: :json}
     get :by_lat_long, defaults: {format: :json}
   end
-
-  member do
-    get 'related'
-  end
 end
 
 resources :gene_attributes do
@@ -428,9 +482,10 @@ resources :identifiers, except: [:show] do
 
   # Must be before member
   collection do
+    match :filter, to: 'identifiers#index', via: [:get, :post]
     patch :reorder, defaults: {format: :json}
-    get :identifier_types, {format: :json}
-    post :namespaces, {format: :json}
+    get :identifier_types, defaults: {format: :json}
+    post :namespaces, defaults: {format: :json}
     post :batch_by_filter_scope, defaults: {format: :json}
   end
 
@@ -445,6 +500,7 @@ resources :images do
     get 'extract(/:x/:y/:width/:height)', action: :extract
     get 'scale(/:x/:y/:width/:height/:new_width/:new_height)', action: :scale
     get 'scale_to_box(/:x/:y/:width/:height/:box_width/:box_height)', action: :scale_to_box
+    get 'as_png', action: 'as_png'
     get 'ocr(/:x/:y/:width/:height)', action: :ocr
     patch 'rotate', action: 'rotate'
     patch 'regenerate_derivative', action: 'regenerate_derivative'
@@ -481,6 +537,7 @@ resources :labels do
     scope :factory do
       post :unit_tray_header1, controller: 'labels/factory', defaults: {format: :json}
     end
+    post :batch_create, defaults: {format: :json}
   end
   # is data?
 end
@@ -495,10 +552,12 @@ end
 resources :leads do
   concerns [:data_routes]
   member do
+    post :depictions, defaults: {format: :json}
     post :add_children, defaults: {format: :json}
     post :insert_couplet, defaults: {format: :json}
     post :destroy_children, defaults: {format: :json}
     post :delete_children, defaults: {format: :json}
+    delete :destroy_simple_lead, defaults: {format: :json}
     post :duplicate
     get :redirect_option_texts, defaults: {format: :json}
     get :otus, defaults: {format: :json}
@@ -506,9 +565,13 @@ resources :leads do
     patch :reorder_children, defaults: {format: :json}
     post :insert_key, defaults: {format: :json}
     post :set_observation_matrix, defaults: {format: :json}
+    get :remaining_otus, defaults: {format: :json}
+    get :eliminated_otus, defaults: {format: :json}
+    post :reset_lead_items, defaults: {format: :json}
   end
   collection do
     post :batch_create_lead_items, defaults: {format: :json}
+    get :cite_key_bootstrap, defaults: {format: :json}
   end
 end
 
@@ -542,22 +605,34 @@ resources :loan_items do
     post :batch_create
     post :batch_return
     post :batch_move
+    post :batch_by_filter_scope, defaults: {format: :json}
   end
 end
 
 resources :namespaces do
   collection do
+    get :attributes, defaults: {format: :json}
     get :autocomplete, defaults: {format: :json} # TODO: add JSON to all autocomplete as default, until then this line has to be above concerns
     post :preview_simple_batch_load
     post :create_simple_batch_load
     get :select_options, defaults: {format: :json}
+    match :filter, to: 'namespaces#index', via: [:get, :post]
   end
 
   concerns [:data_routes]
 end
 
+resources :news do
+  collection do
+    get :types
+  end
+end
+
 resources :notes, except: [:show] do
   concerns [:data_routes]
+  collection do
+    match :filter, to: 'notes#index', via: [:get, :post]
+  end
 end
 
 match 'observation_matrices/row/', to: 'observation_matrices#row', via: :get, method: :json
@@ -589,26 +664,26 @@ resources :observation_matrices do
   end
 
   collection do
-    get :otus_used_in_matrices, {format: :json}
-    get :nexus_data, {format: :json}
+    get :otus_used_in_matrices, defaults:  {format: :json}
+    get :nexus_data, defaults: {format: :json}
 
-    post :batch_create, {format: :json}
-    post :batch_add, {format: :json}
-    post :import_from_nexus, {format: :json}
+    post :batch_create, defaults: {format: :json}
+    post :batch_add, defaults: {format: :json}
+    post :import_from_nexus, defaults: {format: :json}
   end
 end
 
 resources :observation_matrix_columns, only: [:index, :show] do
   concerns [:data_routes]
   collection do
-    patch 'sort', {format: :json}
+    patch 'sort', defaults: {format: :json}
   end
 end
 
 resources :observation_matrix_rows, only: [:index, :show] do
   concerns [:data_routes]
   collection do
-    patch 'sort', {format: :json}
+    patch 'sort', defaults: {format: :json}
   end
 end
 
@@ -670,9 +745,15 @@ resources :otus do
     post :preview_identifiers_batch_load
     post :create_identifiers_batch_load
 
+    get :autoselect, defaults: { format: :json }
     get :select_options, defaults: {format: :json}
+    post :autoselect_col_create, defaults: { format: :json }
+    post :create_morphospecies_otu, defaults: { format: :json }
 
     patch :batch_update
+
+    match :distribution, action: :distribution_by_otus, via: [:get, :post], defaults: {format: :geojson}
+    match :distribution_is_absent, action: :distribution_is_absent_by_otus, via: [:get, :post], defaults: {format: :geojson}
   end
 
   member do
@@ -682,19 +763,11 @@ resources :otus do
     get :coordinate, defaults: {format: :json}
 
     get 'inventory/distribution', action: :distribution, defaults: {format: :json}
+    get 'inventory/distribution_is_absent', action: :distribution_is_absent, defaults: {format: :geojson}
     get 'inventory/taxonomy', action: :api_taxonomy_inventory, as: :taxonomy_inventory
+    get 'inventory/citations', action: :citations_inventory, defaults: {format: :json}
   end
 
-end
-
-resources :otu_page_layouts do
-  collection do
-    get :list
-    get :lookup_topic, controller: 'topics'
-  end
-  member do
-    get 'related'
-  end
 end
 
 resources :otu_relationships do
@@ -716,14 +789,13 @@ resources :origin_relationships do
   concerns [:data_routes]
 end
 
-resources :otu_page_layout_sections, only: [:create, :update, :destroy]
-
 match 'people/role_types', to: 'people#role_types', via: :get, method: :json
 resources :people do
   concerns [:data_routes]
 
   collection do
     get :select_options, defaults: {format: :json}
+    get :author_match, defaults: {format: :json}
     match :filter, to: 'people#index', via: [:get, :post]
   end
 
@@ -743,6 +815,9 @@ end
 
 resources :preparation_types do
   concerns [:data_routes]
+  collection do
+    get :select_options, defaults: {format: :json}
+  end
 end
 
 resources :projects, only: [] do
@@ -756,15 +831,23 @@ resources :projects, only: [] do
       post :set_max_age, defaults: {format: :json}
       post :set_is_public, defaults: {format: :json}
       post :set_extensions, defaults: {format: :json}
-      post :set_predicates, defaults: {format: :json}
+      post :set_predicates_and_internal_values, defaults: {format: :json}
       post :set_default_user, defaults: {format: :json}
     end
   end
 
   collection do
     scope :dwc_export_preferences, controller: 'tasks/projects/dwc_export_preferences' do
-      get :validate_eml, defaults: {format: :json}
+      post :validate_eml, defaults: {format: :json}
     end
+  end
+end
+
+resources :project_organizations, only: [:index, :show, :create, :destroy] do
+  collection do 
+    get 'list'
+    get 'autocomplete'
+    get 'download'
   end
 end
 
@@ -873,6 +956,7 @@ resources :sources do
     get :generate, defaults: {format: :json}
     patch :batch_update
     get :download_formatted, defaults: {format: :json}
+    post :match, defaults: {format: :json}
   end
 
   member do
@@ -892,14 +976,13 @@ get 'tags/exists', to: 'tags#exists', defaults: {format: :json}
 resources :tags, except: [:edit, :show, :new] do
   concerns [:data_routes]
   collection do
+    match :filter, to: 'tags#index', via: [:get, :post]
     get :autocomplete
     post :tag_object_update
     post :batch_create, defaults: {format: :json}
     post :batch_remove, defaults: {format: :json}
   end
 end
-
-resources :tagged_section_keywords, only: [:create, :update, :destroy]
 
 resources :taxon_determinations do
   collection do
@@ -918,22 +1001,26 @@ resources :taxon_names do
   resources :taxon_name_relationships, shallow: true, only: [:index], defaults: {format: :json}, param: :subject_taxon_name_id
 
   collection do
+    get :autoselect, defaults: { format: :json }
+    get :autoselect_col_datasets, defaults: { format: :json }
+    post :autoselect_col_create, defaults: { format: :json }
     get :select_options, defaults: {format: :json}
     match :filter, to: 'taxon_names#index', via: [:get, :post]
 
     post :preview_simple_batch_load # should be get
     post :create_simple_batch_load
-    get :ranks, {format: :json}
+    get :ranks, defaults: {format: :json}
 
     post :preview_nomen_batch_load
     post :create_nomen_batch_load
 
     get :parse, defaults: {format: :json}
     post :remove_authors, defaults: {format: :json}
+    post :match, defaults: {format: :json}
     get :random
 
     get :rank_table, defaults: {format: :json}
-    get :predicted_rank, {format: :json}
+    get :predicted_rank, defaults: {format: :json}
 
     patch :batch_update
 
@@ -943,7 +1030,7 @@ resources :taxon_names do
 
   member do
     get :original_combination, defaults: {format: :json}
-    get :taxonomy, {format: :json}
+    get :taxonomy, defaults: {format: :json}
   end
 end
 
@@ -951,6 +1038,7 @@ resources :taxon_name_classifications do
   concerns [:data_routes]
   collection do
     get :taxon_name_classification_types
+    post :batch_by_filter_scope, defaults: {format: :json}
   end
   member do
     get :show
@@ -960,9 +1048,10 @@ end
 resources :taxon_name_relationships do
   concerns [:data_routes]
   collection do
-    get :type_relationships, {format: :json}
-    get :taxon_name_relationship_types, {format: :json}
+    get :type_relationships, defaults: {format: :json}
+    get :taxon_name_relationship_types, defaults: {format: :json}
     match :filter, to: 'taxon_name_relationships#index', via: [:get, :post]
+    patch :batch_update
   end
 end
 
@@ -979,6 +1068,6 @@ end
 resources :type_materials do
   concerns [:data_routes]
   collection do
-    get :type_types, {format: :json}
+    get :type_types, defaults: {format: :json}
   end
 end

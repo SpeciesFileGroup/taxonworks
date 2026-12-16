@@ -40,7 +40,7 @@ class CollectionObjectsController < ApplicationController
       current_respository: Repository,
       collecting_event: CollectingEvent,
       taxon_determinations: TaxonDetermination })
-      .merge( dwc_occurrence:  DwcOccurrence.target_columns.inject({}){|hsh,p| hsh[p] = nil; hsh}.delete_if{|k,v| k =~ /(_id|_type)\z/} )
+      .merge( dwc_occurrence:  DwcOccurrence.target_occurrence_columns.inject({}){|hsh,p| hsh[p] = nil; hsh}.delete_if{|k,v| k =~ /(_id|_type)\z/} )
       .merge( CollectionObject.core_attributes.inject({}){|hsh,p| hsh[p] = nil; hsh})
       .merge(
         identifiers: nil,
@@ -133,14 +133,14 @@ class CollectionObjectsController < ApplicationController
         o.get_dwc_occurrence
       end
     end
-    render json: o.dwc_occurrence_attributes
+    render json: helpers.format_dwc_occurrence_attributes_for_ui(o.dwc_occurrence_attributes)
   end
 
   # GET /collection_objects/123/dwc_compact
   # !! Never recalculates !!
   def dwc_compact
     # Batch imports delay the indexing, so we need to be able to respond empty as well
-    render json:  @collection_object.dwc_occurrence&.dwc_json || {}
+    render json: helpers.format_dwc_occurrence_attributes_for_ui(@collection_object.dwc_occurrence&.dwc_json || {})
   end
 
   # Intent is DWC fields + quick summary fields for reports
@@ -218,7 +218,7 @@ class CollectionObjectsController < ApplicationController
         format.json { render action: 'show', status: :created, location: @collection_object.metamorphosize }
       else
         format.html { render action: 'new' }
-        format.json { render json: @collection_object.errors, status: :unprocessable_entity }
+        format.json { render json: @collection_object.errors, status: :unprocessable_content }
       end
     end
   end
@@ -233,7 +233,7 @@ class CollectionObjectsController < ApplicationController
         format.json { render :show, status: :ok, location: @collection_object }
       else
         format.html { render action: 'edit' }
-        format.json { render json: @collection_object.errors, status: :unprocessable_entity }
+        format.json { render json: @collection_object.errors, status: :unprocessable_content }
       end
     end
   end
@@ -248,7 +248,7 @@ class CollectionObjectsController < ApplicationController
         format.json { head :no_content }
       else
         format.html { destroy_redirect @collection_object, notice: 'CollectionObject was not destroyed, ' + @collection_object.errors.full_messages.join('; ') }
-        format.json { render json: @collection_object.errors, status: :unprocessable_entity }
+        format.json { render json: @collection_object.errors, status: :unprocessable_content }
       end
     end
   end
@@ -407,7 +407,7 @@ class CollectionObjectsController < ApplicationController
     if c = CollectionObject.batch_update_dwc_occurrence(params)
       render json: c.to_json, status: :ok
     else
-      render json: {}, status: :unprocessable_entity
+      render json: {}, status: :unprocessable_content
     end
   end
 
@@ -416,10 +416,13 @@ class CollectionObjectsController < ApplicationController
     if c = CollectionObject.batch_update(
         preview: params[:preview],
         collection_object: collection_object_params.merge(by: sessions_current_user_id),
-        collection_object_query: params[:collection_object_query])
+        collection_object_query: params[:collection_object_query],
+        user_id: sessions_current_user_id,
+        project_id: sessions_current_project_id
+      )
       render json: c.to_json, status: :ok
     else
-      render json: {}, status: :unprocessable_entity
+      render json: {}, status: :unprocessable_content
     end
   end
 
@@ -472,6 +475,9 @@ class CollectionObjectsController < ApplicationController
         roles_attributes: [:id, :_destroy, :type, :organization_id, :person_id, :position, person_attributes: [:last_name, :first_name, :suffix, :prefix]],
         otu_attributes: [:id, :_destroy, :name, :taxon_name_id]
       ],
+      type_materials_attributes: [
+        :id, :type_type, :protonym_id
+      ],
       biocuration_classifications_attributes: [
         :id, :_destroy, :biocuration_class_id
       ]
@@ -500,7 +506,7 @@ class CollectionObjectsController < ApplicationController
 
   # An experiment to balance query/rendering times vs. extend[] requests
   # Likely suggests we need some fundamental changes.
-  # @param CollectionObject::Filter.new() instance
+  # @param collection_objects [Scope] a CollectionObject::Filter.new() result
   def add_includes_to_filter_result(collection_objects)
     a = %i(identifiers dwc_occurrence repository current_repository)
 

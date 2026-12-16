@@ -25,32 +25,84 @@ describe Queries::Otu::Filter, type: :model, group: [:geo, :collection_objects, 
     expect(q.all).to contain_exactly(d.otu)
   end
 
-  # confidences query concern
-  specify '#confidence_level_id' do
-    l = FactoryBot.create(:valid_confidence_level)
-    c = FactoryBot.create(:valid_confidence, confidence_level: l, confidence_object: o1)
-    q.confidence_level_id = l.id
+  specify '#asserted_environment_query_facet' do
+    FactoryBot.create(:asserted_environment, uri_label: 'temperate forest biome', asserted_environment_object: o1)
+    o2
+
+    q = Queries::Otu::Filter.new(
+      asserted_environment_query: {uri_label: 'temperate forest biome'}
+    )
     expect(q.all).to contain_exactly(o1)
   end
 
-  specify '#without_confidence_level_id' do
-    l = FactoryBot.create(:valid_confidence_level)
-    c = FactoryBot.create(:valid_confidence, confidence_level: l, confidence_object: o1)
-    q.without_confidence_level_id = l.id
-    expect(q.all).to contain_exactly(o2)
+  context '#dwc_occurrences' do
+    specify 'true via CollectionObject' do
+      s = Specimen.create!
+      s.taxon_determinations << TaxonDetermination.new(otu: o1)
+      s.reload.set_dwc_occurrence # simulate background job updating otu_id
+      o2
+      q.dwc_occurrences = true
+      expect(q.all).to contain_exactly(o1)
+    end
+
+    specify 'true via AssertedDistribution' do
+      FactoryBot.create(:valid_asserted_distribution, asserted_distribution_object: o1)
+      o2
+      q.dwc_occurrences = true
+      expect(q.all).to contain_exactly(o1)
+    end
+
+    specify 'true via FieldOccurrence' do
+      fo = FactoryBot.create(:valid_field_occurrence)
+      TaxonDetermination.create!(otu: o1, taxon_determination_object: fo)
+      fo.reload.set_dwc_occurrence # simulate background job updating otu_id
+      o2
+      q.dwc_occurrences = true
+      expect(q.all).to contain_exactly(o1)
+    end
+
+    specify 'false' do
+      s = Specimen.create!
+      s.taxon_determinations << TaxonDetermination.new(otu: o1)
+      s.reload.set_dwc_occurrence # simulate background job updating otu_id
+      q.dwc_occurrences = false
+      expect(q.all).to contain_exactly(o2)
+    end
   end
 
-  specify '#with_confidence_level true' do
-    c = FactoryBot.create(:valid_confidence, confidence_object: o1)
-    q.confidences = true
-    expect(q.all).to contain_exactly(o1)
+  context '#genus_name' do
+    let!(:root) { FactoryBot.create(:root_taxon_name) }
+    let!(:g) { Protonym.create!(name: 'Aus', parent: root, rank_class: Ranks.lookup(:iczn, :genus)) }
+    let!(:s) { Protonym.create!(name: 'bus', parent: g, rank_class: Ranks.lookup(:iczn, :species)) }
+
+    let!(:o1) { Otu.create!(taxon_name: g, name: 'code1') }
+    let!(:o2) { Otu.create!(name: 'code2') }
+
+    specify 'exact match' do
+      q.genus_name = 'Aus'
+      expect(q.all).to contain_exactly(o1)
+    end
+
+    specify 'no match' do
+      q.genus_name = 'Bus'
+      expect(q.all).to be_empty
+    end
+
+    specify 'restricted to genus rank' do
+      s.update_column(:cached, 'Aus') # fake a non-genus rank name colliding with the genus string
+      Otu.create!(taxon_name: s, name: 'code3')
+
+      q.genus_name = 'Aus'
+      expect(q.all).to contain_exactly(o1)
+    end
+
+    specify 'blank is a no-op' do
+      q.genus_name = nil
+      expect(q.all).to contain_exactly(o1, o2)
+    end
   end
 
-  specify '#with_confidence_level false' do
-    c = FactoryBot.create(:valid_confidence, confidence_object: o1)
-    q.confidences = false
-    expect(q.all).to contain_exactly(o2)
-  end
+  # Confidences query concern specs have moved to spec/lib/queries/concerns/confidences_spec.rb
 
   context '#coordinatify' do
     # TODO: unify with OTU as a include
@@ -221,6 +273,21 @@ describe Queries::Otu::Filter, type: :model, group: [:geo, :collection_objects, 
     e = FactoryBot.create(:valid_extract, origin: o1)
     q.extract_query = ::Queries::Extract::Filter.new(extract_id: e.id)
     o2
+    expect(q.all).to contain_exactly(o1)
+  end
+
+  specify '#anatomical_part_query' do
+    ap = FactoryBot.create(:valid_anatomical_part, ancestor: o1)
+    q.anatomical_part_query = ::Queries::AnatomicalPart::Filter.new(anatomical_part_id: ap.id)
+    o2
+    expect(q.all).to contain_exactly(o1)
+  end
+
+  specify '#anatomical_part_query ignores a non-AnatomicalPart descendant with a colliding id' do
+    ap = FactoryBot.create(:valid_anatomical_part, ancestor: o1)
+    FactoryBot.create(:valid_extract, origin: o2, id: ap.id)
+
+    q.anatomical_part_query = ::Queries::AnatomicalPart::Filter.new(anatomical_part_id: ap.id)
     expect(q.all).to contain_exactly(o1)
   end
 
@@ -437,6 +504,99 @@ describe Queries::Otu::Filter, type: :model, group: [:geo, :collection_objects, 
     q.biological_association_id = [b1.id]
     q.historical_determinations = true
     expect(q.all).to contain_exactly(o1)
+  end
+
+  specify '#biological_relationship_id' do
+    br1 = FactoryBot.create(:valid_biological_relationship)
+    br2 = FactoryBot.create(:valid_biological_relationship)
+
+    FactoryBot.create(
+      :valid_biological_association,
+      biological_relationship: br1,
+      biological_association_subject: o1,
+      biological_association_object: o2)
+
+    FactoryBot.create(
+      :valid_biological_association,
+      biological_relationship: br2,
+      biological_association_subject: o2)
+
+    q.biological_relationship_id = [br1.id]
+    expect(q.all).to contain_exactly(o1, o2)
+  end
+
+  specify '#biological_relationship_id array' do
+    br1 = FactoryBot.create(:valid_biological_relationship)
+    br2 = FactoryBot.create(:valid_biological_relationship)
+    br3 = FactoryBot.create(:valid_biological_relationship)
+    o3 = Otu.create!(name: 'Ghi 3')
+    s = Specimen.create!
+
+    FactoryBot.create(:valid_biological_association, biological_relationship: br1, biological_association_subject: o1, biological_association_object: s)
+    FactoryBot.create(:valid_biological_association, biological_relationship: br2, biological_association_subject: o2, biological_association_object: s)
+    FactoryBot.create(:valid_biological_association, biological_relationship: br3, biological_association_subject: o3, biological_association_object: s)
+
+    q.biological_relationship_id = [br1.id, br2.id]
+    expect(q.all).to contain_exactly(o1, o2)
+  end
+
+  specify '#biological_relationship_id via CollectionObject' do
+    br = FactoryBot.create(:valid_biological_relationship)
+    s1 = Specimen.create!
+    s1.taxon_determinations << TaxonDetermination.new(otu: o1)
+
+    FactoryBot.create(
+      :valid_biological_association,
+      biological_relationship: br,
+      biological_association_subject: s1,
+      biological_association_object: o2)
+
+    q.biological_relationship_id = [br.id]
+    expect(q.all).to contain_exactly(o1, o2)
+  end
+
+  specify '#biological_relationship_id via FieldOccurrence' do
+    br = FactoryBot.create(:valid_biological_relationship)
+    fo = FactoryBot.create(:valid_field_occurrence)
+    fo.taxon_determinations << TaxonDetermination.new(otu: o1)
+
+    FactoryBot.create(
+      :valid_biological_association,
+      biological_relationship: br,
+      biological_association_subject: o2,
+      biological_association_object: fo)
+
+    q.biological_relationship_id = [br.id]
+    expect(q.all).to contain_exactly(o1, o2)
+  end
+
+  specify '#biological_relationship_id via AnatomicalPart' do
+    br = FactoryBot.create(:valid_biological_relationship)
+    ap = FactoryBot.create(:valid_anatomical_part, taxon_determination_otu: o1)
+
+    FactoryBot.create(
+      :valid_biological_association,
+      biological_relationship: br,
+      biological_association_subject: o2,
+      biological_association_object: ap)
+
+    q.biological_relationship_id = [br.id]
+    expect(q.all).to contain_exactly(o1, o2)
+  end
+
+  specify '#exclude_taxon_name_relationship' do
+    br1 = FactoryBot.create(:valid_biological_relationship)
+    br2 = FactoryBot.create(:valid_biological_relationship)
+    o3 = Otu.create!(name: 'Ghi 3')
+    o4 = Otu.create!(name: 'Jkl 4')
+    o5 = Otu.create!(name: 'Mno 5')
+
+    FactoryBot.create(:valid_biological_association, biological_relationship: br1, biological_association_subject: o1, biological_association_object: o2)
+    FactoryBot.create(:valid_biological_association, biological_relationship: br2, biological_association_subject: o3, biological_association_object: o4)
+
+    q.biological_relationship_id = [br1.id]
+    q.exclude_taxon_name_relationship = true
+    expect(q.all).to contain_exactly(o3, o4, o5)
   end
 
   specify 'collecting_event_id' do

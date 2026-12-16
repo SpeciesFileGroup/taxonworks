@@ -14,7 +14,7 @@
 #   @return [String, nil]
 #      The token is not intended to be private.  Generating one is akin to indicating that your project's data are public, and they will be exposed in the general API to all.  The token is primarily for tracking "anonymous" use.
 #
-# @!data_curation_issue_tracker_url
+# @!attribute data_curation_issue_tracker_url
 #   @return [String, nil]
 #     The URL to an accessible issue tracker (e.g. Github repo issues) specific to data curation issues.
 #
@@ -34,6 +34,7 @@ class Project < ApplicationRecord
   # The intent is to use  `delete_all` for speed. This means
   # that callbacks are *not* fired (associated destroys).
   MANIFEST = %w{
+     News
      Observation
      CitationTopic
      Citation
@@ -41,13 +42,15 @@ class Project < ApplicationRecord
      CharacterState
      AlternateValue
      DataAttribute
-     TaggedSectionKeyword
      Tag
      Confidence
      Role
      Label
+     CompositionItem
+     Composition
      Attribution
      DwcOccurrence
+     BiologicalAssociationIndex
      ProtocolRelationship
      Protocol
      SqedDepiction
@@ -59,7 +62,9 @@ class Project < ApplicationRecord
      CollectionObjectObservation
      DerivedCollectionObject
      PinboardItem
+     AnatomicalPart
      AssertedDistribution
+     AssertedEnvironment
      BiocurationClassification
      BiologicalRelationshipType
      BiologicalAssociationsBiologicalAssociationsGraph
@@ -79,8 +84,7 @@ class Project < ApplicationRecord
      LeadItem
      LoanItem
      Loan
-     OtuPageLayoutSection
-     OtuPageLayout
+     ProjectOrganization
      ProjectSource
      TaxonDetermination
      TypeMaterial
@@ -126,12 +130,19 @@ class Project < ApplicationRecord
     *PROJECT_DOWNLOAD_PREFERENCES_PATH, 'eml'
   ].freeze
 
+  ANATOMICAL_PARTS_ONTOLOGIES_PATH = [
+    'anatomical_parts', 'ontologies'
+  ].freeze
+
   has_many :project_members, dependent: :restrict_with_error
 
   has_many :users, through: :project_members
 
-  has_many :project_sources, inverse_of: :projects, dependent: :restrict_with_error
+  has_many :project_sources, inverse_of: :project, dependent: :restrict_with_error
   has_many :sources, inverse_of: :projects, through: :project_sources
+
+  has_many :project_organizations, inverse_of: :project, dependent: :destroy
+  has_many :organizations, inverse_of: :projects, through: :project_organizations
 
   before_save :generate_api_access_token, if: :set_new_api_access_token
   before_save :destroy_api_access_token, if: -> { self.clear_api_access_token}
@@ -231,7 +242,7 @@ class Project < ApplicationRecord
       max_age: complete_dwc_download_max_age,
       is_public: complete_dwc_download_is_public?,
       extensions: complete_dwc_download_extensions,
-      predicates: complete_dwc_download_predicates,
+      predicates_and_internal_values: complete_dwc_download_predicates_and_internal_values,
       eml_preferences: {
         dataset:,
         additional_metadata:
@@ -322,7 +333,7 @@ class Project < ApplicationRecord
   def complete_dwc_download_extensions
     prefs = preferences_for(PROJECT_DOWNLOAD_PREFERENCES_PATH)
     if prefs
-      prefs['extensions']
+      prefs['extensions'] || []
     else
       []
     end
@@ -337,20 +348,106 @@ class Project < ApplicationRecord
     save!
   end
 
-  def complete_dwc_download_predicates
+  def complete_dwc_download_predicates_and_internal_values
     prefs = preferences_for(PROJECT_DOWNLOAD_PREFERENCES_PATH)
     if prefs
-      prefs['predicates']
+      prefs['predicates'] || {}
     else
-      []
+      {}
     end
   end
 
-  def set_complete_dwc_download_predicates(predicates)
+  def set_complete_dwc_download_predicates_and_internal_values(predicates_and_internal_values)
     prefs = preferences_for(PROJECT_DOWNLOAD_PREFERENCES_PATH)
-    prefs['predicates'] = predicates
+    # (Historical oversight that this pref wasn't named
+    # 'predicates_and_internal_values')
+    prefs['predicates'] = predicates_and_internal_values
 
     save!
+  end
+
+  # Merge another project into this project
+  #
+  # Merges all data from project_to_merge into this project, handling validation
+  # conflicts, maintaining data integrity, and preserving complex relationships.
+  #
+  # After successful merge, project_to_merge will be empty (except its Root
+  # TaxonName).
+  #
+  # @param project_to_merge [Project] The project to merge from (will be emptied
+  #   of data)
+  # @param root_taxon_name_id [Integer, nil] Optional ID of TaxonName in this
+  #   project to use as parent for merged TaxonName hierarchy. If nil, uses this
+  #   project's root.
+  # @param preview [Boolean] If true, performs dry-run and rolls back all
+  #   changes (default: true)
+  # @param skip_cached_rebuild [Boolean] If true, skips rebuilding cached fields
+  #   (default: false)
+  #
+  # @return [Hash] Detailed results including statistics, errors, and per-model
+  #   details
+  #
+  # @example Basic merge with preview
+  #   result = target_project.unify(source_project, preview: true)
+  #   puts result[:statistics][:total_records]
+  #
+  # @example Actual merge with custom TaxonName root
+  #   genus = target_project.taxon_names.find_by(name: 'Aus')
+  #   result = target_project.unify(source_project,
+  #     root_taxon_name_id: genus.id,
+  #     preview: false
+  #   )
+  #
+  def unify(
+    project_to_merge, root_taxon_name_id: nil, preview: true, user_id: nil,
+    on_model_migrated: nil, skip_cached_rebuild: false
+  )
+    raise ArgumentError, 'user_id is required for unification (needed to set updated_by_id on migrated records)' if user_id.nil?
+
+    service = ProjectUnification::Service.new(
+      source_project: project_to_merge,
+      target_project: self,
+      options: {
+        root_taxon_name_id: root_taxon_name_id,
+        preview: preview,
+        user_id: user_id,
+        skip_cached_rebuild: skip_cached_rebuild,
+        on_model_migrated: on_model_migrated
+      }
+    )
+
+    service.unify
+  end
+
+  def complete_dwc_download_predicates
+    prefs = complete_dwc_download_predicates_and_internal_values.dup
+    return {} unless prefs.present?
+
+    prefs.delete('taxonworks_extension_methods')
+    prefs
+  end
+
+  def complete_dwc_download_internal_values
+    prefs = complete_dwc_download_predicates_and_internal_values
+    return [] unless prefs.present?
+
+    prefs['taxonworks_extension_methods'] || []
+  end
+
+  def set_anatomical_parts_ontologies(ontologies)
+    prefs = preferences_for(ANATOMICAL_PARTS_ONTOLOGIES_PATH)
+    prefs['ontologies'] = ontologies
+
+    save!
+  end
+
+  def anatomical_parts_ontology_preferences
+    prefs = preferences_for(ANATOMICAL_PARTS_ONTOLOGIES_PATH)
+    if prefs
+      prefs['ontologies'] || []
+    else
+      []
+    end
   end
 
   protected
@@ -368,6 +465,14 @@ class Project < ApplicationRecord
 
   def destroy_api_access_token
     self.api_access_token = nil
+    self.class.api_access_token_destroyed
+  end
+
+  def self.api_access_token_destroyed
+    # TODO: call watchers instead(?)
+    Download.descendants.each do |subclass|
+      subclass.project_api_access_token_destroyed if subclass.respond_to?(:project_api_access_token_destroyed)
+    end
   end
 
   # @param path [Array] like EML_PREFERENCES_PATH.

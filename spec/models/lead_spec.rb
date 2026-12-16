@@ -8,6 +8,38 @@ RSpec.describe Lead, type: :model do
 
   let(:lead) { FactoryBot.create(:valid_lead) }
 
+  specify '#is_virtual true means text is not required' do
+    l = Lead.new(
+      parent: lead,
+      text: nil,
+      is_virtual: true,
+      otu: FactoryBot.create(:valid_otu)
+    )
+    expect(l.valid?).to be_truthy
+  end
+
+  specify '#is_virtual root Lead is valid without text' do
+    l = Lead.new(
+      text: 'Virtual key root',
+      is_virtual: true,
+      otu: FactoryBot.create(:valid_otu)
+    )
+    expect(l.valid?).to be_truthy
+  end
+
+  specify '#is_virtual and many OTUs on lead' do
+    %w{A B C D E}.each do |n|
+      l = Lead.create!(
+        parent: lead,
+        text: nil,
+        is_virtual: true,
+        otu: FactoryBot.create(:valid_otu, name: n)
+      )
+    end
+
+    expect(lead.reload.children.size).to eq(5)
+  end
+
   specify '#destroy_children destroys when one child' do
     FactoryBot.create(:valid_lead, parent: lead)
     lead.reload.destroy_children
@@ -56,6 +88,50 @@ RSpec.describe Lead, type: :model do
     lead.reload.insert_couplet
 
     expect(bl.reload.position).to be < br.reload.position
+  end
+
+  specify '#reset_lead_items consolidates onto rightmost child when creation order is reversed' do
+    parent = FactoryBot.create(:valid_lead)
+    right = parent.children.create!(text: 'right')
+    left = parent.children.create!(text: 'left')
+
+    parent.reorder_children([1, 0])
+    parent.reload
+    left.reload
+    right.reload
+
+    expect(right.id).to be < left.id
+    expect(parent.children.order(:position).first).to eq(left)
+    expect(parent.children.order(:position).last).to eq(right)
+
+    otu1 = FactoryBot.create(:valid_otu)
+    otu2 = FactoryBot.create(:valid_otu)
+    FactoryBot.create(:valid_lead_item, lead: left, otu: otu1)
+    FactoryBot.create(:valid_lead_item, lead: right, otu: otu2)
+
+    parent.reset_lead_items
+
+    expect(left.reload.lead_items.count).to eq(0)
+    expect(right.reload.lead_items.pluck(:otu_id))
+      .to contain_exactly(otu1.id, otu2.id)
+  end
+
+  specify '#reset_lead_items excludes otus already on target' do
+    parent = FactoryBot.create(:valid_lead)
+    right = parent.children.create!(text: 'right')
+    left = parent.children.create!(text: 'left')
+
+    parent.reorder_children([1, 0])
+    parent.reload
+
+    shared_otu = FactoryBot.create(:valid_otu)
+    FactoryBot.create(:valid_lead_item, lead: left, otu: shared_otu)
+    FactoryBot.create(:valid_lead_item, lead: right, otu: shared_otu)
+
+    parent.reset_lead_items
+
+    expect(left.reload.lead_items.count).to eq(0)
+    expect(right.reload.lead_items.where(otu_id: shared_otu.id).count).to eq(1)
   end
 
   specify '#node_position of root' do
@@ -182,6 +258,33 @@ RSpec.describe Lead, type: :model do
       expect(q.first.otus_count).to eq(2)
     end
 
+    specify 'otus_count includes lead_items' do
+      ids = lead.insert_couplet
+      otu1 = FactoryBot.create(:valid_otu)
+      otu2 = FactoryBot.create(:valid_otu)
+      otu3 = FactoryBot.create(:valid_otu)
+
+      lead.update!(otu_id: otu1.id)
+      child = Lead.find(ids[0])
+      FactoryBot.create(:valid_lead_item, lead: child, otu: otu2)
+      FactoryBot.create(:valid_lead_item, lead: child, otu: otu3)
+
+      q = Lead.roots_with_data(project_id)
+      expect(q.first.otus_count).to eq(3)
+    end
+
+    specify 'otus_count does not double-count otus on both lead and lead_items' do
+      ids = lead.insert_couplet
+      otu = FactoryBot.create(:valid_otu)
+
+      child = Lead.find(ids[0])
+      child.update!(otu_id: otu.id)
+      FactoryBot.create(:valid_lead_item, lead: child, otu: otu)
+
+      q = Lead.roots_with_data(project_id)
+      expect(q.first.otus_count).to eq(1)
+    end
+
     specify 'returns correct key_updated_at' do
       child = FactoryBot.create(:valid_lead)
       lead.add_child(child)
@@ -224,6 +327,31 @@ RSpec.describe Lead, type: :model do
       expect(q.first.key_updated_by).to eq(child_updated_by_name)
     end
 
+    specify 'stays discoverable via is_public filtering after editing a child' do
+      root = FactoryBot.create(:valid_lead, is_public: true)
+      child = FactoryBot.create(:valid_lead)
+      root.add_child(child)
+
+      # Editing a non-root node must not change the root's own is_public
+      # (which stays true), even though it changes key_updated_at/by.
+      child.update!(text: 'new text')
+
+      q = Lead.roots_with_data(project_id).where(is_public: true)
+      expect(q.map(&:id)).to include(root.id)
+    end
+
+    specify 'stays discoverable via is_public filtering after editing a child of a virtual root' do
+      root = FactoryBot.create(:valid_lead, is_virtual: true, is_public: true)
+      child = FactoryBot.create(:valid_lead, parent: root, is_virtual: true, text: nil)
+
+      # Editing a non-root node must not change the root's own is_public
+      # (which stays true), even though it changes key_updated_at/by.
+      child.update!(text: 'new text')
+
+      q = Lead.roots_with_data(project_id, false, is_virtual: true).where(is_public: true)
+      expect(q.map(&:id)).to include(root.id)
+    end
+
     specify "doesn't pre-load otus when you don't tell it to" do
       otu = FactoryBot.create(:valid_otu)
 
@@ -242,6 +370,79 @@ RSpec.describe Lead, type: :model do
       expect(q.first.association(:otu).loaded?).to be(true)
     end
 
+    specify 'returns otus_count for a virtual root, scoped to the given ids' do
+      root = FactoryBot.create(:valid_lead, is_virtual: true)
+      other_root = FactoryBot.create(:valid_lead, is_virtual: true)
+
+      otu1 = FactoryBot.create(:valid_otu)
+      otu2 = FactoryBot.create(:valid_otu)
+      FactoryBot.create(:valid_lead, parent: root, is_virtual: true, otu: otu1, text: nil)
+      FactoryBot.create(:valid_lead, parent: root, is_virtual: true, otu: otu2, text: nil)
+      FactoryBot.create(:valid_lead, parent: other_root, is_virtual: true, otu: otu1, text: nil)
+
+      q = Lead.roots_with_data(project_id, false, is_virtual: true).where(id: [root.id])
+      expect(q.map(&:id)).to eq([root.id])
+      expect(q.first.otus_count).to eq(2)
+    end
+
+    specify 'returns correct key_updated_by_id for a virtual root' do
+      # The update we'll do on a child later will be as Current.user_id, so
+      # create a root with a different updated_by_id so we can differentiate.
+      user2 = FactoryBot.create(:valid_user)
+      root = FactoryBot.create(:valid_lead, is_virtual: true, updated_by_id: user2.id)
+      child = FactoryBot.create(:valid_lead, parent: root, is_virtual: true, text: nil)
+
+      # Updates as Current.user_id (not as user2)
+      child.update!(text: 'new text')
+
+      q = Lead.roots_with_data(project_id, false, is_virtual: true).where(id: [root.id])
+      expect(root.updated_by_id).to eq(user2.id)
+      expect(q.first.key_updated_by_id).to eq(Current.user_id)
+    end
+  end
+
+  context '::child_descendant_lead_item_flags' do
+    specify 'returns child ids with descendant leaves having more than one lead_item' do
+      root = FactoryBot.create(:valid_lead)
+      child_with_items = FactoryBot.create(:valid_lead, parent: root)
+      child_without_items = FactoryBot.create(:valid_lead, parent: root)
+
+      leaf_with_two_items = FactoryBot.create(:valid_lead, parent: child_with_items)
+      leaf_with_one_item = FactoryBot.create(:valid_lead, parent: child_without_items)
+
+      otu1 = FactoryBot.create(:valid_otu)
+      otu2 = FactoryBot.create(:valid_otu)
+      otu3 = FactoryBot.create(:valid_otu)
+
+      FactoryBot.create(:valid_lead_item, lead: leaf_with_two_items, otu: otu1)
+      FactoryBot.create(:valid_lead_item, lead: leaf_with_two_items, otu: otu2)
+      FactoryBot.create(:valid_lead_item, lead: leaf_with_one_item, otu: otu3)
+
+      flags = Lead.child_descendant_lead_item_flags(
+        children: [child_with_items, child_without_items],
+        root:
+      )
+
+      expect(flags).to eq(
+        child_with_items.id => true,
+        child_without_items.id => false
+      )
+    end
+
+    specify 'returns empty hash when no descendant leaves have lead_items' do
+      root = FactoryBot.create(:valid_lead)
+      child1 = FactoryBot.create(:valid_lead, parent: root)
+      child2 = FactoryBot.create(:valid_lead, parent: root)
+      FactoryBot.create(:valid_lead, parent: child1)
+      FactoryBot.create(:valid_lead, parent: child2)
+
+      flags = Lead.child_descendant_lead_item_flags(
+        children: [child1, child2],
+        root:
+      )
+
+      expect(flags).to be(nil)
+    end
   end
 
   context 'with multiple couplets' do

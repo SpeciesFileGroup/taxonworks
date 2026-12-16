@@ -35,10 +35,12 @@ class Otu < ApplicationRecord
   include Shared::Confidences
   include Shared::Observations
   include Shared::BiologicalAssociations
+  include Shared::BiologicalAssociationIndexHooks
   include Shared::Conveyances
   include Shared::HasPapertrail
   include Shared::OriginRelationship
   include Shared::AssertedDistributions
+  include Shared::AssertedEnvironments
 
   include Shared::AutoUuid
   include Shared::Taxonomy
@@ -53,9 +55,9 @@ class Otu < ApplicationRecord
 
   include Shared::QueryBatchUpdate
 
-  is_origin_for 'Sequence', 'Extract', 'Sound'
+  is_origin_for 'Sequence', 'Extract', 'Sound', 'AnatomicalPart'
 
-  GRAPH_ENTRY_POINTS = [:asserted_distributions, :biological_associations, :common_names, :contents, :data_attributes, :observation_matrices].freeze
+  GRAPH_ENTRY_POINTS = [:asserted_distributions, :asserted_environments, :biological_associations, :common_names, :contents, :data_attributes, :observation_matrices, :origin_relationships].freeze
 
   belongs_to :taxon_name, inverse_of: :otus
 
@@ -70,10 +72,24 @@ class Otu < ApplicationRecord
   # TODO, move to infer BiologicalCollectionObject
   has_many :collection_objects, through: :taxon_determinations, source: :taxon_determination_object, inverse_of: :otus, source_type: 'CollectionObject'
   has_many :field_occurrences, through: :taxon_determinations, source: :taxon_determination_object, inverse_of: :otus, source_type: 'FieldOccurrence'
+  #
+  has_many :current_taxon_determinations,
+    -> { where(position: 1) },
+    class_name: 'TaxonDetermination',
+    inverse_of: :otu
+  has_many :current_collection_objects,
+    through: :current_taxon_determinations,
+    source: :taxon_determination_object,
+    source_type: 'CollectionObject'
+  has_many :current_field_occurrences,
+    through: :current_taxon_determinations,
+    source: :taxon_determination_object,
+    source_type: 'FieldOccurrence'
 
   has_many :type_materials, through: :protonym
 
-  # TODO: no longer true since they can come through Otu as well
+  # TODO: no longer true since they can come through Otu and AnatomicalPart as
+  # well
   has_many :extracts, through: :collection_objects, source: :extracts
   has_many :sequences, through: :extracts, source: :derived_sequences
 
@@ -95,11 +111,15 @@ class Otu < ApplicationRecord
   has_many :leads, inverse_of: :otu, dependent: :restrict_with_error
   has_many :lead_items, inverse_of: :otu, dependent: :destroy
 
+  has_many :anatomical_parts, foreign_key: :cached_otu_id, inverse_of: :origin_otu, dependent: :restrict_with_error
+
   scope :with_taxon_name_id, -> (taxon_name_id) { where(taxon_name_id:) }
   scope :with_name, -> (name) { where(name:) }
   scope :associated_with_key, -> (root_lead) {
-    joins(:leads)
-      .where(leads: { id: root_lead.self_and_descendants.map(&:id) })
+    lead_ids = root_lead.self_and_descendants.select(:id)
+
+    where(id: joins(:leads).where(leads: { id: lead_ids }).select(:id))
+      .or(where(id: joins(:lead_items).where(lead_items: { lead_id: lead_ids }).select(:id)))
       .distinct
   }
 
@@ -110,7 +130,7 @@ class Otu < ApplicationRecord
 
   accepts_nested_attributes_for :common_names, allow_destroy: true
 
-  # @return Scope
+  # @return [Scope]
   def self.alphabetically
     includes(:taxon_name).select('otus.*, taxon_names.cached').references(:taxon_names).order('taxon_names.cached ASC')
   end
@@ -192,6 +212,38 @@ class Otu < ApplicationRecord
     ids.uniq
   end
 
+  # @param name [String]
+  # @return [Array<String>, nil]
+  #   [genus_term, otu_term], or nil if `name` isn't exactly two whitespace-separated words
+  def self.split_morphospecies_name(name)
+    words = name.to_s.strip.split(/\s+/)
+    words.size == 2 ? words : nil
+  end
+
+  # Finds, or creates, the Otu for an exact "Genus otu_name" pair (e.g. a morphospecies
+  # code like "Tapinoma CASC_2231") - the genus must resolve to exactly one genus-rank
+  # TaxonName in the project.
+  # @param name [String]
+  # @param project_id [Integer]
+  # @param user_id [Integer]
+  # @return [Otu]
+  # @raise [ArgumentError] if `name` isn't a two-word genus+otu_name string, no genus
+  #   matches exactly, or more than one genus matches (homonyms)
+  def self.create_morphospecies_otu(name:, project_id:, user_id:)
+    genus_term, otu_term = split_morphospecies_name(name)
+    raise ArgumentError, "'#{name}' is not a two-word genus + otu name" if genus_term.nil?
+
+    genera = ::TaxonName.where(project_id:, cached: genus_term, rank_class: ::GENUS_ONLY_RANK_NAMES).to_a
+    raise ArgumentError, "No genus named '#{genus_term}' found" if genera.empty?
+    raise ArgumentError, "#{genera.size} genera named '#{genus_term}' found, ambiguous" if genera.size > 1
+
+    genus = genera.first
+    existing = Otu.find_by(project_id:, taxon_name_id: genus.id, name: otu_term)
+    return existing if existing
+
+    Otu.create!(project_id:, taxon_name_id: genus.id, name: otu_term, created_by_id: user_id, updated_by_id: user_id)
+  end
+
   # TODO: replace with filter
   # return [Scope] the Otus bound to that taxon name and its descendants
   def self.for_taxon_name(taxon_name)
@@ -233,9 +285,8 @@ class Otu < ApplicationRecord
 
   # Batch update
 
-  # @params params [Hash]
+  # @param params [Hash]
   #   { otu_query: {},
-  #     otu_filter_query: {},
   #     async_cutoff: 1
   #   }
   def self.batch_update(params)
@@ -245,6 +296,8 @@ class Otu < ApplicationRecord
       object_filter_params: params[:otu_query],
       object_params: params[:otu],
       preview: params[:preview],
+      user_id: params[:user_id],
+      project_id: params[:project_id]
     )
 
     a = request.filter
@@ -320,6 +373,7 @@ class Otu < ApplicationRecord
         when 'AssertedDistribution'
           t.project(t['asserted_distribution_object_id'].as('otu_id'),
                     t['updated_at']).from(t)
+            .where(t['asserted_distribution_object_type'].eq('Otu'))
             .where(t['updated_at'].gt( 1.week.ago ))
             .where(t['updated_by_id'].eq(user_id))
             .where(t['project_id'].eq(project_id))
@@ -346,7 +400,7 @@ class Otu < ApplicationRecord
     end
   end
 
-  # @params target [String] required, one of nil, `AssertedDistribution`, `Content`, `BiologicalAssociation`, 'TaxonDetermination'
+  # @param target [String] required, one of nil, `AssertedDistribution`, `Content`, `BiologicalAssociation`, 'TaxonDetermination'
   # @return [Hash] otus optimized for user selection
   def self.select_optimized(user_id, project_id, target = nil, ba_target = 'object')
     r = used_recently(user_id, project_id, target, ba_target)
@@ -355,15 +409,15 @@ class Otu < ApplicationRecord
 
     h = {
       quick: [],
-      pinboard: q.pinned_by(user_id).to_a,
+      pinboard: q.pinned_by(user_id).pinboard_ordered.to_a,
       recent: []
     }
 
     if target && !r.empty?
       h[:recent] = (
-        q.where(id: r.first(10) ).to_a +
+        q.where(id: r.first(10) ).sort_by { |o| r.index(o.id) || r.length } +
         q.where(created_by_id: user_id, created_at: 3.hours.ago..Time.now).order('updated_at DESC').limit(3).to_a
-      ).uniq.sort{|a,b| a.otu_name <=> b.otu_name}
+      ).uniq
       h[:quick] = (
         q.pinned_by(user_id).to_a +
         q.where(created_by_id: user_id, created_at: 3.hours.ago..Time.now).order('updated_at DESC').limit(1).to_a +
@@ -379,11 +433,46 @@ class Otu < ApplicationRecord
   end
 
   def current_collection_objects
-    collection_objects.where(taxon_determinations: {position: 1})
+    association(:current_collection_objects).reader
   end
 
   def current_field_occurrences
-    field_occurrences.where(taxon_determinations: {position: 1})
+    association(:current_field_occurrences).reader
+  end
+
+  # @return [ActiveRecord::Relation<FieldOccurrence>]
+  #   FieldOccurrences with is_absent=true whose current TaxonDetermination is this OTU
+  #   or an OTU whose taxon name is an ancestor of this OTU's taxon name.
+  #   Uses TaxonNameHierarchies closure table; includes self when taxon_name_id is present.
+  def absent_and_ancestor_absent_field_occurrences
+    if taxon_name_id.nil?
+      return field_occurrences.where(taxon_determinations: {position: 1}, is_absent: true)
+    end
+
+    FieldOccurrence
+      .joins(taxon_determinations: :otu)
+      .joins('JOIN taxon_names tn_fo ON tn_fo.id = otus.taxon_name_id')
+      .joins('JOIN taxon_name_hierarchies tnh_fo ON tnh_fo.ancestor_id = tn_fo.cached_valid_taxon_name_id')
+      .where(taxon_determinations: {position: 1})
+      .where(field_occurrences: {is_absent: true, project_id:})
+      .where('tnh_fo.descendant_id = ?', taxon_name_id)
+  end
+
+  # @return [ActiveRecord::Relation<AssertedDistribution>]
+  #   AssertedDistributions with is_absent=true whose asserted_distribution_object is this OTU
+  #   or an OTU whose taxon name is an ancestor of this OTU's taxon name.
+  #   Uses TaxonNameHierarchies closure table; includes self when taxon_name_id is present.
+  def absent_and_ancestor_absent_asserted_distributions
+    if taxon_name_id.nil?
+      return asserted_distributions.with_is_absent
+    end
+
+    AssertedDistribution
+      .joins("JOIN otus ON otus.id = asserted_distributions.asserted_distribution_object_id AND asserted_distributions.asserted_distribution_object_type = 'Otu'")
+      .joins('JOIN taxon_names tn_ad ON tn_ad.id = otus.taxon_name_id')
+      .joins('JOIN taxon_name_hierarchies tnh_ad ON tnh_ad.ancestor_id = tn_ad.cached_valid_taxon_name_id')
+      .where(asserted_distributions: {is_absent: true, project_id:})
+      .where('tnh_ad.descendant_id = ?', taxon_name_id)
   end
 
   # @return [Boolean]
@@ -406,7 +495,7 @@ class Otu < ApplicationRecord
 
   # TODO: needs spec
   # A convenience method to wrap coordinate_otus and descendant_of_taxon_name
-  # @return Scope
+  # @return [Scope]
   def coordinate_otus_with_children
     if taxon_name_id.nil?
       Otu.coordinate_otus(id)
@@ -550,6 +639,22 @@ class Otu < ApplicationRecord
 
   def dwc_occurrences
     ::Queries::DwcOccurrence::Filter.new(otu_id: id).all
+  end
+
+  # @return [ActiveRecord::Relation]
+  #   BiologicalAssociationIndex records where this Otu is subject or object
+  def biological_association_indices
+    BiologicalAssociationIndex.where('subject_id = ? AND subject_type = ?', id, self.class.base_class.name)
+      .or(BiologicalAssociationIndex.where('object_id = ? AND object_type = ?', id, self.class.base_class.name))
+  end
+
+  # @return [Boolean]
+  #   true if the OTU has no meaningful related data attached.
+  def unused?
+    # Otus are AutoUUID, so ignore UUID identifiers (but not others a user may
+    # have intentionally added).
+    identifiers.where.not("type LIKE 'Identifier::Global::Uuid%'").none? &&
+      ApplicationEnumeration.no_related_data?(self, ignore: [:identifiers, :uuids])
   end
 
   protected

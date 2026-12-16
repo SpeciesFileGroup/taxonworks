@@ -45,7 +45,7 @@ class AlternateValuesController < ApplicationController
         format.json { render action: :show, status: :created, location: @alternate_value.metamorphosize }
       else
         format.html { render 'new', notice: 'Alternate value was NOT successfully created.' }
-        format.json { render json: @alternate_value.errors, status: :unprocessable_entity }
+        format.json { render json: @alternate_value.errors, status: :unprocessable_content }
       end
     end
   end
@@ -60,7 +60,7 @@ class AlternateValuesController < ApplicationController
         format.json { render action: :show, status: :ok, location: @alternate_value.metamorphosize }
       else
         format.html { redirect_back(fallback_location: (request.referer || root_path), notice: 'Alternate value was NOT successfully updated.')}
-        format.json { render json: @alternate_value.errors, status: :unprocessable_entity }
+        format.json { render json: @alternate_value.errors, status: :unprocessable_content }
       end
     end
   end
@@ -112,6 +112,25 @@ class AlternateValuesController < ApplicationController
   # GET /alternate_values/:global_id/metadata
   def metadata
     @object = GlobalID::Locator.locate(params.require(:global_id))
+  end
+
+  # GET /api/v1/alternate_values
+  def api_index
+    @alternate_values = ::Queries::AlternateValue::Filter.new(
+      params.merge(project_id: sessions_current_project_id, api: true)
+    ).all
+      .order('alternate_values.id')
+      .page(params[:page])
+      .per(params[:per])
+    render '/alternate_values/api/v1/index'
+  end
+
+  # GET /api/v1/alternate_values/:id
+  def api_show
+    @alternate_value = AlternateValue
+      .where(project_id: [sessions_current_project_id, nil])
+      .find(params[:id])
+    render '/alternate_values/api/v1/show'
   end
 
   private

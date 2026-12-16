@@ -47,7 +47,7 @@ class TaxonNameRelationshipsController < ApplicationController
         format.json { render action: 'show', status: :created, location: @taxon_name_relationship.metamorphosize }
       else
         format.html { render action: 'new' }
-        format.json { render json: @taxon_name_relationship.errors, status: :unprocessable_entity }
+        format.json { render json: @taxon_name_relationship.errors, status: :unprocessable_content }
       end
     end
   end
@@ -63,7 +63,7 @@ class TaxonNameRelationshipsController < ApplicationController
         format.json { render :show, status: :ok, location: @taxon_name_relationship.metamorphosize }
       else
         format.html { render action: 'edit' }
-        format.json { render json: @taxon_name_relationship.errors, status: :unprocessable_entity }
+        format.json { render json: @taxon_name_relationship.errors, status: :unprocessable_content }
       end
     end
   end
@@ -78,7 +78,7 @@ class TaxonNameRelationshipsController < ApplicationController
         format.json { head :no_content}
       else
         format.html { destroy_redirect @taxon_name_relationship, notice: 'Taxon name relationship was not destroyed, ' + @taxon_name_relationship.errors.full_messages.join('; ') }
-        format.json { render json: @taxon_name_relationship.errors, status: :unprocessable_entity }
+        format.json { render json: @taxon_name_relationship.errors, status: :unprocessable_content }
       end
     end
   end
@@ -113,6 +113,20 @@ class TaxonNameRelationshipsController < ApplicationController
   # GET /taxon_name_relationships/taxon_name_relationship_types
   def taxon_name_relationship_types
     render json: TAXON_NAME_RELATIONSHIPS_JSON
+  end
+
+  # PATCH /taxon_name_relationships/batch_update.json
+  def batch_update
+    if r = TaxonNameRelationship.batch_update(
+        preview: params[:preview],
+        taxon_name_relationship: taxon_name_relationship_params,
+        taxon_name_relationship_query: params[:taxon_name_relationship_query],
+        user_id: sessions_current_user_id,
+        project_id: sessions_current_project_id)
+      render json: r.to_json, status: :ok
+    else
+      render json: {}, status: :unprocessable_content
+    end
   end
 
   # GET /api/v1/taxon_name_relationships

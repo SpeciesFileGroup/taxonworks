@@ -49,6 +49,7 @@
         </template>
       </VModal>
       <VBtn
+        v-if="showBottom"
         class="circle-button"
         circle
         color="radial"
@@ -62,7 +63,6 @@
       >
         <VIcon
           name="radialMassAnnotator"
-          :title="title"
           x-small
         />
       </VBtn>
@@ -89,6 +89,11 @@ defineOptions({
 })
 
 const props = defineProps({
+  showBottom: {
+    type: Boolean,
+    default: true
+  },
+
   disabled: {
     type: Boolean,
     default: false
@@ -143,4 +148,6 @@ onBeforeMount(() => {
     annotatorTypes.value = body
   })
 })
+
+defineExpose({ openRadialMenu: openRadialBatch })
 </script>

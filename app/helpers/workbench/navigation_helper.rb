@@ -5,28 +5,34 @@ module Workbench::NavigationHelper
 
   NO_NEW_FORMS = %w{Confidence Attribution ObservationMatrixRowItem ObservationMatrixColumnItem ObservationMatrixRow ObservationMatrixColumn Note Tag
   Citation Identifier DataAttribute AlternateValue TaxonNameClassification
-  GeographicArea ContainerItem ProtocolRelationship Download}.freeze
+  GeographicArea ContainerItem ProtocolRelationship Download ProjectOrganization}.freeze
 
   NOT_DATA_PATHS = %w{/project /administration /user}.freeze
 
   def class_navigation_json(klass)
     k = klass
-
     b = {}
-    %w{new edit home}.each do |t|
-      if OBJECT_RADIALS[k]
+    tasks = {}
+
+    if OBJECT_RADIALS[k]
+      %w{new edit home}.each do |t|
         if c = OBJECT_RADIALS[k][t]
-          b[t] = send(OBJECT_RADIALS[k][t] + '_path')
+          b[t] = send(c + '_path')
         end
+      end
+
+      if OBJECT_RADIALS[k]['tasks']
+        tasks = OBJECT_RADIALS[k]['tasks'].inject({}) { |hsh, t| hsh[t] = send(t + '_path'); hsh }
       end
     end
 
     return {
-     klass: k,
-     id: k.tableize.singularize + '_id',
-     tasks: OBJECT_RADIALS[k]['tasks'].inject({}){|hsh, t| hsh[t] = send(t + '_path'); hsh },
-     base: b
-   }
+      klass: k,
+      id: k.tableize.singularize + '_id',
+      resource_path: '/' + k.tableize,
+      tasks: tasks,
+      base: b
+    }
   end
 
   # Slideout panels
@@ -55,6 +61,7 @@ module Workbench::NavigationHelper
   end
 
   # @return [Boolean]
+  # TODO:  Should be IsData controller check, we don't want to maintain NOT_DATA_PATHS
   def on_workbench?
     !(request.path =~ /#{NOT_DATA_PATHS.join('|')}/)
   end
@@ -116,9 +123,9 @@ module Workbench::NavigationHelper
   def new_for_model_link(model)
     content = safe_join([
       content_tag(:span, '', class: 'icon', data: { icon: 'new' }),
-      'New'], 
+      'New'],
     '')
-    
+
     if NO_NEW_FORMS.include?(model.name)
       nil
     elsif model.name == 'ProjectSource'
@@ -131,7 +138,7 @@ module Workbench::NavigationHelper
   def list_for_model_link(model)
     content = safe_join([
       content_tag(:span, '', class: 'icon', data: { icon: 'list'}),
-      'List'], 
+      'List'],
     '')
 
     has_records = model.has_attribute?(:project_id) ? model.where(project_id: sessions_current_project_id).exists?  : model.any?
@@ -145,11 +152,10 @@ module Workbench::NavigationHelper
       ], ''), class: :disabled)
     end
   end
-
   def download_for_model_link(model)
     content = safe_join([
       content_tag(:span, '', class: 'icon', data: { icon: :download }),
-      'Download'], 
+      'Download'],
     '')
 
     if self.controller.respond_to?(:download)
@@ -190,7 +196,7 @@ module Workbench::NavigationHelper
   # Determine wether an edit or destroy route exists
   # Custom routes can be added per Class by adding
   # a corresponding `_string` postfixed method.
-  # @return String
+  # @return [String]
   def edit_object_path_string(object)
     default  = "edit_#{metamorphosize_if(object).class.base_class.name.underscore}_path"
     specific = default + '_string'
@@ -235,7 +241,7 @@ module Workbench::NavigationHelper
   def batch_load_link
     content = safe_join([
       content_tag(:span, '', class: 'icon', data: { icon: 'batch' }),
-      'Batch load'], 
+      'Batch load'],
     '')
 
     if self.controller.respond_to?(:batch_load)
@@ -269,26 +275,48 @@ module Workbench::NavigationHelper
     end
   end
 
-  # @return [<a> tag, nil]
-  #   a link to the related data page
-  def related_data_link_tag(object)
-    return nil if object.nil?
-    p = "related_#{member_base_path(metamorphosize_if(object))}_path"
-    content_tag(:li, link_to('Related data', send(p, object))) if controller.respond_to?(p)
-  end
-
   def a_to_z_links(targets = [])
     letters = targets.empty? ? ('A'..'Z') : ('A'..'Z').to_a & targets
     content_tag(:div, class: 'navigation-bar-left', id: 'alphabet_nav') do
-      content_tag(:ul, class: 'left_justified_navbar context-menu') do
-        letters.collect{|l| content_tag(:li, link_to("#{l}", "\##{l}")) }.join.html_safe
+      content_tag(:ul, class: 'left_justified_navbar') do
+        letters.collect{|l| content_tag(:li, link_to("#{l}", "\##{l}"), data: { turbolinks: :false }) }.join.html_safe
       end
     end
   end
 
   def title_tag
-    splash = request.path =~ /task/ ? request.path.demodulize.humanize : request.path.split('/')&.second&.humanize
-    content_tag(:title, ['TaxonWorks', splash].compact.join(' - ') )
+    splash =
+      if current_page?(root_path)
+        'Dashboard'
+      elsif request.path.include?('task')
+        request.path.demodulize.humanize
+      else
+        request.path.split('/')&.second&.humanize
+      end
+
+    project_name = sessions_current_project&.name || 'TaxonWorks'
+
+    content_tag(:title, [project_name, splash].compact.join(' - ') )
+  end
+
+
+  def header_path_tag
+    key = UserTasks::INDEXED_TASKS.keys.find do |k|
+      t = UserTasks::INDEXED_TASKS[k]
+      send(t.path) == request.path rescue false
+    end
+    task_name = UserTasks::INDEXED_TASKS[key]&.name
+    namespace      = controller.controller_path.split('/')&.first&.humanize
+    controller_label = controller.controller_name.humanize
+
+    label =
+      if namespace == controller_label
+        "/ #{namespace}"
+      else
+        "/ #{namespace} / #{task_name || controller_label}"
+      end
+
+    content_tag(:span, label)
   end
 
   def radial_navigation_tag(object, teleport = nil)

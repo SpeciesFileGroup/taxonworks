@@ -1,25 +1,160 @@
 module OtusHelper
   include RecordNavigationHelper
 
+  # # OTU labels
+  # def otu_tag(otu)
+  #   return nil if otu.nil?
+  #   a = []
+  #   a.push(content_tag(:span, otu.name, class: :otu_name))  if !otu.name.blank?
+
+  #   if otu.taxon_name
+  #     a.push "in" if !otu.name.blank?
+
+  #     b = [ content_tag(:span, full_original_taxon_name_tag(otu.taxon_name), class: :otu_written) ]
+
+  #     if !otu.taxon_name.is_valid?
+  #       b.push 'now'
+  #       b.push content_tag(:span, full_taxon_name_tag(otu.taxon_name.valid_taxon_name), class: :otu_current)
+  #     end
+
+  #     a.push content_tag(:span, b.join(' ').html_safe, class: :otu_taxon_name)
+  #     a.push taxon_name_type_short_tag(otu.taxon_name).html_safe
+  #   end
+  #
+  #   tag.span( a.flatten.compact.join(' ').html_safe, class: :otu_tag )
+  # end
+
   def otu_tag(otu)
     return nil if otu.nil?
-    a = otu_tag_elements(otu)
-    a.push taxon_name_type_short_tag(otu.taxon_name)
-    content_tag(:span, a.compact.join(' ').html_safe, class: :otu_tag)
+    return  tag.span(otu.name, class: :otu_tag) unless otu.taxon_name.present?
+
+    if otu.taxon_name.is_combination?
+      if otu.name?
+        tag.span(
+          [ h(otu.name),
+            tag.span(otu.taxon_name.cached_html&.html_safe, class: :otu_tag_taxon_name)
+          ].join(' ' + tag.em('==') + ' ').html_safe,
+        class: :otu_tag
+        )
+      else
+        tag.span(
+          (tag.span(otu.taxon_name.cached_html&.html_safe, class: :otu_tag_taxon_name) + ' ' + TaxonNamesHelper::COMBINATION_MARK).html_safe,
+          class: :otu_tag
+        )
+      end
+
+    else # protonym
+      if otu.taxon_name.is_valid?
+        if otu.name
+          tag.span(
+            [ tag.span(otu.taxon_name.cached_html&.html_safe, class: :otu_tag_taxon_name),
+              h(otu.name)
+            ].compact.join('&nbsp;').html_safe,
+          class: :otu_tag
+          )
+        else
+          tag.span(
+            tag.span(full_taxon_name_tag(otu.taxon_name), class: :otu_tag_taxon_name),
+            class: :otu_tag
+          )
+        end
+
+      else # invalid taxon name
+        tag.span(
+          [
+            [ tag.span(full_taxon_name_tag(otu.taxon_name), class: [:otu_tag_taxon_name, :otu_tag_taxon_name_invalid]),
+              ( otu.name ? h(otu.name) : nil )
+            ].compact.join('&nbsp;'),
+
+          tag.span(full_taxon_name_tag(otu.taxon_name.valid_taxon_name), class: :otu_tag_taxon_name)
+          ].join(' ' + tag.em('now') + ' ').html_safe,
+          class: :otu_tag
+        )
+
+      end
+    end
   end
 
   def label_for_otu(otu)
     return nil if otu.nil?
-    [otu.name,
-     label_for_taxon_name(otu.taxon_name)
-    ].compact.join(': ')
+    if otu.taxon_name
+      if otu.taxon_name.is_combination?
+
+        if otu.name?
+          [
+            otu.name,
+            label_for_taxon_name(otu.taxon_name)
+          ].compact.join(' == ').html_safe
+        else
+          label_for_taxon_name(otu.taxon_name) + ' [c]'
+        end
+
+      else # protonym
+        if otu.taxon_name.is_valid?
+
+          [ label_for_taxon_name(otu.taxon_name),
+            otu.name
+          ].compact.join(' ')
+
+        else # invalid taxon name
+          [
+            [ label_for_taxon_name(otu.taxon_name),
+              otu.name
+            ].compact.join(' '),
+
+            [ label_for_taxon_name(otu.taxon_name.valid_taxon_name),
+              otu.name
+            ].compact.join(' ')
+          ].join(' now ')
+
+        end
+      end
+
+    else
+      otu.name
+    end
   end
+
+  def otu_autocomplete_tag(otu, term = nil)
+    return nil if otu.nil?
+    mark_tag(otu_tag(otu), term)
+  end
+
+  alias_method :otu_autoselect_tag, :otu_autocomplete_tag
+
+  # # TODO: alias proper
+  # # HTML label for the autoselect dropdown (left-justified).
+  # def otu_autoselect_tag(otu, term = nil)
+  #   return nil if otu.nil?
+  #   mark_tag(otu_tag(otu), term)
+  # end
+
+  def otu_autoselect_info(otu)
+    return [] if otu.taxon_name_id.blank?
+    r = [ ]
+
+    t = otu.taxon_name
+
+    if t && t.is_protonym?
+      if t.is_genus_or_species_rank?
+        r.push taxon_name_original_combination_tag(t)
+      end
+
+    # if !t.is_valid?
+    #   r.push taxon_name_now_tag(t.valid_taxon_name)
+    # end
+    else
+      r.push t.type
+    end
+    r
+  end
+
 
   def otu_tag_elements(otu)
     return nil if otu.nil?
     [
-      ( otu.name ? content_tag(:span, otu.name, class: :otu_tag_otu_name, title: otu.id) : nil ),
-      ( otu.taxon_name ? content_tag(:span, full_taxon_name_tag(otu.taxon_name).html_safe, class: :otu_tag_taxon_name, title: otu.taxon_name.id) : nil)
+      ( otu.taxon_name ? tag.span(full_taxon_name_tag(otu.taxon_name).html_safe, class: :otu_tag_taxon_name, title: otu.taxon_name.id) : nil),
+      ( otu.name ? content_tag(:span, otu.name, class: :otu_tag_otu_name, title: otu.id) : nil )
     ].compact
   end
 
@@ -70,13 +205,15 @@ module OtusHelper
     (prefix_matches.sort + wildcard_matches.sort + non_matches.sort).join(', ')
   end
 
+  # DEPRECATE
   # @return [String]
   #    no HTML inside <input>
   def otu_autocomplete_selected_tag(otu)
-    return nil if otu.nil? || (otu.new_record? && !otu.changed?)
-    [otu.name,
-     Utilities::Strings.nil_wrap('[',taxon_name_autocomplete_selected_tag(otu.taxon_name), ']')&.html_safe
-    ].compact.join(' ')
+    return nil if otu.nil? || (otu.new_record? && !otu.changed?) # probably get rid of this
+    label_for_otu(otu)
+#   [otu.name,
+#    Utilities::Strings.nil_wrap('[',taxon_name_autocomplete_selected_tag(otu.taxon_name), ']')&.html_safe
+#   ].compact.join(' ')
   end
 
   def otu_link(otu)
@@ -169,180 +306,6 @@ module OtusHelper
     above
   end
 
-  # @return Hash
-  #   A GeoJSON collection of distribution data in x parts
-  #     need a `to_geo_json` for each object
-  #
-  #      :asserted_distributions
-  #         with shape
-  #         without shapes
-  #      :collection_objects
-  #           with georeferences
-  #           with GeographicAreas
-  #      :type material
-  #           with georeferences
-  #           with GeographicAreas
-  # TODO:
-  #
-  #  * make properties universal
-  #    type: 'Model',
-  #    id: id,
-  #    label: <label>
-  # * merge origin_otu_id: id to reference coordinate OTUs
-  #
-  #  target:
-  #    type: Otu
-  #    label:
-  #    id
-  #
-  #  base:   # one level above target (or one level below shape?!)
-  #    type:
-  #    id:
-  #
-  #  shape: # Either GeographicArea or Georeference
-  #     type
-  #     id
-  #
-  def otu_distribution(otu, children = true, cutoff = 200)
-    return {} if otu.nil?
-    otus = if children
-             otu.coordinate_otus_with_children
-           else
-             Otu.coordinate_otus(otu.id)
-           end
-
-    h = geojson_for_otu(otu)
-
-    if otu.taxon_name && otu.taxon_name.is_protonym? && !otu.taxon_name.is_species_rank?
-      add_aggregate_geo_json(otu, h)
-    else
-      otus.each do |o|
-        add_distribution_geo_json(o, h)
-      end
-    end
-
-    h
-  end
-
-  def geojson_for_otu(otu)
-    {
-      'type' => 'FeatureCollection',
-      'features' => [],
-      'properties' => {
-        'target' => geojson_target_for_otu(otu)
-      }
-    }
-  end
-
-  def geojson_target_for_otu(otu)
-    {
-      'id' => otu.id,
-      'label' => label_for_otu(otu),
-      'type' => 'Otu'
-    }
-  end
-
-  def add_aggregate_geo_json(otu, target)
-    h = target
-
-    if g = aggregate_geo_json(otu, h)
-      g['properties'] = {'aggregate': true}
-      g['properties']['target'] = geojson_target_for_otu(otu)
-
-      h['features'].push g
-    end
-
-    h
-  end
-
-  # NOT USED
-  # Caching the cached map
-  def otu_cached_map(otu, target, cached_map_type = 'CachedMapItem::WebLevel1', cache = true, force = false)
-    r = nil
-    if force
-      r = aggregate_geo_json(otu, target, cached_map_type)
-    else
-      # Check for map
-
-      # TODO: extend with synced check
-      if a = CachedMap.where(project_id: sessions_current_project_id).where(otu_id: otu.id, cached_map_type:  )
-      end
-    end
-  end
-
-  # TODO: cleanup
-  def aggregate_geo_json(otu, target, cached_map_type = 'CachedMapItem::WebLevel1')
-    h = target
-
-    if gj = otu.cached_map_geo_json(cached_map_type)
-
-      i =
-        {
-          **gj,
-          # 'type' => gj['type'],  # 'Feature',
-
-          'properties' => {
-            'base' => geojson_target_for_otu(otu),
-            #     'shape' => {
-            #       'type' => cached_map_type,
-            #       'id' => 99999 }, # was nil
-            'updated_at' => 'foo' # last updated at on CachedMapItem scope, possibly
-          }
-        }
-
-      if gj.keys.include?('coordinates')
-        i['coordinates'] = gj['coordinates'] # was 'coordinates' TODO: might not work
-      elsif gj.keys.include?('geometries')
-        i['geometries'] = gj['geometries'] # was 'coordinates' TODO: might not work
-      end
-
-      i
-
-    else
-      nil
-    end
-
-  end
-
-  def add_distribution_geo_json(otu, target)
-    h = target
-    o = otu
-
-    # internal target
-    t = geojson_target_for_otu(otu)
-
-    o.current_field_occurrences.each do |f|
-      if g = field_occurrence_to_geo_json_feature(f)
-        g['properties']['target'] = t
-        h['features'].push g
-      end
-    end
-
-    o.current_collection_objects.each do |c|
-      if g = collection_object_to_geo_json_feature(c)
-        g['properties']['target'] = t
-        h['features'].push g
-      end
-    end
-
-    o.asserted_distributions.each do |a|
-      if g = asserted_distribution_to_geo_json_feature(a)
-        g['properties']['target'] = t
-        h['features'].push g
-      end
-    end
-
-    o.type_materials.includes(:protonym).each do |e|
-      next unless type_material_is_primary_type(e) && o.taxon_name.cached_is_valid
-
-      if (g = type_material_to_geo_json_feature(e))
-        g['properties']['target'] = t
-        h['features'].push g
-      end
-    end
-    h
-  end
-
   def ranked_otu_table(otus)
     d = TaxonName.ranked_otus(otu_scope: otus, project_id: sessions_current_project_id)
 
@@ -368,7 +331,7 @@ module OtusHelper
     output.string
   end
 
-  # @return Hash
+  # @return [Hash]
   #   { dwc_occurrence_id: [ image1, image2 ... ], ... }
   def dwc_gallery_data(otu, dwc_occurrence_id: [], pagination_headers: true)
     a = DwcOccurrence.scoped_by_otu(otu)
@@ -400,19 +363,35 @@ module OtusHelper
     r
   end
 
+  def serialize_matrices(scope)
+    scope
+      .where(is_public: true)
+      .map do |m|
+        {
+          id: m.id,
+          name: m.name,
+          is_media: m.is_media_matrix?
+        }
+      end
+  end
+
   def otu_key_inventory(otu)
     return {
       observation_matrices: {
-        scoped: otu.in_scope_observation_matrices.where(is_public: true).select(:id, :name).inject({}){|hsh, m| hsh[m.id] = m.name; hsh;} || {} ,
-
-        in: otu.observation_matrices.where(is_public: true).select(:id, :name).inject({}){|hsh, m| hsh[m.id] = m.name; hsh;} || {},
+        scoped: serialize_matrices(otu.in_scope_observation_matrices),
+        in: serialize_matrices(otu.observation_matrices)
       },
       leads: {
-        scoped: otu.leads.where(parent_id: nil, is_public: true).select(:id, :text).inject({}){|hsh, m| hsh[m.id] = m.text; hsh;} || {},
+        scoped: otu.leads
+          .where(parent_id: nil, is_public: true)
+          .where('leads.is_virtual IS NOT TRUE')
+          .select(:id, :text)
+          .map { |l| { id: l.id, text: l.text } },
 
-        in: Lead.public_root_leads_for_leaf_otus(otu).select(:id, :text).inject({}){|hsh, m| hsh[m.id] = m.text; hsh;} || {},
+        in: Lead.public_root_leads_for_leaf_otus(otu)
+          .select(:id, :text)
+          .map { |l| { id: l.id, text: l.text } }
       }
     }
   end
-
 end

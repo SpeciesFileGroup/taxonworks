@@ -7,48 +7,48 @@ class Tools::ImageMatrix
 
   ##### FILTER PARAMETERS #####
 
-  # @!observation_matrix_id
+  # @!attribute observation_matrix_id
   #   @return [String]
   # Required attribude to build the key
   attr_accessor :observation_matrix_id
 
-  # @!project_id
+  # @!attribute project_id
   #   @return [String]
   # Required attribute to build the key
   attr_accessor :project_id
 
-  # @!language_id
+  # @!attribute language_id
   #   @return [String or null]
   # Optional attribute to display the descriptors and character_states in a particular language (when translations are available)
   attr_accessor :language_id
 
-  # @!keyword_ids
+  # @!attribute keyword_ids
   #   @return [String or null]
   # Optional attribute to provide a list of tagIDs to limit the set of descriptors to those taged: "keyword_ids=1|5|15"
   attr_accessor :keyword_ids
 
-  # @!row_filter
+  # @!attribute row_filter
   #   @return [String or null]
   # Optional attribute to provide a list of rowIDs to limit the set "row_filter=1|5|10"
   attr_accessor :row_filter
 
-  # @!otu_filter
+  # @!attribute otu_filter
   #   @return [String or null] like "otu_filter=1|5|10"
   # Optional attribute to provide a list of rowIDs to limit the set
   attr_accessor :otu_filter
 
-  # @!eliminate_unknown
+  # @!attribute eliminate_unknown
   #   @return [Boolean or null]
   # Optional attribute to eliminate taxa with no scores on a used descriptor: 'false' - default or 'true'
   # If true, the rows without scores will be eliminated
   attr_accessor :eliminate_unknown
 
-  # @!identified_to_rank
+  # @!attribute identified_to_rank
   #   @return [String or null]
   # Optional attribute to limit identification to OTU or a particular nomenclatural rank. Valid values are 'otu', 'species', 'genus', etc.
   attr_accessor :identified_to_rank
 
-  # @!per
+  # @!attribute per
   #   @return [Integer or null]
   # Optional attribute. Number of rows displayed per page
   attr_accessor :per
@@ -57,77 +57,77 @@ class Tools::ImageMatrix
   ##### RETURNED DATA ######
   #
 
-  # @!observation_matrix
+  # @!attribute observation_matrix
   #   @return [Object]
   # Returns observation_matrix as an object
   attr_accessor :observation_matrix
 
-  # @!observation_matrix_citation
+  # @!attribute observation_matrix_citation
   #   @return [Object]
   # Returns observation_matrix_citation as an object
   attr_accessor :observation_matrix_citation
 
-  # @!descriptors
+  # @!attribute descriptors
   #   @return [null]
   # Temporary attribute. Used for validation.
   attr_accessor :descriptors
 
-  # @!descriptor_available_keywords
+  # @!attribute descriptor_available_keywords
   #   @return [Array of Objects or null]
   # Returns the list of all Tags used with the descriptors. Descriptors could be filtered by tag_id
   attr_accessor :descriptor_available_keywords
 
-  # @!language_to_use
+  # @!attribute language_to_use
   #   @return [Object or null]
   # Returns Language as an object if the language_id was provided (used to display descriptors in a particular language)
   attr_accessor :language_to_use
 
-  # @!descriptors_with_filter
+  # @!attribute descriptors_with_filter
   #   @return [null]
   # Temporary attribute. Used for validation. List of descriptors reduced by keyword_ids
   attr_accessor :descriptors_with_filter
 
-  # @!descriptor_available_languages
+  # @!attribute descriptor_available_languages
   #   @return [Array of Objects or null]
   # Returns the list of available Languages used as translations for descriptors (in translations are available)
   attr_accessor :descriptor_available_languages
 
-  # @!rows_with_filter
+  # @!attribute rows_with_filter
   #   @return [null]
   # Temporary attribute. Used for validation. list of rows to be included into the matrix
   attr_accessor :rows_with_filter
 
-  # @!row_id_filter_array
+  # @!attribute row_id_filter_array
   #   @return [array]
   # Array of row_ids in the @row_filter
   attr_accessor :row_id_filter_array
 
-  # @!otu_id_filter_array
+  # @!attribute otu_id_filter_array
   #   @return [array]
   # Array of otu_ids in the @otu_filter
   attr_accessor :otu_id_filter_array
 
-  # @!list_of_descriptors
+  # @!attribute list_of_descriptors
   #   @return [Hash]
   # Return the list of descriptors and their states. Translated (if needed) and Sorted
   attr_accessor :list_of_descriptors
 
-  # @!depiction_matrix
+  # @!attribute depiction_matrix
   #   @return [Hash of Arrays]
   # Returns the table of observations with images.
   attr_accessor :depiction_matrix
 
-  # @!image_hash
+  # @!attribute image_hash
   #   @return [Hash]
   # Returns the hash with image attributes
   attr_accessor :image_hash
 
-  # @!row_hash
+  # @!attribute row_hash
   #   @return [null]
   # Temporary hash of rows; used for calculation of remaining and eliminated rows
   attr_accessor :row_hash
 
-  # @!descriptors_hash
+  # @!attribute descriptors_hash
   #   @return [null]
   #temporary hash of descriptors; used for calculation of useful and not useful descriptors and their states
   attr_accessor :descriptors_hash
@@ -137,32 +137,32 @@ class Tools::ImageMatrix
   #temporary array of image.ids; used to build the @image_hash
   attr_accessor :list_of_image_ids
 
-  # @!pagination_page
+  # @!attribute pagination_page
   #   @return [Integer]
   # Returns the page number
   attr_accessor :pagination_page
 
-  # @!pagination_next_page
+  # @!attribute pagination_next_page
   #   @return [Integer or null]
   # Returns the next page number
   attr_accessor :pagination_next_page
 
-  # @!pagination_previous_page
+  # @!attribute pagination_previous_page
   #   @return [Integer or null]
   # Returns the previous page number
   attr_accessor :pagination_previous_page
 
-  # @!pagination_per_page
+  # @!attribute pagination_per_page
   #   @return [Integer or null]
   # Returns number of records per page
   attr_accessor :pagination_per_page
 
-  # @!pagination_total
+  # @!attribute pagination_total
   #   @return [Integer or null]
   # Returns total number of records
   attr_accessor :pagination_total
 
-  # @!pagination_total_pages
+  # @!attribute pagination_total_pages
   #   @return [Integer or null]
   # Returns total number of pages
   attr_accessor :pagination_total_pages
@@ -187,11 +187,11 @@ class Tools::ImageMatrix
     @observation_matrix_id = observation_matrix_id
     @project_id = project_id
     @observation_matrix = find_observation_matrix
-    @observation_matrix_citation = @observation_matrix&.source
+    @observation_matrix_citation = @observation_matrix&.origin_citation
     @language_id = language_id
     @keyword_ids = keyword_ids
-    @per = per.blank? ? 250 : per
-    @page = page.blank? ? 1 : page
+    @per = (per.presence || 250)
+    @page = (page.presence || 1)
     @descriptor_available_keywords = descriptor_available_keywords
     @row_filter = row_filter
     @otu_filter = otu_filter
@@ -264,17 +264,16 @@ class Tools::ImageMatrix
 
   # @return Enumberable
   def descriptors_with_keywords
-    if observation_matrix_id.to_i == 0 && !otu_filter.blank?
+    if observation_matrix_id.to_i == 0 && otu_filter.present?
       d = observation_depictions_from_otu_filter.pluck(:descriptor_id).uniq
-      ds = Descriptor::Media.where(id: d).not_weight_zero
+      ds = Descriptor::Media.where(id: d).not_weight_zero.order(:position)
     elsif keyword_ids
       ds = descriptors.joins(:tags).where('tags.keyword_id IN (?)', keyword_ids.to_s.split('|').map(&:to_i) )
     else
       ds = descriptors
     end
     return [] if ds.nil? || ds.empty?
-    ds = ds.sort{|a,b| a.observation_matrix_columns.first.try(:position).to_i <=> b.observation_matrix_columns.first.try(:position).to_i}
-    ds
+    ds.to_a
   end
 
   def row_filter_array
@@ -303,7 +302,7 @@ class Tools::ImageMatrix
   def row_hash_initiate
     h = {}
     rows = nil # Of either Otu or ObservationMatrixRow of type Otu !! TODO:
-    if observation_matrix_id.to_i == 0 && !otu_filter.blank?
+    if observation_matrix_id.to_i == 0 && otu_filter.present?
 
       o = observation_depictions_from_otu_filter.where("observations.observation_object_type = 'Otu'").pluck(:observation_object_id).uniq
 
@@ -372,7 +371,7 @@ class Tools::ImageMatrix
     # Depictions is depictions with other attributes added
     depictions = nil
 
-    if observation_matrix_id.to_i == 0 && !otu_filter.blank?
+    if observation_matrix_id.to_i == 0 && otu_filter.present?
       depictions = observation_depictions_from_otu_filter
     else
       return h if observation_matrix.nil?
@@ -415,10 +414,10 @@ class Tools::ImageMatrix
   # @return [Depiction scope]
   def observation_depictions_from_otu_filter
     Depiction.select('depictions.*, observations.descriptor_id, observations.observation_object_id, observations.observation_object_type, sources.id AS source_id, sources.cached_author_string, sources.year, sources.cached AS source_cached')
-      .joins("INNER JOIN observations ON observations.id = depictions.depiction_object_id")
-      .joins("INNER JOIN images ON depictions.image_id = images.id")
+      .joins("INNER JOIN observations ON observations.id = depictions.depiction_object_id AND depictions.depiction_object_type = 'Observation'")
+      .joins('INNER JOIN images ON depictions.image_id = images.id')
       .joins("LEFT OUTER JOIN citations ON citations.citation_object_id = images.id AND citations.citation_object_type = 'Image' AND citations.is_original IS TRUE")
-      .joins("LEFT OUTER JOIN sources ON citations.source_id = sources.id")
+      .joins('LEFT OUTER JOIN sources ON citations.source_id = sources.id')
       .where("observations.type = 'Observation::Media' AND observations.observation_object_id IN (?)", otu_id_filter_array)
       .where('observations.project_id = (?)', project_id)
       .order('depictions.position')
@@ -439,7 +438,7 @@ class Tools::ImageMatrix
 
   def list_of_descriptors
     return @list_of_descriptors if !@list_of_descriptors.nil?
-    language = language_id.blank? ? nil : language_id.to_i
+    language = (language_id.presence&.to_i)
     n = 0
     h = {}
     descriptors_with_filter.each do |d|
@@ -462,46 +461,60 @@ class Tools::ImageMatrix
     #    else
     #      img_ids = observation_matrix.observation_depictions.pluck(:image_id).uniq
     #    end
-    h = {}
+    images = Image.where(id: list_of_image_ids).index_by(&:id)
 
-    imgs = Image.where('id IN (?)', list_of_image_ids )
-    imgs.each do |d|
-      i = {}
-      i[:global_id] = d.to_global_id.to_s
-      i[:image_file_file_name] = d.image_file_file_name
-      i[:image_file_file_size] = d.image_file_file_size
-      i[:image_file_content_type] = d.image_file_content_type
-      i[:user_file_name] = d.user_file_name
-      i[:height] = d.height
-      i[:width] = d.width
-      i[:original_url] = d.image_file.url
-      i[:medium_url] = d.image_file.url(:medium)
-      i[:thumb_url] = d.image_file.url(:thumb)
-      i[:citations] = []
-      h[d.id] = i
-    end
-
-    #cit = Citation.where(citation_object_type: 'Image').where('citation_object_id IN (?)', img_ids )
-    cit = Citation.select('citations.*, sources.cached, sources.cached_author_string, sources.year')
+    citations = Citation
+      .select('citations.*, sources.cached, sources.cached_author_string, sources.year')
       .joins(:source)
-      .where(citation_object_type: 'Image')
-      .where('citation_object_id IN (?)', list_of_image_ids )
+      .where(citation_object_type: 'Image', citation_object_id: list_of_image_ids)
 
-    cit.each do |c|
-      i = {}
-      i[:id] = c.id
-      i[:source_id] = c.source_id
-      i[:pages] = c.pages
-      i[:is_original] = c.is_original
-      i[:cached] = c.cached
-      i[:cached_author_string] = c.cached_author_string
-      i[:year] = c.year
-      i[:global_id] = c.to_global_id.to_s
-      #i[:citation_object_id] = c.citation_object_id
-      #i[:citation_object_type] = c.citation_object_type
-      h[c.citation_object_id][:citations].push(i)
+    attributions = Attribution
+      .includes(
+        creator_roles: [:person, :organization],
+        editor_roles: [:person, :organization],
+        owner_roles: [:person, :organization],
+        copyright_holder_roles: [:person, :organization]
+      )
+      .where(attribution_object_type: 'Image', attribution_object_id: list_of_image_ids)
+      .index_by(&:attribution_object_id)
+
+    h = images.transform_values { |img| { image: img, citations: [], attribution: build_attribution_label(attributions[img.id]) } }
+
+    citations.each do |c|
+      if h[c.citation_object_id]
+        h[c.citation_object_id][:citations] << c
+      end
     end
+
     h
+  end
+
+  private
+
+  def build_attribution_label(attribution)
+    return nil if attribution.nil?
+
+    parts = []
+
+    year = attribution.copyright_year
+    holders = attribution.copyright_holder_roles.map(&:agent)
+    if year || holders.any?
+      s = '©' + [year, Utilities::Strings.authorship_sentence(holders.map(&:name))].compact.join(' ')
+      parts << s
+    end
+
+    creators = attribution.creator_roles.map(&:agent)
+    parts << 'Created by ' + Utilities::Strings.authorship_sentence(creators.map(&:name)) if creators.any?
+
+    editors = attribution.editor_roles.map(&:agent)
+    parts << 'Edited by ' + Utilities::Strings.authorship_sentence(editors.map(&:name)) if editors.any?
+
+    owners = attribution.owner_roles.map(&:agent)
+    parts << 'Owned by ' + Utilities::Strings.authorship_sentence(owners.map(&:name)) if owners.any?
+
+    parts << 'License: ' + CREATIVE_COMMONS_LICENSES[attribution.license][:name] if attribution.license.present?
+
+    parts.compact.join('. ')
   end
 
 end

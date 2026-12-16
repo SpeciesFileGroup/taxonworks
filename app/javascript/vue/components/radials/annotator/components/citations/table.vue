@@ -17,17 +17,22 @@
           class="list-complete-item"
         >
           <td>
-            <span
-              :class="{ originalCitation: item.is_original }"
-              class="margin-small-right"
-              v-html="item.object_tag"
-            />
-            <SoftValidation :global-id="item.global_id" />
+            <div class="horizontal-left-content middle gap-small">
+              <span v-html="item.object_tag" />
+              <VBadge
+                v-if="item.is_original"
+                color="blue"
+              >
+                Original
+              </VBadge>
+              <SoftValidation :global-id="item.global_id" />
+            </div>
           </td>
           <td>
             <div class="horizontal-right-content middle gap-small">
               <a
                 class="button-default circle-button btn-citation"
+                title="Open in citations by source task"
                 :href="`${RouteNames.NomenclatureBySource}?source_id=${item.source_id}`"
                 target="blank"
               />
@@ -42,23 +47,27 @@
               />
               <VBtn
                 circle
-                color="update"
+                color="primary"
+                title="Edit"
                 @click="$emit('edit', Object.assign({}, item))"
               >
                 <VIcon
                   name="pencil"
                   x-small
+                  title="Edit"
                 />
               </VBtn>
 
               <VBtn
                 circle
                 color="destroy"
+                title="Delete"
                 @click="deleteItem(item)"
               >
                 <VIcon
                   name="trash"
                   x-small
+                  title="Delete"
                 />
               </VBtn>
             </div>
@@ -77,6 +86,7 @@ import SoftValidation from '@/components/soft_validations/objectValidation'
 import MoveAnnotation from '../shared/MoveAnnotation/MoveAnnotation.vue'
 import VBtn from '@/components/ui/VBtn/index.vue'
 import VIcon from '@/components/ui/VIcon/index.vue'
+import VBadge from '@/components/ui/VBadge/VBadge.vue'
 
 defineProps({
   list: {
@@ -90,7 +100,7 @@ const emit = defineEmits(['delete', 'edit', 'move'])
 function deleteItem(item) {
   if (
     window.confirm(
-      "You're trying to delete this record. Are you sure want to proceed?"
+      "You're trying to delete this record. Are you sure you want to proceed?"
     )
   ) {
     emit('delete', item)
@@ -117,7 +127,9 @@ function deleteItem(item) {
 
 .list-complete-item {
   justify-content: space-between;
-  transition: all 0.5s, opacity 0.2s;
+  transition:
+    all 0.5s,
+    opacity 0.2s;
 }
 
 .list-complete-enter-active,
@@ -125,11 +137,5 @@ function deleteItem(item) {
   opacity: 0;
   font-size: 0px;
   border: none;
-}
-.originalCitation {
-  padding: 5px;
-  border-radius: 3px;
-  background-color: #006ebf;
-  color: #fff;
 }
 </style>

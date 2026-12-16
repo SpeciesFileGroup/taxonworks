@@ -17,6 +17,7 @@ require_dependency Rails.root.to_s + '/app/models/taxon_name_relationship.rb'
 #
 class TaxonNameClassification < ApplicationRecord
   include Housekeeping
+  include Shared::BatchByFilterScope
   include Shared::Citations
   include Shared::Notes
   include Shared::IsData
@@ -303,13 +304,282 @@ class TaxonNameClassification < ApplicationRecord
     taxon_name
   end
 
+  # @param batch_response [BatchResponse]
+  # @param query [ActiveRecord::Relation] TaxonName scope from the filter
+  # @param hash_query [Hash] serialized filter params, used to re-run the query in async jobs
+  # @param mode [Symbol, String] :set, :remove_gender (gender); :add_status, :remove_status (arbitrary status)
+  # @param params [Hash] :type required for :set, :add_status, :remove_status;
+  #   :citation (optional, :add_status only) a Hash with :source_id (required to attach), :pages, :is_original -
+  #   attached to the status whether it was just created or already existed; tolerates (does not duplicate or
+  #   error on) a citation with the same source, pages, and is_original already present on that status
+  # @param async [Boolean]
+  # @param project_id [Integer]
+  # @param user_id [Integer]
+  # @param called_from_async [Boolean] prevents re-dispatching when already inside a job
+  # @return [BatchResponse]
+  def self.process_batch_by_filter_scope(
+    batch_response: nil, query: nil, hash_query: nil, mode: nil,
+    params: nil, async: nil, project_id: nil, user_id: nil,
+    called_from_async: false
+  )
+    async = false if called_from_async == true
+    r = batch_response
+
+    case mode.to_sym
+    when :set # gender
+      gender_type = params[:type]
+      return r unless TAXON_NAME_CLASSIFICATIONS_FOR_GENDER.include?(gender_type)
+
+      if async && !called_from_async
+        dispatch_batch_by_filter_scope_job(
+          hash_query:, mode:, params:, project_id:, user_id:
+        )
+        return r
+      end
+
+      existing_by_taxon_name_id = TaxonNameClassification
+        .with_type_array(TAXON_NAME_CLASSIFICATIONS_FOR_GENDER)
+        .where(taxon_name: query)
+        .index_by(&:taxon_name_id)
+
+      query.find_each do |taxon_name|
+        if existing = existing_by_taxon_name_id[taxon_name.id]
+          if existing.type == gender_type
+            # Already the requested gender - skip the update entirely rather
+            # than trigger the expensive after_commit cascade (walks every
+            # descendant taxon name to recompute cached spellings) for
+            # nothing.
+            r.updated.push existing.id
+          elsif existing.update(type: gender_type)
+            r.updated.push existing.id
+          else
+            r.not_updated.push taxon_name.id
+            existing.errors.full_messages.each { |msg|
+              r.validation_errors[msg] += 1
+            }
+          end
+        else
+          classification = TaxonNameClassification.create(
+            taxon_name: taxon_name, type: gender_type
+          )
+          if classification.persisted?
+            r.updated.push classification.id
+          else
+            r.not_updated.push taxon_name.id
+            classification.errors.full_messages.each { |msg|
+              r.validation_errors[msg] += 1
+            }
+          end
+        end
+      end
+
+    when :remove_gender
+      if async && !called_from_async
+        dispatch_batch_by_filter_scope_job(
+          hash_query:, mode:, params:, project_id:, user_id:
+        )
+        return r
+      end
+
+      destroy_classifications_for_batch(
+        classifications: TaxonNameClassification.with_type_array(TAXON_NAME_CLASSIFICATIONS_FOR_GENDER),
+        query:,
+        batch_response: r
+      )
+
+    when :add_status
+      status_type = params[:type]
+      return r unless TAXON_NAME_CLASSIFICATION_NAMES.include?(status_type)
+
+      if async && !called_from_async
+        dispatch_batch_by_filter_scope_job(
+          hash_query:, mode:, params:, project_id:, user_id:
+        )
+        return r
+      end
+
+      citation_params = params[:citation]&.symbolize_keys
+      citation_source_id = citation_params && citation_params[:source_id]
+
+      citation_source = citation_source_id && Source.find_by(id: citation_source_id)
+
+      existing_by_taxon_name_id = TaxonNameClassification
+        .where(type: status_type)
+        .where(taxon_name: query)
+        .index_by(&:taxon_name_id)
+
+      # Disjoint types (e.g. Iczn::Fossil::Ichnotaxon is disjoint with its own
+      # parent Iczn::Fossil) already satisfy this status; skip creating a
+      # conflicting status rather than let the two coexist.
+      disjoint_types = status_type.constantize.disjoint_taxon_name_classes
+
+      conflicting_taxon_name_ids =
+        if disjoint_types.empty?
+          Set.new
+        else
+          TaxonNameClassification
+            .where(type: disjoint_types)
+            .where(taxon_name: query)
+            .distinct
+            .pluck(:taxon_name_id)
+            .to_set
+        end
+
+      # Classifications that already carry the exact citation (same
+      # source, pages, and is_original) being requested. This isn't just a
+      # performance nicety: it's what distinguishes an identical repeat
+      # (skipped and reported as updated) from a genuine conflict: same
+      # source and pages but a different is_original (attempted, fails,
+      # and is reported below with a message specific to that case).
+      already_cited_classification_ids =
+        if citation_source_id && existing_by_taxon_name_id.any?
+          Citation.duplicate_citation_object_ids(
+            citation_object_type: 'TaxonNameClassification',
+            citation_object_ids: existing_by_taxon_name_id.values.map(&:id),
+            source_id: citation_source_id,
+            pages: citation_params[:pages],
+            is_original: citation_params[:is_original]
+          )
+        else
+          Set.new
+        end
+
+      query.find_each do |taxon_name|
+        if (
+          !existing_by_taxon_name_id.key?(taxon_name.id) &&
+          conflicting_taxon_name_ids.include?(taxon_name.id)
+        )
+          r.not_updated.push taxon_name.id
+          r.validation_errors['conflicts with an existing disjoint classification'] += 1
+          next
+        end
+
+        classification = existing_by_taxon_name_id[taxon_name.id] ||
+          TaxonNameClassification.create(taxon_name: taxon_name, type: status_type)
+
+        unless classification.persisted?
+          r.not_updated.push taxon_name.id
+          classification.errors.full_messages.each { |msg|
+            r.validation_errors[msg] += 1
+          }
+          next
+        end
+
+        if citation_source_id && !already_cited_classification_ids.include?(classification.id)
+          citation = classification.citations.create(
+            source: citation_source,
+            pages: citation_params[:pages],
+            is_original: citation_params[:is_original]
+          )
+
+          unless citation.persisted?
+            r.not_updated.push taxon_name.id
+
+            # An exact repeat was already ruled out above, so a source_id
+            # conflict here can only mean a citation with this same source
+            # and pages exists with a different is_original - Citation's
+            # own validation doesn't know or care about is_original, it
+            # only reports the source/pages conflict, so the more specific
+            # wording is built here. The taxon name id is included (rather
+            # than summarized by count, as validation_errors normally are)
+            # since this needs manual review to resolve.
+            if citation.errors[:source_id].any?
+              r.validation_errors["citation already exists with a different 'original' flag for taxon name id #{taxon_name.id} - is_original was not changed"] += 1
+            else # a second `is_original = true` citation, e.g.
+              citation.errors.full_messages.each { |msg|
+                r.validation_errors[msg] += 1
+              }
+            end
+
+            next
+          end
+        end
+
+        r.updated.push classification.id
+      end
+
+    when :remove_status
+      status_type = params[:type]
+      return r unless TAXON_NAME_CLASSIFICATION_NAMES.include?(status_type)
+
+      if async && !called_from_async
+        dispatch_batch_by_filter_scope_job(hash_query:, mode:, params:, project_id:, user_id:)
+        return r
+      end
+
+      # Only the exact type selected: not its subclasses (e.g. removing
+      # Iczn::Fossil leaves Iczn::Fossil::Ichnotaxon), and not
+      # disjoint_taxon_name_classes, which is every *conflicting* status.
+      destroy_classifications_for_batch(
+        classifications: TaxonNameClassification.where(type: status_type),
+        query:,
+        batch_response: r
+      )
+    end
+
+    r
+  end
+
+  # Destroys `classifications` belonging to taxon names in `query`.
+  # Iterates every taxon name in the query (not just ones with a matching
+  # classification) so updated/not_updated always account for the full
+  # total_attempted. A taxon name with nothing to remove lands in
+  # not_updated with no validation_errors entry; if a destroy were ever to
+  # fail (nothing currently blocks one) it would also land in not_updated,
+  # but with an error message - that's how the two would be told apart.
+  def self.destroy_classifications_for_batch(classifications:, query:, batch_response:)
+    existing_by_taxon_name_id = classifications
+      .where(taxon_name: query)
+      .includes(:taxon_name) # used by the set_cached callback
+      .group_by(&:taxon_name_id)
+
+    query.find_each do |taxon_name|
+      found = existing_by_taxon_name_id[taxon_name.id] || []
+
+      if found.empty?
+        batch_response.not_updated.push taxon_name.id
+        next
+      end
+
+      failed = found.reject do |c|
+        c.destroy # destroy is necessary to update cached values
+        c.destroyed?
+      end
+
+      if failed.empty?
+        batch_response.updated.push nil
+      else # never happens?
+        batch_response.not_updated.push taxon_name.id
+        failed.each { |c|
+          c.errors.full_messages.each { |msg|
+            batch_response.validation_errors[msg] += 1
+          }
+        }
+      end
+    end
+  end
+
+  def self.dispatch_batch_by_filter_scope_job(hash_query:, mode:, params:, project_id:, user_id:)
+    BatchByFilterScopeJob.perform_later(
+      klass: self.name,
+      hash_query:,
+      mode:,
+      params:,
+      project_id:,
+      user_id:
+    )
+  end
+
  private
 
   def nomenclature_code_matches
     if taxon_name && type && nomenclature_code
       tn = taxon_name.is_combination? ? taxon_name.protonyms.last : taxon_name
       nc = tn.rank_class.nomenclatural_code
-      errors.add(:taxon_name, "#{taxon_name.cached_html} belongs to #{taxon_name.rank_class.nomenclatural_code} nomenclatural code, but the status used from #{nomenclature_code} nomenclature code") if nomenclature_code != nc
+      if nomenclature_code != nc
+        taxon_name_code = nc.nil? ? 'no' : "the #{nc}"
+        errors.add(:taxon_name, "#{taxon_name.cached_html} belongs to #{taxon_name_code} nomenclatural code, but the status is from the #{nomenclature_code} nomenclatural code")
+      end
     end
   end
 

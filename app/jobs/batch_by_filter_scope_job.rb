@@ -15,6 +15,10 @@ class BatchByFilterScopeJob < ApplicationJob
     project_id: nil, user_id: nil
   )
     begin
+      # Set a 'session' context in this background job:
+      Current.user_id = user_id
+      Current.project_id = project_id
+
       b = ::Queries::Query::Filter.instantiated_base_filter(hash_query)
       q = b.all(true)
 
@@ -39,7 +43,7 @@ class BatchByFilterScopeJob < ApplicationJob
     rescue  => ex
       ExceptionNotifier.notify_exception(
         ex,
-        data: { project_id:, filter_query:, mode:, params: }
+        data: { project_id:, hash_query:, mode:, params: }
       )
       raise
     end

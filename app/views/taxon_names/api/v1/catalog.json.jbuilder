@@ -18,18 +18,14 @@ json.timeline do
 end
 
 json.sources do
-  json.array! @data[:sources].each do |s|
+  json.array! @data[:sources].sort_by{|s| [s.cached_nomenclature_date ? 0 : 1, s.cached_nomenclature_date, s.cached.downcase] }.each do |s|
+    json.id s.id
     json.cached s.cached
     json.url s.url
   end
 end
 
 json.stats taxon_name_inventory_stats(@taxon_name)
-
-# Comes from Catalog/Data, currently unused.
-if extend_response_with('distribution')
-  json.distribution @data[:distribution]
-end
 
 json.repositories do
   json.array! @data[:repositories]

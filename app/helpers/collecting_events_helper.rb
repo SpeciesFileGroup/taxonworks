@@ -16,9 +16,9 @@ module CollectingEventsHelper
     collecting_event.cached
   end
 
-  def collecting_event_autocomplete_tag(collecting_event, join_string = '<br>')
+  def collecting_event_autocomplete_tag(collecting_event, join_string = '<br>', term: nil)
     return nil if collecting_event.nil?
-    [ collecting_event_identifiers_tag(collecting_event),
+    s = [ collecting_event_identifiers_tag(collecting_event),
       collecting_event_geographic_names_tag(collecting_event),
       collecting_event_verbatim_locality_tag(collecting_event),
       collecting_event_dates_tag(collecting_event),
@@ -27,7 +27,18 @@ module CollectingEventsHelper
       # collecting_event_coordinates_tag(collecting_event), # this is very slow
       collecting_event_method_habitat_tag(collecting_event),
       collecting_event_uses_tag(collecting_event)
-    ].compact.join(join_string).html_safe
+    ].compact.join(join_string)
+    mark_tag(s, term)
+  end
+
+  # Deliberately not part of `collecting_event_autocomplete_tag`: that method
+  # backs `collecting_event_tag`, and so `object_tag`, project wide.
+  # `size` rather than `count` so that a preloaded association is not re-counted.
+  def collecting_event_georeferences_tag(collecting_event)
+    return nil if collecting_event.nil?
+    c = collecting_event.georeferences.size
+    return nil if c == 0
+    content_tag(:span, 'Georeferences: ' + c.to_s, class: [ :feedback, 'feedback-thin', 'feedback-secondary' ])
   end
 
   def collecting_event_uses_tag(collecting_event)
@@ -69,12 +80,17 @@ module CollectingEventsHelper
   end
 
   def collecting_event_collectors_tag(collecting_event)
-    return nil if collecting_event.nil? || (collecting_event.verbatim_collectors.blank? && !collecting_event.collectors.load.any?)
+    return nil if collecting_event.nil? || (collecting_event.verbatim_collectors.blank? && !collecting_event.collector_roles.any?)
+    roles = collecting_event.collector_roles.sort_by { |role| role.position || Float::INFINITY }
+    names = roles.map do |role|
+      collector = role.agent
+      collector.is_a?(Person) ? collector.cached : collector.name
+    end
     a = ''
 
     a << content_tag(
-      :span, Utilities::Strings.authorship_sentence(collecting_event.collectors.collect{|a| a.cached})
-    ) if collecting_event.collectors.any?
+      :span, Utilities::Strings.authorship_sentence(names)
+    ) if roles.any?
 
     a << '&nbsp;'.html_safe + content_tag(:span,  collecting_event.verbatim_collectors, class: [:feedback, 'feedback-thin','feedback-secondary']) if collecting_event.verbatim_collectors
     a.html_safe
@@ -196,17 +212,23 @@ module CollectingEventsHelper
 
   # @return [GeoJSON::Feature]
   #   the first geographic item of the first georeference on this collecting event
-  def collecting_event_to_geo_json_feature(collecting_event)
+  def collecting_event_to_geo_json_feature(collecting_event, skip_geometry: false)
     return nil if collecting_event.nil?
 
-    a,b,c = collecting_event.geo_json_data
-    return nil if a.nil?
+    if skip_geometry
+      shape_type, shape_id = collecting_event.geo_json_shape_key
+      return nil if shape_type.nil?
+      geometry = nil
+    else
+      geometry, shape_type, shape_id = collecting_event.geo_json_data
+      return nil if geometry.nil?
+    end
 
     l = label_for_collecting_event(collecting_event)
 
     return {
       'type' => 'Feature',
-      'geometry' => a,
+      'geometry' => geometry,
       'properties' => {
         'target' => {
           'type' => 'CollectingEvent',
@@ -219,8 +241,8 @@ module CollectingEventsHelper
           'label' => l
         },
         'shape' => {
-          'type' => b,
-          'id' => c }
+          'type' => shape_type,
+          'id' => shape_id }
       }
     }
   end

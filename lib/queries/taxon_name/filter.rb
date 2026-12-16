@@ -8,6 +8,7 @@ module Queries
       include Queries::Concerns::DataAttributes
       include Queries::Concerns::Depictions
       include Queries::Concerns::Notes
+      include Queries::Concerns::Sounds
       include Queries::Concerns::Tags
 
       PARAMS = [
@@ -16,6 +17,8 @@ module Queries
         :author,
         :author_exact,
         :authors,
+        :availability,
+        :cached,
         :collecting_event_id,
         :collection_object_id,
         :combinations,
@@ -46,11 +49,13 @@ module Queries
         :type_metadata,
         :validify,
         :validity,
+        :verbatim_author,
         :verbatim_name,
         :year,
         :year_end,
         :year_start,
 
+        cached: [],
         collection_object_id: [],
         collecting_event_id: [],
         combination_taxon_name_id: [],
@@ -73,7 +78,7 @@ module Queries
       ].freeze
 
       # @param ancestors [Boolean, 'true', 'false', nil]
-      # @return Boolean
+      # @return [Boolean]
       #   Ignored when taxon_name_id[].empty?  Works as AND clause with descendants :(
       attr_accessor :ancestors
 
@@ -88,8 +93,8 @@ module Queries
       #   false/nil - ignore
       attr_accessor :epithet_only
 
-      # @param collection_object_id[String, Array]
-      # @return Array
+      # @param collection_object_id [String, Array]
+      # @return [Array]
       attr_accessor :collection_object_id
 
       # @param combinations [Boolean]
@@ -105,12 +110,12 @@ module Queries
       # !! This parameter is not like the others, it is applied POST result, see also synonymify and validify
       attr_accessor :combinationify
 
-      # @param collection_object_id[String, Array]
-      # @return Array
+      # @param collection_object_id [String, Array]
+      # @return [Array]
       attr_accessor :collection_object_id
 
       # @param collecting_event_id [String, Array]
-      # @return Array
+      # @return [Array]
       attr_accessor :collecting_event_id
 
       # @param name [String, Array]
@@ -118,14 +123,18 @@ module Queries
       #  Matches against cached.  See also name_exact.
       attr_accessor :name
 
-      # @return Boolean
+      # @return [Boolean]
       attr_accessor :name_exact
+
+      # @param cached [String, Array]
+      # @return [Array] of TaxonNames matching cached exactly
+      attr_accessor :cached
 
       # @param author [String]
       #   Use "&" for "and". Matches against cached_author_year. See also author_exact.
       attr_accessor :author
 
-      # @return Boolean
+      # @return [Boolean]
       attr_accessor :author_exact
 
       # @param year [String]
@@ -134,7 +143,7 @@ module Queries
       attr_accessor :year
 
       # @param ancestors [Boolean, 'true', 'false', nil]
-      # @return Boolean
+      # @return [Boolean]
       #   with/out cached nomenclature date set
       attr_accessor :nomenclature_date
 
@@ -148,30 +157,39 @@ module Queries
       # Matches against cached_nomenclature_date
       attr_accessor :year_end
 
-      # @params validity [ Boolean]
+      # @param validity [ Boolean]
       # ['true' or 'false'] on initialize
       #   true if only valid, false if only invalid, nil if both
       attr_accessor :validity
 
-      # @params validify ['true', True, nil]
-      # @return Boolean
+      # @param availability [ Boolean]
+      # ['true' or 'false'] on initialize
+      #   true if only available, false if only unavailable, nil if both
+      attr_accessor :availability
+
+      # @param validify ['true', True, nil]
+      # @return [Boolean]
       #    if true then for each name in the result its valid
       # name is returned
       # !! This param is not like the others. !!
       attr_accessor :validify
 
-      # @oparams verbatim_name  ['true', True, nil]
-      # @return Boolean
+      # @param verbatim_author [String]
+      #   Exact match against verbatim_author.
+      attr_accessor :verbatim_author
+
+      # @param verbatim_name ['true', True, nil]
+      # @return [Boolean]
       #    if true then `verbatim_name` is populated
       attr_accessor :verbatim_name
 
-      # @params taxon_name_id [Array]
+      # @param taxon_name_id [Array]
       #   An array of taxon_name_id.
       # @return
       #   Return the taxon name(s) with this/these ids
       attr_accessor :taxon_name_id
 
-      # @params parent_id[] [Array]
+      # @param parent_id [Array]
       #   An array of taxon_name_id.
       # @return
       #   Return the taxon names with this/these parent_ids
@@ -256,12 +274,12 @@ module Queries
       #   whether the name has an author string, from any source, provided
       attr_accessor :authors
 
-      # @params type_material [Boolean, nil]
+      # @param type_material [Boolean, nil]
       # ['true' or 'false'] on initialize
       #   whether the name has TypeMaterial
       attr_accessor :type_metadata
 
-      # @params not_specified [Boolean, nil]
+      # @param not_specified [Boolean, nil]
       #   whether the name has 'NOT SPECIFIED' in one of the cache values
       #   `true` - text is present
       #   `false` - text is absent
@@ -316,7 +334,7 @@ module Queries
       attr_accessor :combination_taxon_name_id
 
       # @return [Array]
-      # @params rank [String, Array]
+      # @param rank [String, Array]
       #   The full rank class, or any base, like
       #      NomenclaturalRank::Iczn::SpeciesGroup::Species
       #      Iczn::SpeciesGroup::Species
@@ -335,7 +353,7 @@ module Queries
       #   * nil: return both subjects and objects
       attr_accessor :taxon_name_relationship_target
 
-      # @param params [Params]
+      # @param query_params [Params]
       #   as permitted via controller
       def initialize(query_params)
         super
@@ -345,6 +363,8 @@ module Queries
         @author = params[:author]
         @author_exact = boolean_param(params, :author_exact)
         @authors = boolean_param(params, :authors)
+        @availability = boolean_param(params, :availability)
+        @cached = params[:cached]
         @collecting_event_id = params[:collecting_event_id]
         @collection_object_id = params[:collection_object_id]
         @combination_taxon_name_id = params[:combination_taxon_name_id]
@@ -387,6 +407,7 @@ module Queries
         @type_metadata = boolean_param(params, :type_metadata)
         @validify = boolean_param(params, :validify)
         @validity = boolean_param(params, :validity)
+        @verbatim_author = params[:verbatim_author]
         @verbatim_name = boolean_param(params, :verbatim_name)
 
         @year = params[:year]
@@ -410,25 +431,16 @@ module Queries
         @year.to_s
       end
 
-      def name
-        [@name].flatten.compact
-      end
-
       def collection_object_id
         [@collection_object_id].flatten.compact
-      end
-
-      def year
-        return nil if @year.blank?
-        @year.to_s
       end
 
       def name
         [@name].flatten.compact
       end
 
-      def collection_object_id
-        [@collection_object_id].flatten.compact
+      def cached
+        [@cached].flatten.compact
       end
 
       def collecting_event_id
@@ -521,7 +533,7 @@ module Queries
         end
       end
 
-      # @return Scope
+      # @return [Scope]
       #   match only names that are a descendant of some taxon_name_id
       def descendant_facet
         return nil if taxon_name_id.empty? || descendants.nil?
@@ -550,7 +562,7 @@ module Queries
         end
       end
 
-      # @return Scope
+      # @return [Scope]
       #   match only names that are a ancestor of some taxon_name_id
       # A merge facet.
       def ancestor_facet
@@ -575,14 +587,8 @@ module Queries
         ::TaxonName.joins(:otus).where(otus: { id: otu_id })
       end
 
-      def otus_facet
-        return nil if otus.nil?
-        subquery = ::Otu.where(::Otu.arel_table[:taxon_name_id].eq(::TaxonName.arel_table[:id])).arel.exists
-        ::TaxonName.where(otus ? subquery : subquery.not)
-      end
-
       # This is not true! It includes records that are year only.
-      # @return Scope
+      # @return [Scope]
       def authors_facet
         return nil if authors.nil?
         authors ?
@@ -590,7 +596,7 @@ module Queries
           ::TaxonName.where(cached_author_year: nil)
       end
 
-      # @return Scope
+      # @return [Scope]
       def with_etymology_facet
         return nil if etymology.nil?
         etymology ?
@@ -598,7 +604,7 @@ module Queries
           ::TaxonName.where(etymology: nil)
       end
 
-      # @return Scope
+      # @return [Scope]
       def taxon_name_relationship_type_facet
         if taxon_name_relationship_type_subject.empty? &&
            taxon_name_relationship_type_object.empty? &&
@@ -631,13 +637,13 @@ module Queries
         referenced_klass_union([s, o, e])
       end
 
-      # @return Scope
+      # @return [Scope]
       def leaves_facet
         return nil if leaves.nil?
         leaves ? ::TaxonName.leaves : ::TaxonName.not_leaves
       end
 
-      # @return Scope
+      # @return [Scope]
       def latinized_facet
         return nil if latinized.nil?
 
@@ -668,7 +674,7 @@ module Queries
         end
       end
 
-      # @return Scope
+      # @return [Scope]
       #   wrapped in descendant_facet!
       def taxon_name_relationship_facet(hsh)
         hsh = hsh.symbolize_keys
@@ -686,7 +692,7 @@ module Queries
         )
       end
 
-      # @return Scope
+      # @return [Scope]
       def relation_to_relationship_facet
         return nil if relation_to_relationship.nil?
 
@@ -704,7 +710,7 @@ module Queries
         end
       end
 
-      # @return Scope
+      # @return [Scope]
       def taxon_name_classification_facet
         return nil if taxon_name_classification.empty?
 
@@ -745,14 +751,30 @@ module Queries
         ::TaxonName.joins(Arel::Nodes::InnerJoin.new(b, Arel::Nodes::On.new(b['id'].eq(o['id']))))
       end
 
-      # @return Scope
+      # @return [Scope]
       def type_metadata_facet
         return nil if type_metadata.nil?
-        subquery = ::TypeMaterial.where(::TypeMaterial.arel_table[:protonym_id].eq(::TaxonName.arel_table[:id])).arel.exists
-        ::TaxonName.where(type_metadata ? subquery : subquery.not)
+
+        # Species type information is stored in TypeMaterial
+        type_material_exists = ::TypeMaterial
+          .where(::TypeMaterial.arel_table[:protonym_id].eq(::TaxonName.arel_table[:id]))
+          .arel.exists
+
+        # Genus type species and family type genus are stored as Typification relationships
+        # where the taxon name is the object (the name that has the type designation)
+        typification_rel_exists = ::TaxonNameRelationship
+          .where(::TaxonNameRelationship.arel_table[:object_taxon_name_id].eq(::TaxonName.arel_table[:id]))
+          .where("taxon_name_relationships.type LIKE 'TaxonNameRelationship::Typification::%'")
+          .arel.exists
+
+        if type_metadata
+          ::TaxonName.where(type_material_exists.or(typification_rel_exists))
+        else
+          ::TaxonName.where(type_material_exists.not.and(typification_rel_exists.not))
+        end
       end
 
-      # @return Scope
+      # @return [Scope]
       def otus_facet
         return nil if otus.nil?
         subquery = ::Otu.where(::Otu.arel_table[:taxon_name_id].eq(::TaxonName.arel_table[:id])).arel.exists
@@ -802,6 +824,11 @@ module Queries
         end
       end
 
+      def cached_facet
+        return nil if cached.empty?
+        table[:cached].in(cached)
+      end
+
       def parent_id_facet
         return nil if parent_id.empty?
         table[:parent_id].in(parent_id)
@@ -810,9 +837,9 @@ module Queries
       def author_facet
         return nil if author.blank?
         if author_exact
-          table[:cached_author_year].eq(author.strip)
+          table[:cached_author].eq(author.strip)
         else
-          table[:cached_author_year].matches('%' + author.strip.gsub(/\s/, '%') + '%')
+          table[:cached_author].matches('%' + author.strip.gsub(/\s/, '%') + '%')
         end
       end
 
@@ -837,6 +864,20 @@ module Queries
         else
           table[:cached_is_valid].eq(false)
         end
+      end
+
+      def availability_facet
+        return nil if availability.nil?
+        if availability
+          table[:cached_is_available].eq(true)
+        else
+          table[:cached_is_available].eq(false)
+        end
+      end
+
+      def verbatim_author_facet
+        return nil if verbatim_author.blank?
+        table[:verbatim_author].eq(verbatim_author)
       end
 
       def verbatim_name_facet
@@ -887,12 +928,20 @@ module Queries
         ::TaxonName.from('(' + s + ') as taxon_names').distinct
       end
 
+      def sound_query_facet
+        return nil if sound_query.nil?
+        otus = otus_from_sound_query
+        return nil if otus.nil?
+
+        ::TaxonName.joins(:otus).where(otus: {id: otus.select(:id)}).distinct
+      end
+
       def asserted_distribution_query_facet
         return nil if asserted_distribution_query.nil?
         s = 'WITH query_ad_tn AS (' + asserted_distribution_query.all.to_sql + ') ' +
             ::TaxonName
-              .joins(otus: [:asserted_distributions])
-              .joins('JOIN query_ad_tn as query_ad_tn1 on query_ad_tn1.otu_id = asserted_distributions.otu_id')
+              .joins(:otus)
+              .joins("JOIN query_ad_tn ON query_ad_tn.asserted_distribution_object_id = otus.id AND query_ad_tn.asserted_distribution_object_type = 'Otu'")
               .to_sql
 
         ::TaxonName.from('(' + s + ') as taxon_names').distinct
@@ -968,11 +1017,14 @@ module Queries
         [
           nomenclature_date_facet,
           author_facet,
+          cached_facet,
           name_facet,
           parent_id_facet,
           rank_facet,
           taxon_name_type_facet,
           validity_facet,
+          availability_facet,
+          verbatim_author_facet,
           verbatim_name_facet,
           with_nomenclature_code,
           with_nomenclature_group,
@@ -987,6 +1039,7 @@ module Queries
           collecting_event_query_facet,
           collection_object_query_facet,
           otu_query_facet,
+          sound_query_facet,
           taxon_name_relationship_query_facet,
 
           ancestor_facet,

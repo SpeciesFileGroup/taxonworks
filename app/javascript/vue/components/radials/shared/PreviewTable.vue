@@ -47,26 +47,50 @@
       </tr>
     </tbody>
   </table>
-  <table
+  <div
     v-if="previewErrors.length"
-    class="table-striped full_width"
+    class="preview-table-scroll"
   >
-    <thead>
-      <tr>
-        <th>Errors</th>
-        <th>Total</th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr
-        v-for="item in previewErrors"
-        :key="item.label"
-      >
-        <td>{{ item.label }}</td>
-        <td>{{ item.total }}</td>
-      </tr>
-    </tbody>
-  </table>
+    <table class="table-striped full_width">
+      <thead>
+        <tr>
+          <th>Errors</th>
+          <th>Total</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr
+          v-for="item in previewErrors"
+          :key="item.label"
+        >
+          <td>{{ item.label }}</td>
+          <td>{{ item.total }}</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <div
+    v-if="validationErrors.length"
+    class="preview-table-scroll margin-medium-top"
+  >
+    <table class="table-striped full_width">
+      <thead>
+        <tr>
+          <th>Reason not updated</th>
+          <th>Count</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr
+          v-for="item in validationErrors"
+          :key="item.label"
+        >
+          <td>{{ item.label }}</td>
+          <td>{{ item.total }}</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
 </template>
 
 <script setup>
@@ -86,4 +110,20 @@ const previewErrors = computed(() => {
     total
   }))
 })
+
+const validationErrors = computed(() => {
+  return Object.entries(props.data?.validation_errors || {}).map(
+    ([label, total]) => ({
+      label,
+      total
+    })
+  )
+})
 </script>
+
+<style scoped>
+.preview-table-scroll {
+  max-height: 320px;
+  overflow-y: auto;
+}
+</style>

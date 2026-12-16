@@ -21,46 +21,68 @@ module Queries
     # include Queries::Concerns::Identifiers # Presently in Queries for other use in autocompletes
 
     #
-    # !! SUBQUERIES is cross-referenced in app/javascript/vue/components/radials/filter/links/*.js models.
-    # !! When you add a reference here, ensure corresponding js model is aligned. There are tests that will catch if they are not.
+    # Registry of nested filters. Each key is a filter, each value lists the
+    # filters whose results it accepts as a scope. For example
     #
-    # For example:
-    # https://github.com/SpeciesFileGroup/taxonworks/app/javascript/vue/components/radials/filter/constants/queryParam.js
-    # https://github.com/SpeciesFileGroup/taxonworks/app/javascript/vue/components/radials/filter/constants/filterLinks.js
-    # https://github.com/SpeciesFileGroup/taxonworks/app/javascript/vue/components/radials/filter/links/CollectionObject.js
+    #   loan: [:collection_object, :otu]
     #
-    # You may also need a reference in
-    # app/javascript/vue/routes/routes.js
-    # app/javascript/vue/components/radials/linker/links
+    # lets the Loan filter take `collection_object_query: {...}` or
+    # `otu_query: {...}` and return the loans of the matching collection
+    # objects / OTUs. Registering an entry:
+    #   - permits the nested params (see #permitted_params)
+    #   - builds the nested filter (see #set_nested_queries)
     #
-    # This is read as  :to <- [:from1, from2...] ].
+    # !! A nested `<model>_query` that is not registered for that filter, or
+    # !! more than one nested query at the same level, raises
+    # !! TaxonWorks::Error::NestedQuery (a 400 for JSON requests). Ignoring
+    # !! it would run the filter WITHOUT that scope, e.g. a batch update
+    # !! touching records outside the intended set.
     #
-    # !! If you add a `def <model>_query_facet`` to a filter you will get warnings if that
-    # !! model is not referencened in this constant.
+    # Two kinds of entries:
+    #
+    # 1) Filters with a Filter task (UI). These drive the radial filter
+    #    "funnel" and must be mirrored in
+    #      app/javascript/vue/components/radials/filter/links/*.js
+    #    (spec/lib/queries/query/filter_spec.rb checks this). See also
+    #      app/javascript/vue/components/radials/filter/constants/queryParam.js
+    #      app/javascript/vue/components/radials/filter/constants/filterLinks.js
+    #    and possibly
+    #      app/javascript/vue/routes/routes.js
+    #      app/javascript/vue/components/radials/linker/links
+    #
+    # 2) Internal-only filters with no Filter task (:biological_associations_graph,
+    #    :controlled_vocabulary_term, :conveyance, :data_attribute,
+    #    :depiction). Used by other code, not the funnel, and skipped by the
+    #    JS links spec.
+    #
+    # !! If you add a `def <model>_query_facet` to a filter you will get
+    # !! spec failures if that model is not referenced here.
     #
     SUBQUERIES = {
+      anatomical_part: [:collection_object, :field_occurrence, :otu, :observation, :extract, :sound, :biological_association],
       asserted_distribution: [:source, :otu, :biological_association, :taxon_name, :dwc_occurrence, :observation],
-      biological_association: [:source, :collecting_event, :otu, :collection_object, :field_occurrence, :taxon_name, :asserted_distribution], # :field_occurrence
+      asserted_environment: [:collecting_event, :otu],
+      biological_association: [:source, :collecting_event, :otu, :collection_object, :field_occurrence, :taxon_name, :asserted_distribution, :anatomical_part],
       biological_associations_graph: [:biological_association, :source],
-      collecting_event: [:source, :collection_object, :field_occurrence, :biological_association, :otu, :image, :taxon_name, :dwc_occurrence],
-      collection_object: [:source, :loan, :otu, :taxon_name, :collecting_event, :biological_association, :extract, :image, :observation, :dwc_occurrence],
+      collecting_event: [:source, :collection_object, :field_occurrence, :biological_association, :otu, :image, :taxon_name, :dwc_occurrence, :asserted_environment],
+      collection_object: [:source, :loan, :otu, :taxon_name, :collecting_event, :biological_association, :extract, :image, :observation, :dwc_occurrence, :anatomical_part],
       content: [:source, :otu, :taxon_name, :image],
       conveyance: [:sound],
       controlled_vocabulary_term: [:data_attribute],
-      data_attribute: [:collection_object, :collecting_event, :field_occurrence, :taxon_name, :otu],
-      dwc_occurrence: [:asserted_distribution, :collection_object, :collecting_event, :field_occurrence],
+      data_attribute: [:anatomical_part, :asserted_distribution, :asserted_environment, :biological_association, :collection_object, :collecting_event, :content, :depiction, :descriptor, :extract, :field_occurrence, :loan, :observation, :otu, :person, :sound, :source, :taxon_name],
+      dwc_occurrence: [:asserted_distribution, :collection_object, :collecting_event, :field_occurrence, :otu],
       depiction: [:image],
       descriptor: [:source, :observation, :otu],
-      extract: [:source, :otu, :collection_object, :observation],
-      field_occurrence: [:collecting_event, :otu, :biological_association, :dwc_occurrence, :image, :observation, :taxon_name], # [:source, :otu, :collecting_event, :biological_association, :observation, :taxon_name, :extract],
+      extract: [:source, :otu, :collection_object, :observation, :anatomical_part],
+      field_occurrence: [:collecting_event, :otu, :biological_association, :dwc_occurrence, :image, :observation, :taxon_name, :anatomical_part], # [:source, :otu, :collecting_event, :biological_association, :observation, :taxon_name, :extract],
       image: [:content, :collection_object, :collecting_event, :field_occurrence, :otu, :observation, :source, :taxon_name ],
       loan: [:collection_object, :otu],
-      observation: [:asserted_distribution, :collection_object, :descriptor, :extract, :field_occurrence, :image, :otu, :sound, :source, :taxon_name],
-      otu: [:asserted_distribution, :biological_association, :collection_object, :dwc_occurrence, :field_occurrence, :collecting_event, :content, :descriptor, :extract, :image, :loan, :observation, :source, :taxon_name ],
+      observation: [:asserted_distribution, :collection_object, :descriptor, :extract, :field_occurrence, :image, :otu, :sound, :source, :taxon_name, :anatomical_part],
+      otu: [:asserted_distribution, :biological_association, :collection_object, :dwc_occurrence, :field_occurrence, :collecting_event, :content, :descriptor, :extract, :image, :loan, :observation, :source, :taxon_name, :anatomical_part, :sound, :asserted_environment ],
       person: [],
       source: [:asserted_distribution,  :biological_association, :collecting_event, :collection_object, :content, :descriptor, :extract, :image, :observation, :otu, :taxon_name, :taxon_name_relationship],
-      sound: [:observation],
-      taxon_name: [:asserted_distribution, :biological_association, :collection_object, :collecting_event, :image, :otu, :source, :taxon_name_relationship],
+      sound: [:observation, :anatomical_part, :otu, :taxon_name],
+      taxon_name: [:asserted_distribution, :biological_association, :collection_object, :collecting_event, :image, :otu, :source, :taxon_name_relationship, :sound],
       taxon_name_relationship: [:taxon_name, :source],
     }.freeze
 
@@ -90,7 +112,9 @@ module Queries
     # to have a list somewhere else anyways to further restrict allowed classes.
     #
     FILTER_QUERIES = {
+      anatomical_part_query: '::Queries::AnatomicalPart::Filter',
       asserted_distribution_query: '::Queries::AssertedDistribution::Filter',
+      asserted_environment_query: '::Queries::AssertedEnvironment::Filter',
       biological_association_query: '::Queries::BiologicalAssociation::Filter',
       biological_associations_graph_query: '::Queries::BiologicalAssociationsGraph::Filter',
       collecting_event_query: '::Queries::CollectingEvent::Filter',
@@ -127,17 +151,17 @@ module Queries
     #   false, nil - ignored
     attr_accessor :paginate
 
-    # @return Integer, nil
+    # @return [Integer, nil]
     #   required if paginate == true
     attr_accessor :page
 
-    # @return Integer, nil
+    # @return [Integer, nil]
     #   paginate must equal true
     #   page must be !nil?
     attr_accessor :per
 
     # @return [Array]
-    # @params object_global_id
+    # @param object_global_id
     #   Rails global ids.
     #  Locally these look like gid://taxon-works/Otu/1
     # Using a global id is equivalent to
@@ -151,8 +175,14 @@ module Queries
 
     # TODO: macro these dynamically
 
-    # @return [Query::AssertedDistributionn::Filter, nil]
+    # @return [Query::AnatomicalPart::Filter, nil]
+    attr_accessor :anatomical_part_query
+
+    # @return [Query::AssertedDistribution::Filter, nil]
     attr_accessor :asserted_distribution_query
+
+    # @return [Query::AssertedEnvironment::Filter, nil]
+    attr_accessor :asserted_environment_query
 
     # @return [Query::BiologicalAssociation::Filter, nil]
     attr_accessor :biological_association_query
@@ -220,7 +250,7 @@ module Queries
     # @return [Query::Sound::Filter, nil]
     attr_accessor :sound_query
 
-    # @return Boolean
+    # @return [Boolean]
     #   Applies an order on updated.
     attr_accessor :recent
 
@@ -228,23 +258,23 @@ module Queries
     #   defaults to :updated_at if blank
     attr_accessor :recent_target
 
-    # @return Boolean
+    # @return [Boolean]
     #   When true api_except_params is applied and
     #   other restrictions are placed:
     #     - :venn param is ignored
     #     - is_public=true is applied
     attr_accessor :api
 
-    # @return String
+    # @return [String]
     #   A JSON full URL containing the base string for a query
     attr_accessor :venn
 
-    # @return Symbol one of :a, :ab, :b
+    # @return [Symbol] one of :a, :ab, :b
     #    :a :ab  :b
     #  ( A ( B ) C )
     attr_accessor :venn_mode
 
-    # @return Boolean
+    # @return [Boolean]
     # When true, all paging parameters will be removed from the B query and it
     # will return its full result set for venn processing.
     # When false, the B venn query will use only the single page indicated by
@@ -264,14 +294,14 @@ module Queries
     #
     attr_accessor :order_by
 
-    # @return Hash
+    # @return [Hash]
     #  the parsed/permitted params
     #   that were used to on initialize() only!!
     # !! Using setters directly on query parameters will not alter this variable !!
     # !! This is used strictly during the permission process of ActionController::Parameters !!
     attr_reader :params
 
-    # @return Boolean
+    # @return [Boolean]
     # If true then *_facet methods need only return
     # scope.none to indicate that the facet is active
     # given the current parameters. Facet return scopes
@@ -282,7 +312,7 @@ module Queries
     # ignore this.
     attr_accessor :roll_call
 
-    # @params query_params [ActionController::Parameters]
+    # @param query_params [ActionController::Parameters]
     def initialize(query_params)
 
       # Reference to query_params, i.e. always permitted
@@ -367,7 +397,51 @@ module Queries
       Rack::Utils.parse_nested_query(url)
     end
 
-    # @params [Parameters]
+    # Paging params, see #paginate.
+    PAGINATION_PARAMS = %w{per page paginate}.freeze
+
+    # @param link [String, nil] a link to a filter's results, as copied
+    #   from the browser or a JSON request, whole or in part:
+    #   `https://.../tasks/sources/filter?author=Smith`,
+    #   `/sources.json?author=Smith`, `?author=Smith`, `author=Smith`.
+    #   Brackets may be encoded, several times over (`%25255B`).
+    # @return [Hash] the link's query params, String keys, nested as
+    #   written (`otu_query[name]=`); empty when it has none
+    def self.params_from_link(link)
+      s = link.to_s.strip
+      query =
+        if s.include?('?')
+          s.split('?', 2).last
+        elsif s.include?('=')
+          s
+        end
+      return {} if query.nil?
+
+      query = query.split('#', 2).first.to_s
+
+      # Brackets may be multi-encoded (`%25255B`): collapse them to one
+      # encoding. Every other escape (`%26` in a value) is the value's own,
+      # for parse_nested_query to decode once.
+      ::Rack::Utils.parse_nested_query( # nested supports brackets
+        query.gsub(/%(?:25)+(5B|5D)/i, '%\\1')
+      )
+    end
+
+    # @param link [String, nil] see .params_from_link
+    # @param ignore_pagination [Boolean] when true the filter returns all of
+    #   its results, not only the page of them the link was copied from
+    # @return [Filter, nil] a filter of this class with the link's params;
+    #   nil when the link has none this filter uses (see
+    #   #only_project_or_less?), e.g. a link to another filter's results
+    def self.from_link(link, ignore_pagination: true)
+      params = params_from_link(link)
+      params = params.except(*PAGINATION_PARAMS) if ignore_pagination
+
+      filter = new(::ActionController::Parameters.new(params))
+      filter.only_project_or_less? ? nil : filter
+    end
+
+    # @param params [ActionController::Parameters]
     # @return [Filter, nil]
     #    the class of filter that is referenced at the base of this parameter set
     def self.base_filter(params)
@@ -394,8 +468,16 @@ module Queries
       end
     end
 
+    # @return the single top-level `<model>_query` key, or nil
+    #   raises TaxonWorks::Error::NestedQuery when there is more than one:
+    #   using just the first would run e.g. a batch without the others' scope
     def self.base_query_name(params)
-      params.keys.select{|s| s =~ /\A.+_query\z/}.first
+      a = params.keys.select { |s| s =~ /\A.+_query\z/ }
+      if a.count > 1
+        raise TaxonWorks::Error::NestedQuery,
+          "only one top-level query is permitted, got #{a.join(', ')}"
+      end
+      a.first
     end
 
     # @return the params use to instantiate the full
@@ -415,6 +497,7 @@ module Queries
       else
         # TODO There is room for an AlternateValue concern here
         f.push ::Queries::Concerns::Attributes if self < ::Queries::Concerns::Attributes
+        f.push ::Queries::Concerns::Attributions if self < ::Queries::Concerns::Attributions
         f.push ::Queries::Concerns::Citations if self < ::Queries::Concerns::Citations
         f.push ::Queries::Concerns::Confidences if self < ::Queries::Concerns::Confidences
         f.push ::Queries::Concerns::Containable if self < ::Queries::Concerns::Containable
@@ -426,13 +509,15 @@ module Queries
         f.push ::Queries::Concerns::Notes if self < ::Queries::Concerns::Notes
         f.push ::Queries::Concerns::Protocols if self < ::Queries::Concerns::Protocols
         f.push ::Queries::Concerns::Tags if self < ::Queries::Concerns::Tags
+        f.push ::Queries::Concerns::TaxonDetermination if self < ::Queries::Concerns::TaxonDetermination
         f.push ::Queries::Concerns::Verifiers if self < ::Queries::Concerns::Verifiers
+        f.push ::Queries::Concerns::PreparationTypes if self < ::Queries::Concerns::PreparationTypes
       end
 
       f
     end
 
-    # @return Array
+    # @return [Array]
     #  merges `[:a, {a: []}]` into [:a]
     def self.params
       a = self::PARAMS.dup
@@ -446,7 +531,7 @@ module Queries
       [:venn, :venn_mode]
     end
 
-    # @return Array, nil
+    # @return [Array, nil]
     #   a [:a, :b, {c: []}] formatted Array
     # to be merged into included params
     def self.annotator_params
@@ -499,21 +584,32 @@ module Queries
     # something like params.permitted_params => Array after multiple calls like params.permit(:a),
     # params.permit(:b).
     #
-    # @return Array like [:a,:b, :c, {d: []}]
-    # @params hsh Hash
+    # @return [Array] like [:a,:b, :c, {d: []}]
+    # @param hsh Hash
     #    Uses an *unsafe* hash from an instance of ActionController::Parameters or
     # any parameter set for the query.
     def permitted_params(hsh)
       h = self.class::PARAMS.deep_dup
+      h.unshift(:venn_ignore_pagination)
+      h.unshift(:venn_mode)
+      h.unshift(:venn)
       h.unshift(:per)
       h.unshift(:page)
       h.unshift(:paginate)
 
+      # Rails' permit() format requires a specific structure:
+      #   [:scalar_param1, :scalar_param2, {array_or_nested: [...]}]
+      #
+      # The hash at the end is where we put:
+      #   1. Array parameters (e.g., collection_object_id: [])
+      #   2. Nested structures (e.g., otu_query: [...])
+      #
+      # Ensure the array has a hash at the end to hold these.
       if !h.last.kind_of?(Hash)
         h << {}
       end
 
-      c = h.last # a {}
+      c = h.last # Reference to the hash where nested/array params go.
 
       if n = self.class.annotator_params
         c.merge!(n.pop)
@@ -527,11 +623,16 @@ module Queries
       while !b.empty?
         a = b.shift
 
-        next unless SUBQUERIES[parent.base_name.to_sym].include?( a.to_s.gsub('_query', '').to_sym )
+        if !SUBQUERIES.fetch(parent.base_name.to_sym, []).include?( a.to_s.gsub('_query', '').to_sym )
+          raise_unregistered_nested_query(parent, a)
+        end
 
         q = FILTER_QUERIES[a].safe_constantize
         p = q::PARAMS.deep_dup
 
+        p.unshift(:venn_ignore_pagination)
+        p.unshift(:venn_mode)
+        p.unshift(:venn)
         p.unshift(:per)
         p.unshift(:page)
         p.unshift(:paginate)
@@ -543,6 +644,14 @@ module Queries
         if n = q.annotator_params
           p.last.merge!(n.pop)
           p = n + p
+        end
+
+        # Exclusions apply at every nesting level, not just the top.
+        if api
+          q.api_excluded_params.each do |e|
+            p.delete_if { |k,v| e == k }
+            p.last.delete_if { |k,v| e == k }
+          end
         end
 
         c[a] = p
@@ -562,38 +671,54 @@ module Queries
       h
     end
 
-    # @params hsh Hash
+    # @param hsh Hash
     # @return [Array of Symbol]
     #   all queries, in nested order
-    # Since queries nest linearly we don't need to recursion.
+    # Since queries nest linearly we don't need recursion.
     def subquery_vector(hsh)
       result = []
       while !hsh.keys.select{|k| k =~ /_query/}.empty?
         a = hsh.keys.select{|k| k =~ /_query/}
+        raise_multiple_nested_queries(a) if a.count > 1
         result += a
         hsh = hsh[a.first]
       end
       result.map(&:to_sym)
     end
 
-    # @params params ActionController::Parameters
+    # @param params ActionController::Parameters
     # @return ActionController::Parameters
     def deep_permit(params)
-      p = params.permit( permitted_params(params.to_unsafe_hash))
+      params.permit( permitted_params(params.to_unsafe_hash))
     end
 
-    # @params params [Hash]
+    def raise_unregistered_nested_query(parent, query_name)
+      raise TaxonWorks::Error::NestedQuery,
+        "#{query_name} is not a permitted nested query for #{parent.base_name}"
+    end
+
+    def raise_multiple_nested_queries(query_names)
+      raise TaxonWorks::Error::NestedQuery,
+        "only one nested query is permitted per level, got #{query_names.join(', ')}"
+    end
+
+    # @param params [Hash]
     #   set all nested queries variables, e.g. @otu_filter_query
-    # @return True
-    # TODO: when a nesting problem is found we need to flag the query as invalid
+    # @return [True]
+    #   raises TaxonWorks::Error::NestedQuery on unregistered or multiple nested queries
     def set_nested_queries(params)
 
       if n = params.select{|k, p| k.to_s =~ /_query/ }
-        return nil if n.keys.count != 1 # !!! can't have multiple nested queries inside one level !!! This lets us eliminate infinite loops at the cost of expressiveness?!
+        # !!! can't have multiple nested queries inside one level !!! This lets us
+        # eliminate infinite loops at the cost of expressiveness?!
+        raise_multiple_nested_queries(n.keys) if n.keys.count > 1
+        return nil if n.keys.count == 0
 
         query_name = n.first.first
 
-        return nil unless SUBQUERIES[base_name.to_sym].include?( query_name.to_s.gsub('_query', '').to_sym ) # must be registered
+        if !SUBQUERIES.fetch(base_name.to_sym, []).include?( query_name.to_s.gsub('_query', '').to_sym )
+          raise_unregistered_nested_query(self.class, query_name)
+        end
 
         query_params = n.first.last
 
@@ -802,28 +927,22 @@ module Queries
     end
 
     def venn_query
-      u = ::Addressable::URI.parse(venn).query
-      # Brackets may be multi-encoded
-      t = nil
-      i = 0
-      max = 10
-      while t != u && i < max
-        t = u
-        u = Addressable::URI.unencode(t)
-        i += 1
-      end
-
-      p = ::Rack::Utils.parse_nested_query(u) # nested supports brackets
-      p = p.except('per', 'page', 'paginate') if venn_ignore_pagination
+      # A venn link arrives encoded once more than as pasted (the filter's
+      # diff mode sends it through encodeURI).
+      p = self.class.params_from_link(::Addressable::URI.unencode(venn))
+      p = p.except(*PAGINATION_PARAMS) if venn_ignore_pagination
 
       a = ActionController::Parameters.new(p)
 
       self.class.new(a)
     end
 
-    # @return Boolean
+    # @return [Boolean]
     #   true - the only param pasted is `project_id` !! Note that this is the default for all queries, it is set on initialize
     #   false - there are no params at ALL or at least one that is not `project_id`, and project_id != false
+    # !! WARNING: this will "fail" (i.e. return false) in background jobs where
+    #    Current.project_id isn't set. !!
+    # You may want only_project_or_less? instead.
     def only_project?
       @roll_call = true
       a = project_id_facet &&
@@ -832,6 +951,12 @@ module Queries
       @roll_call = false
 
       a
+    end
+
+    # See also only_project?
+    def only_project_or_less?
+      only_project? ||
+      (target_and_clauses.size == 0 && all_merge_clauses.nil?)
     end
 
     # @param nil_empty [Boolean]

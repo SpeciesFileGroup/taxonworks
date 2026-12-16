@@ -64,13 +64,16 @@ class Serial < ApplicationRecord
 
   validates_presence_of :name
 
+  # Sources render serial.name into their cached values.
+  after_save :set_source_cached, unless: Proc.new { |n| n.errors.any? }
+
   soft_validate(:sv_duplicate?)
 
   # Force self-referential relations to be included in unify(),
   # These would otherwise all be excluded because they reference 'class_name',
   # which triggers their elimination in the unify code base
   def unify_relations
-    ApplicationEnumeration.klass_reflections(self.class).select{|a|
+    ApplicationEnumeration.klass_reflections(self.class, :has_many).select{|a|
       [
         :translations,
         :sources,
@@ -86,6 +89,8 @@ class Serial < ApplicationRecord
   #   Levenshtein calculated related records per supplied column
   def nearest_by_levenshtein(compared_string = nil, column = 'name', limit = 10)
     return Serial.none if compared_string.blank?
+    column = column.to_s
+    raise ArgumentError, "Invalid column name: #{column}" unless Serial.column_names.include?(column)
 
     # Levenshtein in postgres requires all strings be 255 or fewer
     order_str = Serial.send(
@@ -177,7 +182,7 @@ class Serial < ApplicationRecord
       recent: (
         Serial.where('"serials"."id" IN (?)', r.first(10) ).order(:name).to_a +
         Serial.where(created_by_id: user_id, created_at: 3.hours.ago..Time.now).limit(5).to_a).uniq,
-      pinboard: Serial.pinned_by(user_id).pinned_in_project(project_id).to_a
+      pinboard: Serial.pinned_by(user_id).pinned_in_project(project_id).pinboard_ordered.to_a
     }
 
     h[:quick] = (Serial.pinned_by(user_id).pinboard_inserted.pinned_in_project(project_id).to_a +
@@ -185,7 +190,36 @@ class Serial < ApplicationRecord
     h
   end
 
+  # @return [Integer]
+  #   the total sources updated
+  # Rebuild cached values for all Sources referencing this Serial.
+  def update_sources_cached
+    total = 0
+    sources.find_each do |s|
+      s.send(:set_cached)
+      total += 1
+    end
+    total
+  end
+
   protected
+
+  # @return [Ignored]
+  def set_source_cached
+    if change_to_cached_attribute?
+      if sources.count > 25
+        delay(queue: :cache).update_sources_cached
+      else
+        update_sources_cached
+      end
+    end
+  end
+
+  # @return [Boolean]
+  #   true if an attribute rendered in Source cached values changed
+  def change_to_cached_attribute?
+    saved_change_to_name?
+  end
 
   # @return [Boolean]
   def sv_duplicate?

@@ -523,15 +523,15 @@ describe Queries::CollectionObject::Filter, type: :model, group: [:geo, :collect
         end
       end
 
-      specify 'all specimens ever determined as an Otu' do
-        # current_deteriminations = nil
+      specify 'all specimens ever determined as an Otu (current and historical)' do
         query.otu_id = [o1.id]
+        query.current_determinations = true # current and historical
         expect(query.all.pluck(:id)).to contain_exactly(co1.id, co2.id)
       end
 
-      specify 'all specimens of a given Otu currently determined as' do
+      specify 'all specimens of a given Otu currently determined as (default)' do
         query.otu_id = [o1.id]
-        query.current_determinations = true
+        # current_determinations = nil (current only, default)
         expect(query.all.pluck(:id)).to contain_exactly(co2.id)
       end
 
@@ -542,54 +542,74 @@ describe Queries::CollectionObject::Filter, type: :model, group: [:geo, :collect
       end
 
       # Redundant array test
-      specify 'when I ask for all specimens of several Otus, currently determined as' do
+      specify 'when I ask for all specimens of several Otus, currently determined as (default)' do
         query.otu_id = [o1.id, o2.id ]
-        query.current_determinations = true
+        # current_determinations = nil (current only, default)
         expect(query.all.pluck(:id)).to contain_exactly(co1.id, co2.id)
       end
 
       specify 'all specimens nested in a TaxonName regardless of status' do
         query.taxon_name_id = genus1.id
+        query.validity = true # both valid and invalid
+        query.taxon_name_current_determination = true # current and historical
         query.descendants = true
-        expect(query.all.pluck(:id)).to contain_exactly(co1.id, co2.id, co3.id ) # anything determined as o3, o1, o2
+        expect(query.all.pluck(:id)).to contain_exactly(co1.id, co2.id, co3.id)
       end
 
-      specify 'all specimens nested in a TaxonName, valid only' do
+      specify 'all specimens nested in a TaxonName, valid only, any determination' do
         query.taxon_name_id = genus1.id
-        query.validity = true
+        # validity = nil (valid only, default)
+        query.taxon_name_current_determination = true # current and historical
         query.descendants = true
-        expect(query.all.pluck(:id)).to contain_exactly(co1.id, co2.id, co3.id) # anything determined as o3, o1
+        expect(query.all.pluck(:id)).to contain_exactly(co1.id, co2.id, co3.id)
       end
 
-      specify 'all specimens nested in a TaxonName, invalid only' do
+      specify 'all specimens nested in a TaxonName, invalid only, any determination' do
         query.taxon_name_id = genus1.id
         query.validity = false
+        query.taxon_name_current_determination = true # current and historical
         query.descendants = true
-        expect(query.all.pluck(:id)).to contain_exactly(co1.id, co2.id) # anything determined as o2
+        expect(query.all.pluck(:id)).to contain_exactly(co1.id, co2.id)
       end
 
-      specify 'all specimens nested in a TaxonName, valid and current' do
+      specify 'all specimens nested in a TaxonName, valid and current (default)' do
         query.taxon_name_id = genus1.id
-        query.validity = true
-        query.current_determinations = true
+        # validity = nil (valid only, default)
+        # taxon_name_current_determination = nil (current only, default)
         query.descendants = true
         expect(query.all.pluck(:id)).to contain_exactly(co2.id, co3.id)
       end
 
-      specify 'all specimens nested in a TaxonName, invalid only, current' do
+      specify 'all specimens nested in a TaxonName, invalid only, current (default)' do
         query.taxon_name_id = genus1.id
         query.validity = false
-        query.current_determinations = true
+        # taxon_name_current_determination = nil (current only, default)
         query.descendants = true
-        expect(query.all.pluck(:id)).to contain_exactly(co1.id) # anything determined as o3, o1, and historical
+        expect(query.all.pluck(:id)).to contain_exactly(co1.id)
       end
 
-      specify 'all specimens nested in a TaxonName, invalid only, current' do
+      specify 'all specimens nested in a TaxonName, invalid only, historical' do
         query.taxon_name_id = genus1.id
         query.validity = false
-        query.current_determinations = false
+        query.taxon_name_current_determination = false
         query.descendants = true
-        expect(query.all.pluck(:id)).to contain_exactly(co2.id) # anything determined as o2 and historical
+        expect(query.all.pluck(:id)).to contain_exactly(co2.id)
+      end
+
+      specify 'all specimens for an exact TaxonName match, valid only (default)' do
+        query.taxon_name_id = species1.id
+        query.descendants = false
+        # validity = nil (valid only, default)
+        # taxon_name_current_determination = nil (current only, default)
+        expect(query.all.pluck(:id)).to contain_exactly(co2.id)
+      end
+
+      specify 'all specimens for an exact TaxonName match, invalid only' do
+        query.taxon_name_id = species2.id
+        query.descendants = false
+        query.validity = false
+        # taxon_name_current_determination = nil (current only, default)
+        expect(query.all.pluck(:id)).to contain_exactly(co1.id)
       end
     end
 
@@ -750,4 +770,55 @@ describe Queries::CollectionObject::Filter, type: :model, group: [:geo, :collect
     end
 
   end
+
+  context '#container_id' do
+    let!(:vial) { FactoryBot.create(:valid_container_vial) }
+    let!(:other_vial) { FactoryBot.create(:valid_container_vial) }
+    let!(:rack) { FactoryBot.create(:valid_container_vial_rack) }
+
+    let!(:s) { Specimen.create!(contained_in: vial) }
+    let!(:s1) { Specimen.create!(contained_in: other_vial) }
+    let!(:s2) { Specimen.create! } # not contained
+
+    specify 'matches collection objects directly contained' do
+      query.container_id = vial.id
+      expect(query.all).to contain_exactly(s)
+    end
+
+    specify 'matches collection objects in nested containers' do
+      vial.update!(contained_in: rack)
+
+      query.container_id = rack.id
+      expect(query.all).to contain_exactly(s)
+    end
+
+    specify 'matches the union of multiple containers' do
+      query.container_id = [vial.id, other_vial.id]
+      expect(query.all).to contain_exactly(s, s1)
+    end
+
+    specify 'is not applied when empty' do
+      query.container_id = []
+      expect(query.all).to contain_exactly(s, s1, s2)
+    end
+  end
+
+  context 'anatomical_part_query' do
+    let!(:specimen) { FactoryBot.create(:valid_specimen) }
+    let!(:anatomical_part) { FactoryBot.create(:valid_anatomical_part, ancestor: specimen) }
+
+    specify 'matches the origin CollectionObject' do
+      query.anatomical_part_query = ::Queries::AnatomicalPart::Filter.new(anatomical_part_id: anatomical_part.id)
+      expect(query.all).to contain_exactly(specimen)
+    end
+
+    specify 'ignores a non-AnatomicalPart descendant whose id collides with the anatomical part id' do
+      other_specimen = FactoryBot.create(:valid_specimen)
+      FactoryBot.create(:valid_extract, origin: other_specimen, id: anatomical_part.id)
+
+      query.anatomical_part_query = ::Queries::AnatomicalPart::Filter.new(anatomical_part_id: anatomical_part.id)
+      expect(query.all).to contain_exactly(specimen)
+    end
+  end
+
 end

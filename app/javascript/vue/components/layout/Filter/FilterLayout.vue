@@ -4,7 +4,7 @@
     class="panel content separate-bottom"
     :url="urlRequest"
   />
-  <NavBar navbar-class>
+  <NavBar navbar-class="filter-navbar">
     <div class="middle grid-filter__nav">
       <div class="panel content">
         <div class="flex-separate middle gap-small">
@@ -16,14 +16,17 @@
             >
               Filter
             </VBtn>
-            <label>
+            <label v-if="buttonAppend">
               <input
                 type="checkbox"
                 v-model="appendValue"
               />
               Append
             </label>
-            <ModalNestedParameters :parameters="parameters" />
+            <ModalNestedParameters
+              v-if="buttonNestedParameters"
+              :parameters="parameters"
+            />
             <slot name="nav-query-left" />
           </div>
           <div class="horizontal-left-content gap-small">
@@ -54,6 +57,7 @@
             <VBtn
               color="primary"
               class="circle-button"
+              v-tooltip="{ content: 'Reset (Alt/Ctrl + R)', placement: 'bottom' }"
               @click="emit('reset')"
             >
               <VIcon
@@ -87,6 +91,7 @@
                 v-if="buttonUnify"
                 :ids="selectedIds"
                 :model="objectType"
+                :target="typeof buttonUnify === 'object' ? buttonUnify : undefined"
               />
               <RadialFilter
                 v-if="radialFilter"
@@ -123,6 +128,7 @@
               :only-extend-download="onlyExtendDownload"
             />
             <span class="separate-left separate-right">|</span>
+            <slot name="nav-settings-start" />
             <FilterSettings
               v-model:filter="preferences.activeFilter"
               v-model:url="preferences.activeJSONRequest"
@@ -148,7 +154,10 @@
       <slot name="facets" />
     </div>
 
-    <div class="full_width overflow-x-auto">
+    <div
+      class="full_width overflow-x-auto"
+      :style="tableWrapperStyle"
+    >
       <slot name="above-table" />
       <slot
         v-if="preferences.showTable"
@@ -159,7 +168,15 @@
 </template>
 
 <script setup>
-import { ref, computed, onBeforeUnmount, reactive } from 'vue'
+import {
+  ref,
+  computed,
+  onBeforeUnmount,
+  onMounted,
+  nextTick,
+  reactive
+} from 'vue'
+import { vTooltip } from '@/directives'
 import { useHotkey } from '@/composables'
 import FilterDownload from './FilterDownload.vue'
 import FilterJsonRequestPanel from './FilterJsonRequestPanel.vue'
@@ -253,7 +270,18 @@ const props = defineProps({
     default: true
   },
 
+  // true for Unify objects, or a ButtonUnify `target`
   buttonUnify: {
+    type: [Boolean, Object],
+    default: true
+  },
+
+  buttonAppend: {
+    type: Boolean,
+    default: true
+  },
+
+  buttonNestedParameters: {
     type: Boolean,
     default: true
   }
@@ -263,6 +291,41 @@ const preferences = reactive({
   activeFilter: true,
   activeJSONRequest: false,
   showTable: true
+})
+
+const tableWrapperTop = ref(0)
+
+const tableWrapperStyle = computed(() => ({
+  position: 'sticky',
+  top: `${tableWrapperTop.value}px`,
+  height: `calc(100vh - ${tableWrapperTop.value}px)`
+}))
+
+let navbarObserver = null
+
+function updateTableWrapperTop() {
+  const navbar = document.querySelector('.filter-navbar')
+  tableWrapperTop.value = navbar
+    ? Math.round(
+        navbar.getBoundingClientRect().bottom +
+          parseFloat(getComputedStyle(navbar.parentElement).marginBottom)
+      )
+    : 0
+}
+
+onMounted(() => {
+  nextTick(() => {
+    updateTableWrapperTop()
+    const navbar = document.querySelector('.filter-navbar')
+    if (navbar) {
+      navbarObserver = new MutationObserver(updateTableWrapperTop)
+      navbarObserver.observe(navbar, {
+        attributes: true,
+        attributeFilter: ['style', 'class']
+      })
+    }
+  })
+  window.addEventListener('scroll', updateTableWrapperTop)
 })
 
 const emit = defineEmits([
@@ -331,6 +394,7 @@ const stop = useHotkey(hotkeys.value)
 
 onBeforeUnmount(() => {
   stop()
+  window.removeEventListener('scroll', updateTableWrapperTop)
 })
 </script>
 

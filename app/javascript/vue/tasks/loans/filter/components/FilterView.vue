@@ -1,5 +1,5 @@
 <template>
-  <FacetByAttribute
+  <FacetByAttributeRow
     controller="loans"
     v-model="params"
   />
@@ -44,6 +44,7 @@
     param="date_closed"
     v-model="params"
   />
+  <FacetDataAttribute v-model="params" />
   <FacetUsers v-model="params" />
   <FacetNotes v-model="params" />
   <FacetWith
@@ -68,7 +69,7 @@ import FacetTags from '@/components/Filter/Facets/shared/FacetTags.vue'
 import FacetWith from '@/components/Filter/Facets/shared/FacetWith.vue'
 import FacetUsers from '@/components/Filter/Facets/shared/FacetHousekeeping/FacetHousekeeping.vue'
 import FacetNotes from '@/components/Filter/Facets/shared/FacetNotes.vue'
-import FacetByAttribute from '@/components/Filter/Facets/shared/FacetByAttribute.vue'
+import FacetByAttributeRow from '@/components/Filter/Facets/shared/FacetByAttributeRow/FacetByAttributeRow.vue'
 import FacetIdentifiers from '@/components/Filter/Facets/shared/FacetIdentifiers.vue'
 import FacetMatchIdentifiers from '@/components/Filter/Facets/shared/FacetMatchIdentifiers.vue'
 import FacetTaxonName from '@/components/Filter/Facets/TaxonName/FacetTaxonName.vue'
@@ -76,6 +77,7 @@ import FacetDateRange from '@/components/Filter/Facets/shared/FacetDateRange.vue
 import FacetLoanItemStatus from './Facet/FacetLoanItemStatus.vue'
 import FacetOtu from '@/components/Filter/Facets/Otu/FacetOtu.vue'
 import FacetPerson from './Facet/FacetPerson.vue'
+import FacetDataAttribute from '@/components/Filter/Facets/shared/FacetDataAttribute/FacetDataAttribute.vue'
 import FacetDiffModel from '@/components/Filter/Facets/shared/FacetDiffMode.vue'
 
 const WITH_PARAMS = [

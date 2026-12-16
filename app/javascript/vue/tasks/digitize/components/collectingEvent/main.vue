@@ -33,7 +33,14 @@
             small
           />
           <span v-if="collectingEvent.id">
-            Modifying existing ({{ collectingEventStore.totalUsed }} uses)
+            <template v-if="collectingEventStore.totalUsed > 1">
+              Modifying existing ({{ collectingEventStore.totalUsed }} uses).
+              Any changes made will affect ALL specimens that have this CE
+              selected.
+            </template>
+            <template v-else>
+              Modifying existing ({{ collectingEventStore.totalUsed }} uses)
+            </template>
           </span>
           <span v-else> New CE record. </span>
         </div>
@@ -54,6 +61,7 @@
               >
                 <RadialAnnotator :global-id="collectingEvent.global_id" />
                 <RadialObject :global-id="collectingEvent.global_id" />
+                <RadialNavigation :global-id="collectingEvent.global_id" />
                 <VPin
                   class="circle-button"
                   :object-id="collectingEvent.id"
@@ -104,7 +112,8 @@ import VLock from '@/components/ui/VLock/index.vue'
 import VIcon from '@/components/ui/VIcon/index.vue'
 import BlockLayout from '@/components/layout/BlockLayout.vue'
 import RadialAnnotator from '@/components/radials/annotator/annotator.vue'
-import RadialObject from '@/components/radials/navigation/radial.vue'
+import RadialObject from '@/components/radials/object/radial.vue'
+import RadialNavigation from '@/components/radials/navigation/radial.vue'
 import VPin from '@/components/ui/Button/ButtonPin.vue'
 import platformKey from '@/helpers/getPlatformKey'
 import useCollectingEventStore from '@/components/Form/FormCollectingEvent/store/collectingEvent.js'

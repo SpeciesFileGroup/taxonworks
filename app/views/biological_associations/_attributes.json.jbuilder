@@ -3,6 +3,7 @@ json.partial! '/shared/data/all/metadata', object: biological_association
 
 if extend_response_with('biological_relationship')
   json.biological_relationship do
+    json.extract! biological_association.biological_relationship, :name, :inverted_name
     json.partial! '/shared/data/all/metadata', object: biological_association.biological_relationship, extensions: false
   end
 end
@@ -38,6 +39,30 @@ if extend_response_with('object')
       json.taxonomy do
         json.merge! biological_association.biological_association_object.taxonomy
       end
+    end
+  end
+end
+
+subject = biological_association.biological_association_subject
+if subject&.class&.base_class&.name == 'AnatomicalPart'
+  json.subject_anatomical_part do
+    json.extract! subject, :id, :name, :uri, :uri_label
+
+    if (origin = subject.inbound_origin_relationship)
+      json.origin_object_id origin.old_object_id
+      json.origin_object_type origin.old_object_type
+    end
+  end
+end
+
+object = biological_association.biological_association_object
+if object&.class&.base_class&.name == 'AnatomicalPart'
+  json.object_anatomical_part do
+    json.extract! object, :id, :name, :uri, :uri_label
+
+    if (origin = object.inbound_origin_relationship)
+      json.origin_object_id origin.old_object_id
+      json.origin_object_type origin.old_object_type
     end
   end
 end

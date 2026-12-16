@@ -6,11 +6,13 @@ match '/signin', to: 'sessions#new', via: :get
 match '/signout', to: 'sessions#destroy', via: :delete
 resources :sessions, only: :create
 
+match '/session_status', to: 'sessions#status', via: :get, defaults: {format: :json}
+
 get 'soft_validations/validate' => 'soft_validations#validate', defaults: {format: :json}
 post 'soft_validations/fix' => 'soft_validations#fix', defaults: {format: :json}
 
 # Note singular 'resource'
-resource :hub, controller: 'hub', only: [:index] do
+resource :hub, controller: 'hub', only: [] do # "only: [:index]" no longer valid, but this way still doesn't define routes other than the ones in the block below
   get '/', action: :index
   get 'order_tabs' # should be POST
   post 'update_tab_order'
@@ -40,6 +42,10 @@ end
 scope :graph, controller: :graph do
   get ':global_id/metadata', action: :metadata, defaults: {format: :json}
   get ':global_id/object', action: :object, as: :object_graph, defaults: {format: :json}
+end
+
+namespace :news do
+  resources :administration, only: [:index, :show], defaults: {format: :json}
 end
 
 resources :projects do
@@ -92,6 +98,7 @@ end
 scope :unify, controller: :unify do
   match '/', action: :unify, via: :post
   get :metadata, defaults: {format: :json}
+  get :types, defaults: {format: :json}
 end
 
 resources :users, except: :new do

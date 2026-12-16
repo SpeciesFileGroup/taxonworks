@@ -13,16 +13,20 @@
 
       <fieldset>
         <legend>Collector</legend>
+        <VSwitch
+          v-model="roleView"
+          :options="['People', 'Organization']"
+        />
         <smart-selector
           ref="smartSelector"
-          model="people"
+          :model="isOrganization ? 'organizations' : 'people'"
           :target="ROLE_COLLECTOR"
           :klass="COLLECTING_EVENT"
           :params="{ role_type: ROLE_COLLECTOR }"
           :autocomplete-params="{
             roles: [ROLE_COLLECTOR]
           }"
-          label="cached"
+          :label="isOrganization ? 'name' : 'cached'"
           :autocomplete="false"
           @selected="addRole"
         >
@@ -31,6 +35,7 @@
               v-model="collectingEvent.roles_attributes"
               ref="rolepicker"
               hidden-list
+              :organization="isOrganization"
               :autofocus="false"
               :role-type="ROLE_COLLECTOR"
             />
@@ -78,8 +83,14 @@ import { COLLECTING_EVENT, ROLE_COLLECTOR } from '@/constants'
 import PreviewBatch from '@/components/radials/shared/PreviewBatch.vue'
 import UpdateBatch from '@/components/radials/shared/UpdateBatch.vue'
 import RolePicker from '@/components/role_picker.vue'
+import VSwitch from '@/components/ui/VSwitch.vue'
+
+const roleView = ref('People')
+const isOrganization = computed(() => roleView.value === 'Organization')
 import SmartSelector from '@/components/ui/SmartSelector.vue'
 import { getCurrentUserId } from '@/helpers'
+import updateMessage from '../utils/updateMessage.js'
+
 const MAX_LIMIT = 250
 
 const props = defineProps({
@@ -113,15 +124,11 @@ const payload = computed(() => ({
 }))
 
 function addRole(role) {
-  rolepicker.value.addPerson(role)
-}
-
-function updateMessage(data) {
-  const message = data.sync
-    ? `${data.updated.length} collecting events queued for updating.`
-    : `${data.updated.length} collecting events were successfully updated.`
-
-  TW.workbench.alert.create(message, 'notice')
+  if (isOrganization.value) {
+    rolepicker.value.addOrganization(role)
+  } else {
+    rolepicker.value.addPerson(role)
+  }
 }
 </script>
 

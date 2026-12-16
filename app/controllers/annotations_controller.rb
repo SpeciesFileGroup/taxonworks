@@ -6,8 +6,10 @@ class AnnotationsController < ApplicationController
   def metadata
     @object = GlobalID::Locator.locate(params.require(:global_id))
     render(json: { success: false}, status: :not_found) and return if @object.nil?
-    render(json: { 'message' => 'Record not found' }, status: :unauthorized) if !@object.is_community? && @object.project_id != sessions_current_project_id
+    render(json: { 'message' => 'Record not found' }, status: :unauthorized) unless authorized_global #  !@object.is_community? && @object.project_id != sessions_current_project_id
   end
+
+
 
   # GET /annotations/types (JSON)
   def types
@@ -29,7 +31,7 @@ class AnnotationsController < ApplicationController
     if e.empty?
       render json: {from_object: @from_object, to_object: @to_object}
     else
-      render json: {success: false, errors: e }, status: :unprocessable_entity
+      render json: {success: false, errors: e }, status: :unprocessable_content
     end
   end
 
@@ -43,9 +45,20 @@ class AnnotationsController < ApplicationController
       if @annotation.update(annotated_object: @to_object)
         format.json { render :show, status: :ok, location: @annotation }
       else
-        render json: {success: false}, status: :unprocessable_entity
+        render json: {success: false}, status: :unprocessable_content
       end
     end
+  end
+
+  protected
+
+  def authorized_global
+    if @object.is_community? || @object.is_application_data?
+      return true
+    else
+      return false if @object.project_id != sessions_current_project_id
+    end
+    true
   end
 
 end

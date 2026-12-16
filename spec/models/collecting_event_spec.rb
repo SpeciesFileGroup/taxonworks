@@ -8,6 +8,15 @@ describe CollectingEvent, type: :model, group: [:geo, :collecting_events] do
   let(:state) { county.parent }
   let(:country) { state.parent }
 
+  specify '#GRAPH_ENTRY_POINTS includes asserted_environments (radial/graph metadata badge)' do
+    expect(CollectingEvent::GRAPH_ENTRY_POINTS).to include(:asserted_environments)
+  end
+
+  specify '#asserted_environments is queryable via a GRAPH_ENTRY_POINTS-listed association' do
+    ce = FactoryBot.create(:valid_collecting_event)
+    expect(ce.asserted_environments.count).to eq(0)
+  end
+
   # Added as a context for exploring re-indexing DwC based on DataAttribute updates
   xspecify 'data_attributes_attributes cascades' do
     p = FactoryBot.create(:valid_predicate, uri: 'http://rs.tdwg.org/dwc/terms/waterBody', name: 'waterBody')
@@ -65,6 +74,94 @@ describe CollectingEvent, type: :model, group: [:geo, :collecting_events] do
       expect(response[:updated]).to include(c1.id)
       expect(response[:not_updated]).to eq([])
       expect(c1.reload.verbatim_locality).to eq(l)
+    end
+
+    specify 'can set meta_prioritize_geographic_area' do
+      geographic_area = FactoryBot.create(:valid_geographic_area)
+      c1 = FactoryBot.create(
+        :valid_collecting_event,
+        geographic_area: geographic_area
+      )
+
+      params = {
+        async_cutoff: 3,
+        collecting_event: { meta_prioritize_geographic_area: true },
+        collecting_event_query: { collecting_event_id: [c1.id] }
+      }
+
+      response = CollectingEvent.batch_update(params).to_json
+
+      expect(response[:updated]).to include(c1.id)
+      expect(response[:not_updated]).to eq([])
+      expect(c1.reload.meta_prioritize_geographic_area).to be(true)
+    end
+
+    specify 'can update meta_prioritize_geographic_area' do
+      geographic_area = FactoryBot.create(:valid_geographic_area)
+      c1 = FactoryBot.create(
+        :valid_collecting_event,
+        geographic_area: geographic_area,
+        meta_prioritize_geographic_area: false
+      )
+
+      params = {
+        async_cutoff: 3,
+        collecting_event: { meta_prioritize_geographic_area: true },
+        collecting_event_query: { collecting_event_id: [c1.id] }
+      }
+
+      response = CollectingEvent.batch_update(params).to_json
+
+      expect(response[:updated]).to include(c1.id)
+      expect(response[:not_updated]).to eq([])
+      expect(c1.reload.meta_prioritize_geographic_area).to be(true)
+    end
+
+    specify 'can update meta_prioritize_geographic_area 2' do
+      geographic_area = FactoryBot.create(:valid_geographic_area)
+      c1 = FactoryBot.create(
+        :valid_collecting_event,
+        geographic_area: geographic_area,
+        meta_prioritize_geographic_area: true
+      )
+
+      params = {
+        async_cutoff: 3,
+        collecting_event: { meta_prioritize_geographic_area: false },
+        collecting_event_query: { collecting_event_id: [c1.id] }
+      }
+
+      response = CollectingEvent.batch_update(params).to_json
+
+      expect(response[:updated]).to include(c1.id)
+      expect(response[:not_updated]).to eq([])
+      expect(c1.reload.meta_prioritize_geographic_area).to be(false)
+    end
+
+    specify 'can update meta_prioritize_geographic_area async' do
+      geographic_area = FactoryBot.create(:valid_geographic_area)
+      c1 = FactoryBot.create(
+        :valid_collecting_event,
+        geographic_area: geographic_area,
+        meta_prioritize_geographic_area: false
+      )
+
+      params = {
+        async_cutoff: 0,
+        collecting_event: { meta_prioritize_geographic_area: true },
+        collecting_event_query: { collecting_event_id: [c1.id] },
+        project_id: Project.first.id,
+        user_id: User.first.id
+      }
+
+      CollectingEvent.batch_update(params)
+
+      expect(c1.reload.meta_prioritize_geographic_area).to be(false)
+
+      sleep 1.1 # batch_update job is delayed 1 sec
+      Delayed::Worker.new.work_off
+
+      expect(c1.reload.meta_prioritize_geographic_area).to be(true)
     end
 
     context 'updating collector roles' do
@@ -208,13 +305,16 @@ describe CollectingEvent, type: :model, group: [:geo, :collecting_events] do
               }
             ]
           },
-          collecting_event_query: { collecting_event_id: [c1.id] }
+          collecting_event_query: { collecting_event_id: [c1.id] },
+          project_id: Project.first.id,
+          user_id: User.first.id
         }
 
-        CollectingEvent.batch_update(params).to_json
+        CollectingEvent.batch_update(params)
 
         expect(c1.reload.georeferences.count).to eq(1)
 
+        sleep 1.1 # batch_update job is delayed 1 sec
         Delayed::Worker.new.work_off
 
         expect(c1.reload.georeferences.count).to eq(3)
@@ -460,6 +560,18 @@ describe CollectingEvent, type: :model, group: [:geo, :collecting_events] do
       expect(b.local_identifiers.first.identifier).to eq('2')
     end
 
+    specify 'increment raises on non-incrementable identifier' do
+      a = Identifier::Local::FieldNumber.create(
+        namespace: FactoryBot.create(:valid_namespace),
+        identifier_object: collecting_event,
+        identifier: 'asdf'
+      )
+
+      expect {
+        collecting_event.clone(incremented_identifier_id: a.id)
+      }.to raise_error(TaxonWorks::Error, /failed.*identifier/)
+    end
+
     specify 'does not infinite loop dwc indexing' do
       collecting_event.collectors << FactoryBot.create(:valid_person)
       collecting_event.update!(verbatim_label: 'Some text')
@@ -540,10 +652,34 @@ describe CollectingEvent, type: :model, group: [:geo, :collecting_events] do
       perform_enqueued_jobs
       expect(s.dwc_occurrence.reload.eventDate).to match('2010')
     end
+  end
 
+  context '.select_optimized' do
+    let!(:georeferenced) { FactoryBot.create(:valid_collecting_event) }
+    let!(:not_georeferenced) { FactoryBot.create(:valid_collecting_event) }
+    let!(:georeference) { FactoryBot.create(:valid_georeference, collecting_event: georeferenced) }
 
+    specify 'is unrestricted by default' do
+      expect(CollectingEvent.select_optimized(Current.user_id, Current.project_id)[:recent].map(&:id))
+        .to contain_exactly(georeferenced.id, not_georeferenced.id)
+    end
 
+    specify 'georeferences: true' do
+      expect(CollectingEvent.select_optimized(Current.user_id, Current.project_id, georeferences: true)[:recent].map(&:id))
+        .to contain_exactly(georeferenced.id)
+    end
 
+    specify 'georeferences: false' do
+      expect(CollectingEvent.select_optimized(Current.user_id, Current.project_id, georeferences: false)[:recent].map(&:id))
+        .to contain_exactly(not_georeferenced.id)
+    end
+
+    # `params[:georeferences] == 'true'` would read an absent param as false,
+    # i.e. as a restriction, for every other consumer of `select_options`.
+    specify 'an absent request param casts to nil, not false' do
+      expect(ActiveModel::Type::Boolean.new.cast(nil)).to eq(nil)
+      expect(ActiveModel::Type::Boolean.new.cast('')).to eq(nil)
+    end
   end
 
   context 'concerns' do

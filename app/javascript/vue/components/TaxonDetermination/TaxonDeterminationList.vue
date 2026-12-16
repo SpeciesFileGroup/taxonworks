@@ -1,5 +1,5 @@
 <template>
-  <table class="vue-table">
+  <table class="vue-table table-striped">
     <thead>
       <tr>
         <th>Determination</th>
@@ -18,13 +18,14 @@
       class="table-entrys-list"
       tag="tbody"
       :item-key="(item) => item"
+      handle=".handle"
       v-model="determinationList"
       @end="updatePosition"
     >
-      <template #item="{ element }">
+      <template #item="{ element, index }">
         <tr>
           <td>
-            <div class="padding-small-top">
+            <div class="padding-small-top horizontal-left-content middle gap-small">
               <a
                 v-if="element.id"
                 v-html="element.object_tag"
@@ -34,6 +35,13 @@
                 v-else
                 v-html="element.object_tag"
               />
+              <VIcon
+                v-if="index === 0"
+                name="check"
+                color="green"
+                small
+                v-tooltip="'Current determination'"
+              />
             </div>
           </td>
           <td>
@@ -42,6 +50,20 @@
                 v-if="element.global_id"
                 :global-id="element.global_id"
               />
+
+              <VBtn
+                color="primary"
+                circle
+                class="handle"
+                title="Press and hold to drag taxon determination"
+              >
+                <VIcon
+                  title="Press and hold to drag taxon determination"
+                  color="white"
+                  name="scrollV"
+                  small
+                />
+              </VBtn>
 
               <VBtn
                 circle
@@ -76,6 +98,7 @@
 import { computed } from 'vue'
 import { RouteNames } from '@/routes/routes'
 import { TaxonDetermination } from '@/routes/endpoints'
+import { vTooltip } from '@/directives'
 import RadialAnnotator from '@/components/radials/annotator/annotator.vue'
 import VLock from '@/components/ui/VLock/index.vue'
 import Draggable from 'vuedraggable'

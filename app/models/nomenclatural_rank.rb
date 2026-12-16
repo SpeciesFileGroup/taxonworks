@@ -104,7 +104,7 @@ class NomenclaturalRank
     ans
   end
 
-  # @param ranks Array
+  # @param rank_classes [Array]
   #   of  rank classes as string ( [ "NomenclaturalRank::Iczn::HigherClassificationGroup::Infraclass", ...] )
   def self.order_ranks(rank_classes)
     rank_classes.sort{|a,b| RANKS.index(a) <=> RANKS.index(b)}
@@ -112,7 +112,7 @@ class NomenclaturalRank
 
   # @param: expand
   #   true - include all columns discovered
-  # @params ranks Array
+  # @param ranks Array
   #   always include these ranks, regardless of whether they are present in the scope
   def self.rank_expansion_sql(ranks: [], expand: false, scope: nil, nomenclatural_code: nil, gender: true)
 
@@ -134,9 +134,18 @@ class NomenclaturalRank
     }.join(",\n")
 
     if gender
-      g = rank_names.select{|n| n =~ /[Gg]enus/}.collect{|m|
+
+      gn = rank_names.select{|n| n =~ /[Gg]enus/}.collect{|m|
         "MAX(CASE WHEN parent.rank_class LIKE \'%::#{m.capitalize}\' THEN parent.cached_gender END) AS #{m}_gender"
-      }.join(",\n")
+      }
+
+      rank_names.select{|n| !(n =~ /[Gg]enus/)}.each do |m|
+        gn.push "MAX(CASE WHEN parent.rank_class LIKE \'%::#{m.capitalize}\' THEN parent.masculine_name END) AS #{m}_masculine_name"
+        gn.push "MAX(CASE WHEN parent.rank_class LIKE \'%::#{m.capitalize}\' THEN parent.feminine_name END) AS #{m}_feminine_name"
+        gn.push "MAX(CASE WHEN parent.rank_class LIKE \'%::#{m.capitalize}\' THEN parent.neuter_name END) AS #{m}_neuter_name"
+      end
+
+      g = gn.join(",\n")
     end
 
     s = s + ', ' + g if !g.blank?

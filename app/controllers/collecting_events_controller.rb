@@ -45,25 +45,26 @@ class CollectingEventsController < ApplicationController
         format.json { render action: 'show', status: :created, location: @collecting_event }
       else
         format.html { render action: 'new' }
-        format.json { render json: @collecting_event.errors, status: :unprocessable_entity }
+        format.json { render json: @collecting_event.errors, status: :unprocessable_content }
       end
     end
   end
 
   # POST /collecting_events/1/clone.json
   def clone
-    @collecting_event = @collecting_event.clone(
-      annotations: params[:annotations],
-      incremented_identifier_id: params[:incremented_identifier_id]
-    )
-
-    respond_to do |format|
-      if @collecting_event.persisted?
+    begin
+      @collecting_event = @collecting_event.clone(
+        annotations: params[:annotations],
+        incremented_identifier_id: params[:incremented_identifier_id]
+      )
+      respond_to do |format|
         format.html { redirect_to new_collecting_event_task_path(@collecting_event), notice: 'Clone successful, editing new record.' }
         format.json { render :show }
-      else
-        format.html { redirect_to new_collecting_event_task_path(@collecting_event), notice: 'Failed to clone the collecting event..' }
-        format.json {render json: @collecting_event.errors, status: :unprocessable_entity}
+      end
+    rescue TaxonWorks::Error => e
+      respond_to do |format|
+        format.html { redirect_to new_collecting_event_task_path, notice: e.message }
+        format.json { render json: e.message, status: :unprocessable_content }
       end
     end
   end
@@ -77,7 +78,7 @@ class CollectingEventsController < ApplicationController
         format.json { render :show, status: :ok, location: @collecting_event }
       else
         format.html { render action: 'edit' }
-        format.json { render json: @collecting_event.errors, status: :unprocessable_entity }
+        format.json { render json: @collecting_event.errors, status: :unprocessable_content }
       end
     end
   end
@@ -92,7 +93,7 @@ class CollectingEventsController < ApplicationController
         format.json { head :no_content }
       else
         format.html { destroy_redirect @collecting_event, notice: 'CollectingEvent was not destroyed: ' + @collecting_event.errors.full_messages.join('; ') }
-        format.json { render json: @collecting_event.errors, status: :unprocessable_entity }
+        format.json { render json: @collecting_event.errors, status: :unprocessable_content }
       end
     end
   end
@@ -126,7 +127,19 @@ class CollectingEventsController < ApplicationController
   end
 
   def autocomplete
-    @collecting_events = Queries::CollectingEvent::Autocomplete.new(params[:term], project_id: sessions_current_project_id).autocomplete
+    @collecting_events = Queries::CollectingEvent::Autocomplete.new(
+      params[:term],
+      project_id: sessions_current_project_id,
+      georeferences: params[:georeferences]
+    ).autocomplete
+
+    # `autocomplete` returns an Array, and the response renders a georeference
+    # count per record when the restriction was asked for.
+    if params[:georeferences].present?
+      ActiveRecord::Associations::Preloader.new(
+        records: @collecting_events, associations: [:georeferences]
+      ).call
+    end
   end
 
   # PATCH /collecting_events/batch_update.json?collecting_event_query=<>&collecting_event={}
@@ -139,7 +152,7 @@ class CollectingEventsController < ApplicationController
         project_id: sessions_current_project_id)
       render json: r.to_json, status: :ok
     else
-      render json: {}, status: :unprocessable_entity
+      render json: {}, status: :unprocessable_content
     end
   end
 
@@ -254,7 +267,11 @@ class CollectingEventsController < ApplicationController
 
   # GET /collecting_events/select_options
   def select_options
-    @collecting_events = CollectingEvent.select_optimized(sessions_current_user_id, sessions_current_project_id)
+    @collecting_events = CollectingEvent.select_optimized(
+      sessions_current_user_id,
+      sessions_current_project_id,
+      georeferences: ActiveModel::Type::Boolean.new.cast(params[:georeferences])
+    )
   end
 
   def api_index
@@ -272,7 +289,11 @@ class CollectingEventsController < ApplicationController
 
   def api_autocomplete
     render json: {} and return if params[:term].blank?
-    @collecting_events = Queries::CollectingEvent::Autocomplete.new(params[:term], project_id: sessions_current_project_id).autocomplete
+    @collecting_events = Queries::CollectingEvent::Autocomplete.new(
+      params[:term],
+      project_id: sessions_current_project_id,
+      georeferences: params[:georeferences]
+    ).autocomplete
     render '/collecting_events/api/v1/autocomplete'
   end
 
@@ -301,7 +322,7 @@ class CollectingEventsController < ApplicationController
       georeferences_attributes: [:type, :geographic_item_id, :error_radius,
         :error_depth, :error_geographic_item, :is_public, :api_request,
         :year_georeferenced, :month_georeferenced, :day_georeferenced], # batch add only use right now
-      roles_attributes: [:id, :_destroy, :type, :person_id, :position, :by,
+      roles_attributes: [:id, :_destroy, :type, :person_id, :organization_id, :position, :by,
                          person_attributes: [:last_name, :first_name, :suffix, :prefix, :by]],
     identifiers_attributes: [:id, :namespace_id, :identifier, :type, :_destroy],
     data_attributes_attributes: [ :id, :_destroy, :controlled_vocabulary_term_id, :type, :attribute_subject_id, :attribute_subject_type, :value ]

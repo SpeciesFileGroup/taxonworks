@@ -16,6 +16,23 @@ class PreparationTypesController < ApplicationController
     end
   end
 
+  # GET /api/v1/preparation_types.csv
+  # GET /api/v1/preparation_types
+  def api_index
+    @preparation_types = PreparationType.order(:name)
+    respond_to do |format|
+      format.json {
+        render '/preparation_types/api/v1/index'
+      }
+      format.csv {
+        send_data Export::CSV.generate_csv(
+          @preparation_types,
+          exclude_columns: %w{updated_by_id created_by_id project_id},
+        ), type: 'text', filename: "otus_#{DateTime.now}.tsv"
+      }
+    end
+  end
+
   # GET /preparation_types/1
   # GET /preparation_types/1.json
   def show
@@ -41,7 +58,7 @@ class PreparationTypesController < ApplicationController
         format.json { render action: 'show', status: :created, location: @preparation_type }
       else
         format.html { render action: 'new' }
-        format.json { render json: @preparation_type.errors, status: :unprocessable_entity }
+        format.json { render json: @preparation_type.errors, status: :unprocessable_content }
       end
     end
   end
@@ -55,7 +72,7 @@ class PreparationTypesController < ApplicationController
         format.json { head :no_content }
       else
         format.html { render action: 'edit' }
-        format.json { render json: @preparation_type.errors, status: :unprocessable_entity }
+        format.json { render json: @preparation_type.errors, status: :unprocessable_content }
       end
     end
   end
@@ -80,6 +97,21 @@ class PreparationTypesController < ApplicationController
     else
       redirect_to preparation_type_path(params[:id])
     end
+  end
+
+  def autocomplete
+    @preparation_types = ::Queries::PreparationType::Autocomplete.new(
+      params.require(:term)
+    ).autocomplete
+  end
+
+  # GET /preparation_types/select_options?target=CollectionObject
+  def select_options
+    @preparation_types = PreparationType.select_optimized(
+      sessions_current_user_id,
+      sessions_current_project_id,
+      params.require(:target)
+    )
   end
 
   # GET /preparation_types/download

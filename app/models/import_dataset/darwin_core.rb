@@ -29,55 +29,50 @@ class ImportDataset::DarwinCore < ImportDataset
     dataset_record_fields.with_record_class(core_records_class)
   end
 
-  # @param [string] file_path
-  #   Path to DwC-A file
+  # @param params [Hash]
+  #   params[:source] is the path to the DwC-A file
+  #   params[:import_settings][:row_type] is REQUIRED, one of OCCURRENCES_ROW_TYPE or CHECKLIST_ROW_TYPE.
+  #     The import type is never inferred (not from headers, nor from a DwC-A meta.xml rowType).
   # @return [Checklist, Occurrences, Unknown]
-  # Returns the appropriate ImportDataset::DarwinCore subclass instantiated (not saved) for the supplied params
-  def self.create_with_subtype_detection(params)
-    core_type = nil
-
+  # Returns the ImportDataset::DarwinCore subclass for the explicitly supplied row_type, instantiated (not saved)
+  def self.new_with_subtype(params)
     return Unknown.new unless params[:source]
+
+    row_type = params.dig(:import_settings, :row_type)
+
+    subtype = case row_type
+              when OCCURRENCES_ROW_TYPE
+                Occurrences
+              when CHECKLIST_ROW_TYPE
+                Checklist
+              end
+
+    if subtype.nil?
+      message = row_type.blank? ? 'dataset type (row_type) must be selected' : "unknown dataset type '#{row_type}'"
+      return Unknown.new(params.merge({error_message: message}))
+    end
 
     begin
       path = params[:source].tempfile.path
       if path =~ /\.zip\z/i
         dwc = ::DarwinCore.new(path)
-        core_type = dwc.core.data[:attributes][:rowType]
 
         ### Check all files are readable
         [dwc.core, *dwc.extensions].each do |table|
           table.read { |data, errors| raise 'Errors found when reading data' unless errors.empty? }
         end
+      elsif path =~ /\.(xlsx|ods)\z/i
+        CSV.parse(Roo::Spreadsheet.open(path).to_csv, headers: true) # Check file is readable
       else
-        if path =~ /\.(xlsx?|ods)\z/i
-          headers = CSV.parse(Roo::Spreadsheet.open(path).to_csv, headers: true, header_converters: lambda {|f| f.strip}).headers
-        else
-          col_sep = default_if_absent(params.dig(:import_settings, :col_sep), "\t")
-          quote_char = default_if_absent(params.dig(:import_settings, :qoute_char), '"')
-          headers = CSV.read(path, headers: true, col_sep: col_sep, quote_char: quote_char, encoding: 'bom|utf-8', header_converters: lambda {|f| f.strip}).headers
-        end
-
-        row_type = params.dig(:import_settings, :row_type)
-        if row_type
-          core_type = row_type
-        elsif headers.include? 'occurrenceID'
-          core_type = OCCURRENCES_ROW_TYPE
-        elsif headers.include? 'taxonID'
-          core_type = CHECKLIST_ROW_TYPE
-        end
+        col_sep = default_if_absent(params.dig(:import_settings, :col_sep), "\t")
+        quote_char = resolve_quote_char(params.dig(:import_settings, :quote_char))
+        CSV.read(path, headers: true, col_sep: col_sep, quote_char: quote_char, encoding: 'bom|utf-8') # Check file is readable
       end
     rescue Errno::ENOENT, RuntimeError => e # TODO: dwc-archive gem should probably detect missing (or wrongly mapped) files and raise its own exception
       return Unknown.new(params.merge({error_message: "#{e.message}"}))
     end
 
-    case core_type
-    when OCCURRENCES_ROW_TYPE
-      Occurrences.new(params)
-    when CHECKLIST_ROW_TYPE
-      Checklist.new(params)
-    else
-      Unknown.new(params.merge({error_message: "unknown DwC-A core type '#{core_type}'."}))
-    end
+    subtype.new(params)
   end
 
   # @return [Integer]
@@ -140,7 +135,7 @@ class ImportDataset::DarwinCore < ImportDataset
       lock_time = Time.now - lock_time
       filters = self.metadata['import_filters'] if filters.nil?
       retry_errored = self.metadata['import_retry_errored'] if retry_errored.nil?
-      start_id = self.metadata['import_start_id'] if retry_errored
+      start_id = self.metadata['import_start_id'] if retry_errored # TODO: Checklist importer might skip records for dataset not "topologically" sorted by parent-child relationships.
 
       status = ['Ready']
       status << 'Errored' if retry_errored
@@ -162,7 +157,7 @@ class ImportDataset::DarwinCore < ImportDataset
       if imported.any? && record_id.nil?
         reload
         self.metadata.merge!({
-          'import_start_id' => imported.last&.id + 1,
+          **(record_id.nil? ? { 'import_start_id' => imported.last&.id + 1 } : {}),
           'import_filters' => filters,
           'import_retry_errored' => retry_errored
         })
@@ -204,7 +199,7 @@ class ImportDataset::DarwinCore < ImportDataset
   # Sets import settings for this dataset
   def set_import_settings(import_settings)
     metadata['import_settings'] ||= {}
-    import_settings.each { |k, v| metadata['import_settings'].merge!({k => v}) }
+    import_settings.each { |key, value| metadata['import_settings'][key.to_s] = value }
 
     metadata['import_settings']
   end
@@ -240,6 +235,20 @@ class ImportDataset::DarwinCore < ImportDataset
     self.metadata.dig('import_settings', 'nomenclatural_code')&.downcase&.to_sym || :iczn
   end
 
+  # Memoized; records loaded through core_records share this instance (inverse_of),
+  # so this runs once per request/job rather than once per record.
+  def dwc_data_attributes
+    @dwc_data_attributes ||= project.preferences['model_predicate_sets'].map do |model, predicate_ids|
+      [model, Hash[
+        *Predicate.where(id: predicate_ids)
+          .select { |p| /^http:\/\/rs\.tdwg\.org\/dwc\/terms\/.*/ =~ p.uri }
+          .map {|p| [p.uri.split('/').last, p]}
+          .flatten
+        ]
+      ]
+    end.to_h
+  end
+
   protected
 
   def get_records(path)
@@ -257,7 +266,7 @@ class ImportDataset::DarwinCore < ImportDataset
         records[:extensions][type] = get_dwc_records(extension)
         headers[:extensions][type] = get_dwc_headers(extension)
       end
-    elsif path =~ /\.(csv|txt|tsv|xlsx?|ods)\z/i
+    elsif path =~ /\.(csv|txt|tsv|xlsx|ods)\z/i
       # only strip whitespace on the headers with lambda functions because whitespace is stripped from the data elsewhere
       if path =~ /\.(csv|txt|tsv)\z/i
         records[:core] = CSV.read(path, headers: true, col_sep: get_col_sep, quote_char: get_quote_char, encoding: 'bom|utf-8', header_converters: lambda {|f| f&.strip})
@@ -317,7 +326,14 @@ class ImportDataset::DarwinCore < ImportDataset
   end
 
   def get_quote_char
-    DarwinCore.default_if_absent(metadata.dig('import_settings', 'quote_char'), '"')
+    DarwinCore.resolve_quote_char(metadata.dig('import_settings', 'quote_char'))
+  end
+
+  # Keep an explicit no-quotes setting distinct from an omitted setting.
+  def self.resolve_quote_char(value)
+    return nil if value == 'none'
+
+    default_if_absent(value, '"')
   end
 
   def get_fields_mapping
@@ -367,30 +383,20 @@ class ImportDataset::DarwinCore < ImportDataset
       if source.staged_path =~ /\.zip\z/i
         headers = get_dwc_headers(::DarwinCore.new(source.staged_path).core)
       else
-        if source.staged_path =~ /\.(xlsx?|ods)\z/i
+        if source.staged_path =~ /\.(xlsx|ods)\z/i
           headers = CSV.parse(Roo::Spreadsheet.open(source.staged_path).to_csv, headers: true).headers
         else
           headers = CSV.read(source.staged_path, headers: true, col_sep: get_col_sep, quote_char: get_quote_char, encoding: 'bom|utf-8').headers
         end
       end
 
-      missing_headers = self.class::MINIMUM_FIELD_SET - headers
+      minimum_sets = self.class::MINIMUM_FIELD_SETS
 
-      missing_headers.each do |header|
-        errors.add(:source, "required field #{header} missing.")
+      unless minimum_sets.any? { |s| (s - headers).empty? }
+        puts minimum_sets
+        allowed_sets = minimum_sets.map { |a| "{#{a.join(", ")}}" }.join('; ')
+        errors.add(:source, "dataset does not have any of the minimum field sets required: #{allowed_sets}")
       end
     end
-  end
-
-  def dwc_data_attributes
-    project.preferences['model_predicate_sets'].map do |model, predicate_ids|
-      [model, Hash[
-        *Predicate.where(id: predicate_ids)
-          .select { |p| /^http:\/\/rs\.tdwg\.org\/dwc\/terms\/.*/ =~ p.uri }
-          .map {|p| [p.uri.split('/').last, p]}
-          .flatten
-        ]
-      ]
-    end.to_h
   end
 end

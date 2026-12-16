@@ -16,6 +16,7 @@ import Group from '../components/parsed/Group.vue'
 import Time from '../components/parsed/Time.vue'
 import TripCode from '../components/parsed/TripCode.vue'
 import Predicates from '../components/parsed/Predicates.vue'
+import AssertedEnvironments from '../components/parsed/AssertedEnvironments.vue'
 import Georeferences from '../components/parsed/georeferences/georeferences.vue'
 import VerbatimElevation from '../components/verbatim/Elevation'
 import Datum from '../components/verbatim/Datum'
@@ -24,6 +25,7 @@ import SoftValidations from '../components/map/SoftValidations.vue'
 import MapComponent from '../components/map/Map.vue'
 import PrintLabel from '../components/map/PrintLabel.vue'
 import Depictions from '../components/map/Depictions.vue'
+import FieldNotes from '../components/map/FieldNotes.vue'
 
 const ComponentVerbatim = {
   Label: 'Label',
@@ -49,6 +51,7 @@ const ComponentParse = {
   CollectorsComponent: 'CollectorsComponent',
   TripCode: 'TripCode',
   Group: 'Group',
+  AssertedEnvironments: 'AssertedEnvironments',
   Predicates: 'Predicates'
 }
 
@@ -56,7 +59,8 @@ const ComponentMap = {
   Map: 'Map',
   SoftValidations: 'SoftValidations',
   PrintLabel: 'PrintLabel',
-  Depictions: 'Depictions'
+  Depictions: 'Depictions',
+  FieldNotes: 'FieldNotes'
 }
 
 const VueComponents = {
@@ -82,10 +86,12 @@ const VueComponents = {
   [ComponentParse.Time]: Time,
   [ComponentParse.TripCode]: TripCode,
   [ComponentParse.Predicates]: Predicates,
+  [ComponentParse.AssertedEnvironments]: AssertedEnvironments,
   [ComponentMap.PrintLabel]: PrintLabel,
   [ComponentMap.Map]: MapComponent,
   [ComponentMap.SoftValidations]: SoftValidations,
-  [ComponentMap.Depictions]: Depictions
+  [ComponentMap.Depictions]: Depictions,
+  [ComponentMap.FieldNotes]: FieldNotes
 }
 
 export { ComponentVerbatim, ComponentParse, ComponentMap, VueComponents }

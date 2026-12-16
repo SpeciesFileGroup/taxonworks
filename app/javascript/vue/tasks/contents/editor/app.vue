@@ -1,6 +1,8 @@
 <template>
-  <div id="content_editor">
-    <h1>New content</h1>
+  <div
+    id="content_editor"
+    class="margin-medium-top"
+  >
     <div
       class="flex-separate"
       id="panels-content"
@@ -28,7 +30,7 @@ function loadFromIdParameter() {
   const contentId = urlParams.get('content_id')
 
   if (/^\d+$/.test(contentId)) {
-    Content.find(contentId, { extend: ['otu', 'topic'] }).then(({ body }) => {
+    Content.find(contentId, { extend: ['otu', 'topic', 'public_content'] }).then(({ body }) => {
       store.setContent(body)
 
       store.otu = body.otu

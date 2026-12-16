@@ -342,6 +342,13 @@ describe Protonym, type: :model, group: [:nomenclature, :protonym] do
     specify '#nominotypical_sub_of? 4' do
       expect(s2.nominotypical_sub_of?(s1)).to be_truthy
     end
+
+    specify '#nominotypical_sub_of? a differently named child is not' do
+      s3 = Protonym.create!(
+        name: 'bus', parent: s1, rank_class: Ranks.lookup(:iczn, :subspecies)
+      )
+      expect(s3.nominotypical_sub_of?(s1)).to be_falsey
+    end
   end
 
   context 'citation' do
@@ -382,7 +389,6 @@ describe Protonym, type: :model, group: [:nomenclature, :protonym] do
         'minus'      => 'minor|minor|minus',
         'bicolor'    => 'bicolor|bicolor|bicolor',
         'bicoloris'  => 'bicoloris|bicoloris|bicoloris',
-        'acer'       => 'acer|acris|acre',
         'acris'      => 'acer|acris|acre',
         'acre'       => 'acer|acris|acre',
         'cefera'     => 'cefer|cefera|ceferum',
@@ -397,7 +403,7 @@ describe Protonym, type: :model, group: [:nomenclature, :protonym] do
         'ater'       => 'ater|atra|atrum',
         'atra'       => 'ater|atra|atrum',
         'atrum'      => 'ater|atra|atrum',
-        'pedestris'  => 'pedester|pedestris|pedestre',
+        'pedestris'  => 'pedestris|pedestris|pedestre',
         'mirus'      => 'mirus|mira|mirum',
         'mira'       => 'mirus|mira|mirum',
         'mirum'      => 'mirus|mira|mirum',
@@ -426,6 +432,106 @@ describe Protonym, type: :model, group: [:nomenclature, :protonym] do
         expect(u).to eq(result)
       end
     }
+  end
+
+  context '.batch_update' do
+    specify '(sync)' do
+      root = Protonym.where(parent_id: nil, project_id: Current.project_id).first || FactoryBot.create(:root_taxon_name)
+      order1 = Protonym.create!(name: 'Batchsyncorder', rank_class: Ranks.lookup(:iczn, :order), parent: root)
+      genus1 = Protonym.create!(name: 'Aussyncbatch', rank_class: Ranks.lookup(:iczn, :genus), parent: order1)
+      genus2 = Protonym.create!(name: 'Bussyncbatch', rank_class: Ranks.lookup(:iczn, :genus), parent: order1)
+
+      t1 = Protonym.create!(name: 'aussync', rank_class: Ranks.lookup(:iczn, :species), parent: genus1)
+      t2 = Protonym.create!(name: 'bussync', rank_class: Ranks.lookup(:iczn, :species), parent: genus1)
+
+      q = ::Queries::TaxonName::Filter.new({taxon_name_id: [t1.id, t2.id]})
+
+      params = {
+        async_cutoff: 3,
+        taxon_name: { parent_id: genus2.id }
+      }.merge(taxon_name_query: q.params)
+
+      response = Protonym.batch_update(params).to_json
+
+      expect(response[:updated]).to include(t1.id, t2.id)
+      expect(response[:not_updated]).to eq([])
+      expect(t1.reload.parent).to eq genus2
+      expect(t2.reload.parent).to eq genus2
+    end
+
+    specify '(async)' do
+      root = Protonym.where(parent_id: nil, project_id: Current.project_id).first || FactoryBot.create(:root_taxon_name)
+      order1 = Protonym.create!(name: 'Batchasyncorder', rank_class: Ranks.lookup(:iczn, :order), parent: root)
+      genus1 = Protonym.create!(name: 'Ausasyncbatch', rank_class: Ranks.lookup(:iczn, :genus), parent: order1)
+      genus2 = Protonym.create!(name: 'Busasyncbatch', rank_class: Ranks.lookup(:iczn, :genus), parent: order1)
+
+      t1 = Protonym.create!(name: 'ausasync', rank_class: Ranks.lookup(:iczn, :species), parent: genus1)
+      t2 = Protonym.create!(name: 'busasync', rank_class: Ranks.lookup(:iczn, :species), parent: genus1)
+
+      q = ::Queries::TaxonName::Filter.new({taxon_name_id: [t1.id, t2.id]})
+
+      params = {
+        async_cutoff: 1,
+        taxon_name: { parent_id: genus2.id },
+        user_id: Current.user_id,
+        project_id: Current.project_id
+      }.merge(taxon_name_query: q.params)
+
+      response = Protonym.batch_update(params).to_json
+
+      sleep(2) # jobs trigger in 1 second
+      Delayed::Worker.new.work_off
+
+      expect(response[:total_attempted]).to eq(2)
+      expect(response[:async]).to eq(true)
+      expect(t1.reload.parent).to eq genus2
+      expect(t2.reload.parent).to eq genus2
+    end
+
+    context 'without facets (params present, but none restrict the query)' do
+      let(:root) { Protonym.where(parent_id: nil, project_id: Current.project_id).first || FactoryBot.create(:root_taxon_name) }
+      let(:order1) { Protonym.create!(name: 'Nofacetorder', rank_class: Ranks.lookup(:iczn, :order), parent: root) }
+      let(:genus1) { Protonym.create!(name: 'Ausnofacet', rank_class: Ranks.lookup(:iczn, :genus), parent: order1) }
+      let(:genus2) { Protonym.create!(name: 'Busnofacet', rank_class: Ranks.lookup(:iczn, :genus), parent: order1) }
+      let!(:t1) { Protonym.create!(name: 'ausnofacet', rank_class: Ranks.lookup(:iczn, :species), parent: genus1) }
+
+      specify 'taxon_name_id with descendants updates only descendants' do
+        t2 = Protonym.create!(name: 'busnofacet', rank_class: Ranks.lookup(:iczn, :species), parent: genus2)
+        genus3 = Protonym.create!(name: 'Cusnofacet', rank_class: Ranks.lookup(:iczn, :genus), parent: order1)
+
+        params = {
+          async_cutoff: 50,
+          taxon_name: { parent_id: genus3.id },
+          taxon_name_query: ActionController::Parameters.new(taxon_name_id: [genus1.id.to_s], descendants: 'true')
+        }
+
+        response = Protonym.batch_update(params).to_json
+
+        expect(response[:updated]).to eq([t1.id])
+        expect(t1.reload.parent).to eq genus3
+        expect(t2.reload.parent).to eq genus2
+      end
+
+      [
+        { paginate: true },
+        { descendants: false },
+        { descendants: true }, # e.g. taxon_name_id dropped by the client
+        { per: 50, page: 1 }
+      ].each do |query|
+        specify "#{query} does not update" do
+          params = {
+            async_cutoff: 50,
+            taxon_name: { parent_id: genus2.id },
+            taxon_name_query: ActionController::Parameters.new(query)
+          }
+
+          response = Protonym.batch_update(params).to_json
+
+          expect(response[:updated]).to eq([])
+          expect(t1.reload.parent).to eq genus1
+        end
+      end
+    end
   end
 
 end

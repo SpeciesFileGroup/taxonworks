@@ -1,9 +1,9 @@
 export const ATTRIBUTES = {
   object_type: 'Object type',
-  objectGlobalId: 'Object radial',
+  objectGlobalId: 'Quick Forms',
   object_object_tag: 'Object',
   asserted_distribution_shape: 'Shape',
   data_origin: 'Data origin',
   citations: 'Citations',
-  map: 'Map',
+  map: 'Map'
 }

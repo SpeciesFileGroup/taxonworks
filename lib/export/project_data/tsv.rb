@@ -9,7 +9,7 @@ module ::Export::ProjectData::Tsv
   def self.export(project)
     zip_file_path = "/tmp/_#{SecureRandom.hex(8)}_project_tsv.zip"
 
-    Zip::File.open(zip_file_path, Zip::File::CREATE) do |zipfile|
+    Zip::File.open(zip_file_path, create: true) do |zipfile|
       ApplicationEnumeration.project_data_classes.each do |k|
         q = k.where(project_id: project.to_param)
         next if !q.any?
@@ -45,7 +45,7 @@ module ::Export::ProjectData::Tsv
   end
 
   # TODO - DRY with generic params passing
-  # @return Download
+  # @return [Download]
   #   a completely built Download, but unsaved
   def self.download(target_project)
     file_path = export(target_project)
@@ -55,14 +55,14 @@ module ::Export::ProjectData::Tsv
     d
   end
 
-  # @return Download
+  # @return [Download]
   def self.download_async(target_project)
     d = stub_download(target_project)
     DownloadProjectTsvJob.perform_later(target_project, d)
     d
   end
 
-  # @return Download
+  # @return [Download]
   #   everything except source_file_path
   def self.stub_download(target_project)
     Download::ProjectDump::Tsv.create!(

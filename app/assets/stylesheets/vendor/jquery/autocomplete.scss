@@ -3,7 +3,8 @@
   border: 1px solid #aed581;
 }
 
-.ui-autocomplete-input {
+.ui-autocomplete-input,
+.vue-autocomplete-input-search {
   background-image: image-url('search.svg');
   background-position: right 4px center;
   background-repeat: no-repeat;
@@ -58,11 +59,6 @@
   .subtle {
     font-size: 10px;
     font-weight: 300;
-  }
-  mark {
-    font-weight: 300;
-    color: $color-primary-4;
-    background: none;
   }
 }
 

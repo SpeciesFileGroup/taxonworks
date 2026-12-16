@@ -1,4 +1,49 @@
 scope :tasks do
+  scope :debugging do
+    scope :autoselects, controller: 'tasks/debugging/autoselects' do
+      get :index, as: 'index_autoselects_task'
+    end
+  end
+
+  scope :news do
+    scope :browse, controller: 'tasks/news/browse' do
+      get '/', action: :index, as: 'browse_news_task'
+    end
+
+    scope :new, controller: 'tasks/news/new' do
+      get '/', action: :index, as: 'new_news_task'
+    end
+  end
+
+  scope :anatomical_parts do
+    scope :edit_anatomical_part, controller: 'tasks/anatomical_parts/edit_anatomical_part' do
+      get '/', action: :index, as: 'edit_anatomical_part_task'
+    end
+
+    scope :select_ontologies, controller: 'tasks/anatomical_parts/select_ontologies' do
+      get '/', action: :index, as: 'select_ontologies_task'
+      # See other routes in data.rb.
+    end
+
+    scope :anatomical_parts_graph, controller: 'tasks/anatomical_parts/anatomical_parts_graph' do
+      get '/', action: :index, as: 'anatomical_parts_graph_task'
+    end
+
+    scope :filter, controller: 'tasks/anatomical_parts/filter' do
+      get '/', action: :index, as: 'filter_anatomical_parts_task'
+    end
+  end
+
+  scope :asserted_environments do
+    scope :new_asserted_environment, controller: 'tasks/asserted_environments/new_asserted_environment' do
+      get '/', action: :index, as: 'new_asserted_environment_task'
+    end
+
+    scope :filter, controller: 'tasks/asserted_environments/filter' do
+      get '/', action: :index, as: 'filter_asserted_environments_task'
+    end
+  end
+
   scope :taxon_name_relationships do
     scope :filter, controller: 'tasks/taxon_name_relationships/filter' do
       get '/', action: :index, as: 'filter_taxon_name_relationships_task'
@@ -35,6 +80,15 @@ scope :tasks do
     scope :new_container, controller: 'tasks/containers/new_container' do
       get '/', action: :index, as: 'new_container_task'
     end
+    scope :collection_layout, controller: 'tasks/containers/collection_layout' do
+      get '/', action: :index, as: 'collection_layout_task'
+      get :children, as: 'children_collection_layout_task'
+      post :scaffold, as: 'scaffold_collection_layout_task'
+    end
+    scope :collection_visualization, controller: 'tasks/containers/collection_visualization' do
+      get '/', action: :index, as: 'collection_visualization_task'
+      get :collection_tree, as: 'collection_tree_collection_visualization_task'
+    end
   end
 
   scope :dwc_occurrences do
@@ -49,6 +103,11 @@ scope :tasks do
   end
 
   scope :data_attributes do
+    scope :duplicate_data_attributes, controller: 'tasks/data_attributes/duplicate_data_attributes' do
+      get '/', action: :index, as: 'duplicate_data_attributes_task'
+      match :data, action: :data, defaults: { format: :json }, via: [:get, :post]
+    end
+
     scope :multi_update, controller: 'tasks/data_attributes/multi_update' do
       get '/', action: :index, as: 'index_multi_update_task'
     end
@@ -61,6 +120,14 @@ scope :tasks do
   end
 
   scope :leads do
+    scope :cite_key, controller: 'tasks/leads/cite_key' do
+      get '/', action: :index, as: 'cite_key_task'
+    end
+
+    scope :dichotomous_key, controller: 'tasks/leads/dichotomous_key' do
+      get '/', action: :index, as: 'dichotomous_key_task'
+    end
+
     scope :hub, controller: 'tasks/leads/hub' do
       get '/', action: :index, as: 'leads_hub_task'
     end
@@ -116,6 +183,11 @@ scope :tasks do
     scope :related_data, controller: 'tasks/shared/related_data' do
       get '/', action: :index, as: 'related_data_task'
     end
+
+    scope :delimited_text, controller: 'tasks/shared/delimited_text' do
+      post :parse, as: 'parse_delimited_text', defaults: { format: :json }
+      post :parse_lines, as: 'parse_delimited_text_lines', defaults: { format: :json }
+    end
   end
 
   scope :administrator do
@@ -125,6 +197,11 @@ scope :tasks do
 
     scope :batch_add_users, controller: 'tasks/administrator/batch_add_users' do
       get '/', as: 'batch_add_users_task', action: :index
+    end
+
+    scope :year_in_review, controller: 'tasks/administrator/year_in_review' do
+      get '/', action: :index, as: 'administrator_year_in_review_task'
+      get :data, as: 'administrator_year_in_review_data', defaults: {format: :json}
     end
   end
 
@@ -137,6 +214,14 @@ scope :tasks do
   end
 
   scope :field_occurrences do
+    scope :inaturalist_import, controller: 'tasks/field_occurrences/inaturalist_import' do
+      get '/', as: 'inaturalist_import_task', action: :index
+      get 'find', action: :find
+      post 'import', action: :import
+      get 'check_for_existing', action: :check_for_existing
+      get 'recent', action: :recent
+    end
+
     scope :filter, controller: 'tasks/field_occurrences/filter' do
       get '/', as: 'filter_field_occurrences_task', action: :index
     end
@@ -156,6 +241,10 @@ scope :tasks do
   end
 
   scope :namespaces do
+    scope :filter, controller: 'tasks/namespaces/filter' do
+      get '/', action: :index, as: 'filter_namespaces_task'
+    end
+
     scope :new_namespace, controller: 'tasks/namespaces/new_namespace' do
       get '/', action: :index, as: 'new_namespace_task'
     end
@@ -190,9 +279,17 @@ scope :tasks do
       get '/', action: :index, as: 'dwc_dashboard_task'
       get :index_versions, defaults: {format: :json}
       get :taxonworks_extension_methods, defaults: {format: :json}
+      get :checklist_extensions, defaults: {format: :json}
+      get :accepted_name_mode_options, defaults: {format: :json}
 
       post 'generate_download', as: 'generate_dwc_download_task', defaults: {format: :json}
+      post 'generate_checklist_download', as: 'generate_dwc_checklist_download_task', defaults: {format: :json}
       post :create_index, as: 'create_dwc_index_task', defaults: {format: :json}
+    end
+
+    scope :compact, controller: 'tasks/dwc/compact' do
+      get '/', action: :index, as: 'compact_dwc_task'
+      post :compact, defaults: {format: :json}
     end
   end
 
@@ -208,8 +305,10 @@ scope :tasks do
     end
   end
 
-  scope :browse_annotations, controller: 'tasks/object_annotations/browse_annotations' do
-    get '/', action: :index, as: 'browse_annotations_task'
+  scope :annotations do
+    scope :filter, controller: 'tasks/annotations/filter' do
+      get '/', action: :index, as: 'annotations_filter_task'
+    end
   end
 
   scope :citations do
@@ -227,6 +326,7 @@ scope :tasks do
   scope :content do
     scope :filter, controller: 'tasks/contents/filter' do
       get '/', action: :index, as: 'filter_contents_task'
+      post 'download', action: 'download', as: 'download_contents_filter_result'
     end
     scope :publisher, controller: 'tasks/content/publisher' do
       get 'summary', as: :publisher_summary,  defaults: {format: :json}
@@ -258,12 +358,26 @@ scope :tasks do
   end
 
   scope :images do
+    scope :light_table, controller: 'tasks/images/light_table' do
+      get '/', action: :index, as: 'light_table_task'
+    end
+
+    scope :browse, controller: 'tasks/images/browse' do
+      get '', action: :index, as: 'browse_images_task'
+    end
+
     scope :new_filename_depicting_image, controller: 'tasks/images/new_filename_depicting_image' do
       get '/', action: :index, as: 'new_filename_depicting_image_task'
     end
 
     scope :filter, controller: 'tasks/images/filter' do
       get '/', action: :index, as: 'filter_images_task'
+    end
+
+    scope :images_packager, controller: 'tasks/images/images_packager' do
+      get '/', action: :index, as: 'images_packager_task'
+      post 'preview', action: :preview, defaults: { format: :json }
+      post 'download', action: :download
     end
 
     scope :new_image, controller: 'tasks/images/new_image' do
@@ -293,6 +407,15 @@ scope :tasks do
   end
 
   scope :projects do
+    scope :organizations, controller: 'tasks/projects/organizations' do
+      get :index, as: 'project_organizations_task'
+    end
+
+    scope :year_in_review, controller: 'tasks/projects/year_in_review' do
+      get '/', action: :index, as: 'year_in_review_task'
+      get :data, as: 'year_in_review_data', defaults: {format: :json}
+    end
+
     scope :dwc_export_preferences, controller: 'tasks/projects/dwc_export_preferences' do
       get '/', action: :index, as: 'project_dwc_export_preferences_task'
       # See other routes in data.rb.
@@ -328,6 +451,16 @@ scope :tasks do
   end
 
   scope :sources do
+    scope :match, controller: 'tasks/sources/match' do
+      get '/', action: :index, as: 'match_sources_task'
+    end
+
+    scope :documents_packager, controller: 'tasks/sources/documents_packager' do
+      get '/', action: :index, as: 'documents_packager_task'
+      post 'preview', action: :preview, defaults: { format: :json }
+      post 'download', action: :download
+    end
+
     scope :source_citation_totals, controller: 'tasks/sources/source_citation_totals' do
       get '/', action: :index, as: 'source_citation_totals_task'
     end
@@ -349,8 +482,8 @@ scope :tasks do
       get '/', action: :index, as: 'source_hub_task'
     end
 
-    scope :individual_bibtex_source, controller: 'tasks/sources/individual_bibtex_source' do
-      get '/', action: :index, as: 'new_bibtex_source_task'
+    scope :verbatim_author_year_source, controller: 'tasks/sources/verbatim_author_year_source' do
+      get '/', action: :index, as: 'verbatim_author_year_source_task'
     end
   end
 
@@ -508,6 +641,10 @@ scope :tasks do
   end
 
   scope :biological_associations do
+    scope :new_ba, controller: 'tasks/biological_associations/new_ba' do
+      get '/', action: :index, as: 'new_ba_task'
+    end
+
     scope :new_biological_association, controller: 'tasks/biological_associations/new_biological_association' do
       get '/', action: :index, as: 'new_biological_association_task'
     end
@@ -518,6 +655,7 @@ scope :tasks do
 
     scope :filter, controller: 'tasks/biological_associations/filter' do
       get '/', action: :index, as: 'filter_biological_associations_task'
+      post 'download_index', action: 'download_index', as: 'download_biological_associations_index_filter_result'
     end
 
     scope :dot, controller: 'tasks/biological_associations/dot' do
@@ -564,11 +702,6 @@ scope :tasks do
     end
   end
 
-  scope :contents, controller: 'tasks/content/preview' do
-    get 'otu_content_for_layout/:otu_id', action: :otu_content_for_layout, as: 'preview_otu_content_for_layout'
-    get ':otu_id', action: 'otu_content', as: 'preview_otu_content'
-  end
-
   scope :controlled_vocabularies do
     scope :manage, controller: 'tasks/controlled_vocabularies/manage' do
       get '/', action: :index, as: 'manage_controlled_vocabulary_terms_task'
@@ -609,6 +742,10 @@ scope :tasks do
   end
 
   scope :nomenclature do
+    scope :reclassifier, controller: 'tasks/nomenclature/reclassifier' do
+      get '/', action: :index, as: 'taxon_name_reclassifier_task'
+    end
+
     scope :paper_catalog, controller: 'tasks/nomenclature/paper_catalog' do
       get '/', action: :index, as: 'paper_catalog_generator_task'
       get :preview, as: 'paper_catalog_preview_task'
@@ -683,12 +820,18 @@ scope :tasks do
     end
 
     scope :image_matrix, controller: 'tasks/observation_matrices/image_matrix' do
-      get ':observation_matrix_id/key', action: :key, defaults: {format: :json}
+      match ':observation_matrix_id/key', action: :key, defaults: {format: :json}, via: [:get, :post]
       get '/', action: :index, as: 'image_matrix_task'
     end
   end
 
   scope :otus do
+    scope :assign_taxon_name, controller: 'tasks/otus/assign_taxon_name' do
+      get '/', action: :index, as: 'assign_taxon_name_task'
+      # POST as well as GET: a page of curator-refined match strings does not fit in a URI.
+      match :data, via: [:get, :post], as: 'assign_taxon_name_task_data', defaults: {format: :json}
+    end
+
     scope :duplicates, controller: 'tasks/otus/duplicates' do
       get '/', action: 'index', as: 'duplicate_otus_task'
      get :data, as: 'duplicate_otus_task_data', defaults: {format: :json}
@@ -703,7 +846,11 @@ scope :tasks do
     end
 
     scope :browse, controller: 'tasks/otus/browse' do
-      get '/(:otu_id)', action: :index, as: 'browse_otus_task'
+      get '/', action: :index, as: 'browse_otus_task'
+    end
+
+    scope :match_by_taxon_name, controller: 'tasks/otus/match_by_taxon_name' do
+      get '/', action: :index, as: 'match_otu_by_taxon_name_task'
     end
 
     scope :filter, controller: 'tasks/otus/filter' do
@@ -716,6 +863,11 @@ scope :tasks do
       #   get 'set_nomen', as: 'set_nomen_for_otu_filter'
       #   get 'set_verbatim', as: 'set_verbatim_for_otu_filter'
       post 'download', action: 'download', as: 'download_otus_filter_result' # nested/large URIs
+    end
+
+    scope :material_examined, controller: 'tasks/otus/material_examined' do
+      get '/', action: :index, as: 'material_examined_otus_task'
+      post :preview, defaults: { format: :json }
     end
 
   end

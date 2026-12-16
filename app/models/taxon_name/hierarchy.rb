@@ -1,4 +1,4 @@
-# Methods faciliating use of `parent_id`, nomenclature ranks, ancestors and descendants
+# Methods facilitating use of `parent_id`, nomenclature ranks, ancestors and descendants
 #
 # TODO: consider use in refactoring full_name_hash
 #
@@ -11,7 +11,7 @@ module TaxonName::Hierarchy
   module ClassMethods
 
     # Return summaries of TaxonName with their requested ranks/names
-    # @return Array of TaxonName (not a relation!)
+    # @return [Array] of TaxonName (not a relation!)
     # @param taxon_name_scope TaxonName::ActiveRecordRelation
     def ranked_taxon_names(taxon_name_scope: TaxonName.none, ranks: ['order', 'family', 'genus', 'species'])
       TaxonName.find_by_sql(
@@ -24,7 +24,7 @@ module TaxonName::Hierarchy
     #
     # The `unnest` was critical in getting this correct, as was distinct, and ordering.
     #
-    # @return String
+    # @return [String]
     # @param taxon_name_scope TaxonName::ActiveRecordRelation
     #   required
     #
@@ -32,10 +32,14 @@ module TaxonName::Hierarchy
     def taxon_name_ancestors_sql(taxon_name_scope: TaxonName.none, ranks: ['order', 'family', 'genus', 'species'])
       ranks = RANKS_BY_NAME.keys if ranks.blank?
 
+      # Validate all ranks are known
+      invalid_ranks = ranks.reject { |r| RANKS_BY_NAME.key?(r) }
+      raise ArgumentError, "Invalid rank names: #{invalid_ranks.join(', ')}" if invalid_ranks.any?
+
       target_ranks = []
 
       # Note that we need to single quote the first query in the crosstab,
-      # thuse the $$ and other quote weirdness
+      # thus the $$ and other quote weirdness
 
       # !!! scoping query *must* be distinct results, and without order
       s = "SELECT * from crosstab( 'WITH tnq AS (" + taxon_name_scope.unscope(:select, :order).select(:id).all.distinct.to_sql.gsub(/'/,"''") +
@@ -66,7 +70,7 @@ module TaxonName::Hierarchy
 
     # @param otu_scope Otu::ActiveRecordRelation
     #    distinct, no order, no select
-    # @return Array of Objects
+    # @return [Array] of Objects
     #     [ { "id" => 926908,
     #        "name" => "Diestrammena (Atachycines) horazumi",
     #        "taxon_name_id" => 946156,

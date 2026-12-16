@@ -37,10 +37,13 @@ class Sound < ApplicationRecord
     audio/x-wav
     audio/x-ms-wma
     audio/m4a
+    audio/mp4
     audio/mpeg
   }
 
-  originates_from 'Specimen', 'Lot', 'RangedLot', 'Otu', 'CollectionObject', 'FieldOccurrence', 'CollectingEvent'
+  originates_from 'Specimen', 'Lot', 'RangedLot', 'Otu', 'CollectionObject', 'FieldOccurrence', 'CollectingEvent', 'AnatomicalPart'
+
+  GRAPH_ENTRY_POINTS = [:origin_relationships].freeze
 
   has_one_attached :sound_file
   has_many :conveyances, inverse_of: :sound, dependent: :restrict_with_error
@@ -90,13 +93,13 @@ class Sound < ApplicationRecord
     joins(k).distinct.pluck(:id)
   end
 
-  # @params target [String] required, one of nil, `CollectionObject`, FieldOccurrence`, `Otu'
+  # @param target [String] required, one of nil, `CollectionObject`, FieldOccurrence`, `Otu'
   # @return [Hash] sounds optimized for user selection
   def self.select_optimized(user_id, project_id, target = nil)
     r = used_recently(user_id, project_id, target)
     h = {
       quick: [],
-      pinboard: Sound.pinned_by(user_id).where(project_id:).to_a,
+      pinboard: Sound.pinned_by(user_id).where(project_id:).pinboard_ordered.to_a,
       recent: []
     }
 

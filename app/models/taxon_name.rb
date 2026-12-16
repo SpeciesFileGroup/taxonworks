@@ -25,7 +25,6 @@
 #   the verbatim author string as provided ? is not post-filled in when Source is referenced !?
 #
 # @!attribute rank_class
-#   @param rank_class [String]
 #   @return [Class]
 #     The NOMEN based rank as a class.  Reflects the current relationship between a name and its synonymy.
 #     !! Combinations are "rankless".
@@ -82,11 +81,11 @@
 #   @return [String]
 #   As in `cached` but with <i></i> tags.
 #
-# @attribute cached_author
+# @!attribute cached_author
 #   @return [String, nil]
 #      author string *without* parentheses
 #
-# @attribute cached_author_year
+# @!attribute cached_author_year
 #   @return [String, nil]
 #      author and year string with parentheses where necessary, i.e. with context of present placement for ICZN
 #
@@ -102,13 +101,15 @@
 #   @return [String]
 #   current genus and species name. Used to find and validate secondary homonyms.
 #
-# @attribute cached_primary_homonym
+# @!attribute cached_primary_homonym
 #   @return [String]
-#   original genus and species name. Used to find and validate primary homonyms.
+#     The original genus and original species alone. Used to detect and validate data with respect
+# to primary homonyms and to facilitate search.
 #
-# @attribute cached_secondary_homonym_alternative_spelling
+# @!attribute cached_secondary_homonym_alternative_spelling
 #   @return [String]
-#   Current genus and species name in alternative spelling. Used to find and validate secondary homonyms.
+#   Current genus and species name, with species spelling aligned in gender.  Used to find and validate secondary homonyms,
+# and to facilitate search.
 #
 # @!attribute cached_primary_homonym_alternative_spelling
 #   @return [String]
@@ -116,34 +117,32 @@
 #
 # @!attribute cached_misspelling
 #   @return [Boolean]
-#   if the name is a misspelling, stores True.
+#   If the name is a misspelling, stores True.
 #
 # @!attribute cached_classified_as
 #   @return [String]
-#   if the name was classified in different group (e.g. a genus placed in wrong family).
+#   If the name was classified in different group (e.g. a genus placed in wrong family).
 #
-# @!cached_valid_taxon_name_id
+# @!attribute cached_valid_taxon_name_id
 #   @return [Integer]
 #   Stores a taxon_name_id of a 'valid' taxon_name based on taxon_name_relationships. Identifies a claster of taxon_names which should be shown on the same Browse Nomenclature page.
 #
-# @!cached_is_valid
+# @!attribute cached_is_valid
 #   @return [Boolean]
 #   Stores if the status of the name is valid based on both taxon_name_relationships and taxon_name_classifications.
 #
-# @!cached_gender
+# @!attribute cached_gender
 #   @return [String, nil]
-#     applicable to genus group names only!!!
+#     Applicable to genus group names only!!!
 #     one of 'masculine', 'feminine', neuter'
 #
-# @!cached_is_available
+# @!attribute cached_is_available
 #   @return [Boolean]
 #     true - by default
 #     false - calculated from TaxonNameRelationships and TaxonNameClassifications
 # Tracks, for computation purposes, that status of assertions of availability.
 # !! Since Combinations do not recieve TaxonNameRelationship or Classifications
 # they are defaulted to false.
-#
-# rubocop:disable Metrics/ClassLength
 #
 # TODO: Refactor into
 #   * methods that set new state (new values
@@ -156,6 +155,7 @@
 #
 # In general there is too much interplay between the our current variables, they should not (probably) cross boundaries.
 #
+# rubocop:disable Metrics/ClassLength
 class TaxonName < ApplicationRecord
 
   # @return class
@@ -191,7 +191,6 @@ class TaxonName < ApplicationRecord
   include Shared::MatrixHooks::Dynamic
 
   include TaxonName::MatrixHooks
-  include Shared::DwcOccurrenceHooks
   include Shared::IsData
 
   # Allows users to provide arbitrary annotations that "over-ride" rank string
@@ -231,7 +230,7 @@ class TaxonName < ApplicationRecord
     end
   end
 
-  # @return Array
+  # @return [Array]
   #    all taxon_name_relationships (name is object), memoized
   # !! Memoized attributes are not reset when related objects reload them.
   # !! For example if species = subject_taxon_name. of a = TaxonNameRelationship
@@ -259,6 +258,7 @@ class TaxonName < ApplicationRecord
 
   after_create :create_otu, if: :also_create_otu
   before_destroy :check_for_children, prepend: true
+  before_destroy :destroy_empty_otu, prepend: true
 
   # With this @taxonomy can more or less replace full_name_hash
   #  after_save :reset_taxonomy
@@ -268,8 +268,12 @@ class TaxonName < ApplicationRecord
 
   # Rails 7 experiments have after_commit creating a whack-a-mole situation
   # (though leave after_commit on TaxonNameRelationship)
-  after_commit :set_cached, unless: Proc.new {|n| n.no_cached || errors.any? }
-  after_commit :set_cached_warnings, if: Proc.new {|n| n.no_cached } # Should definitely be after commit
+  after_commit :set_cached, unless: Proc.new {|n| n.no_cached || n.errors.any? || TaxonName.no_cached_thread? }
+  after_commit :set_cached_warnings, if: Proc.new {|n| n.no_cached }, unless: Proc.new {|n| n.errors.any? || TaxonName.no_cached_thread? } # Should definitely be after commit
+
+  # After set_cached: after_commit callbacks run in the order defined, and
+  # the DwcOccurrence rebuild needs the updated cached values.
+  include Shared::DwcOccurrenceHooks
 
   validate :validate_rank_class_class
   validate :check_new_rank_class
@@ -333,7 +337,7 @@ class TaxonName < ApplicationRecord
 
   # Combinations are rankless, but we need this scope here for generic returns
   # In small batches ordering in memory is likely more efficient.
-  scope :order_by_rank, -> (code) {order(Arel.sql("position(taxon_names.rank_class in '#{code}')"))}
+  scope :order_by_rank, -> (code) { order(Arel.sql(sanitize_sql(['position(taxon_names.rank_class in ?)', code]))) }
 
   scope :with_same_cached_valid_id, -> { where(arel_table[:id].eq(arel_table[:cached_valid_taxon_name_id])) }
   scope :with_different_cached_valid_id, -> { where(arel_table[:id].not_eq(arel_table[:cached_valid_taxon_name_id])) } # This doesn't catch all invalid names.  Those with classifications only are missed !$#!@#
@@ -341,7 +345,7 @@ class TaxonName < ApplicationRecord
   scope :that_is_valid, -> {where(cached_is_valid: true) }
   scope :that_is_invalid, -> {where(cached_is_valid: false) }
 
-  # @params names Array of Protonym, Hybrid
+  # @param names Array of Protonym, Hybrid
   #   orders them from Root to tip.
   def self.rank_order(names)
     # There is an edge-case where Combination is converting to Protonym in which there is no rank_class.
@@ -444,6 +448,8 @@ class TaxonName < ApplicationRecord
   scope :without_otus, -> { includes(:otus).where(otus: {id: nil}) }
   scope :with_otus, -> { includes(:otus).where.not(otus: {id: nil}) }
 
+  scope :published_in_year, -> (year) { where(year_of_publication: year).or(self.where(cached_nomenclature_date: Date.new(Integer(year), 1, 1)..Date.new(Integer(year), 12, 31))) }
+
   # @return [Scope]
   #   Combinations that are composed of children of this taxon name
   #     when those children are not currently descendants of this taxon name
@@ -482,7 +488,7 @@ class TaxonName < ApplicationRecord
       .distinct
   end
 
-  # @return Scope
+  # @return [Scope]
   #   names that are not leaves
   # TODO: belongs in lib/queries/filter.rb likely
   def self.not_leaves
@@ -513,7 +519,7 @@ class TaxonName < ApplicationRecord
     :sv_missing_confidence_level,
     set: :missing_fields,
     name: 'Missing confidence level',
-    description: 'To remaind that the taxon spelling have to be compared to the original source' )
+    description: 'A reminder that the taxon spelling has to be compared to the original source' )
 
   soft_validate(
     :sv_missing_original_publication,
@@ -568,6 +574,28 @@ class TaxonName < ApplicationRecord
     taxon_names.sort!{|a, b| RANKS.index(a.rank_string) <=> RANKS.index(b.rank_string)}
   end
 
+  # @param taxon_name_ids [Array<Integer>]
+  # @return [TaxonName, nil]
+  #   The most recent (deepest) common ancestor among the given taxon names,
+  #   computed via `taxon_name_hierarchies`. Returns nil when the set is
+  #   empty or the names have no shared ancestor.
+  def self.mrca(taxon_name_ids)
+    ids = Array(taxon_name_ids).flatten.compact.uniq
+    return nil if ids.empty?
+    return ::TaxonName.find_by(id: ids.first) if ids.size == 1
+
+    ancestor_id = ::TaxonNameHierarchy
+      .where(descendant_id: ids)
+      .group(:ancestor_id)
+      .having('COUNT(DISTINCT descendant_id) = ?', ids.size)
+      .order(Arel.sql('MAX(generations) ASC'))
+      .limit(1)
+      .pluck(:ancestor_id)
+      .first
+
+    ::TaxonName.find_by(id: ancestor_id)
+  end
+
   # TODO: what is this:!? :)
   # def self.foo(rank_classes)
   #   from <<-SQL.strip_heredoc
@@ -582,6 +610,15 @@ class TaxonName < ApplicationRecord
   #        ) as taxon_names
   #   SQL
   # end
+
+  # observation_matrix_row_items carries class_name: so inferred_relations drops it.
+  # Force it back so row items are moved to the surviving taxon name during unify
+  # rather than being destroyed with the removed one.
+  def unify_relations
+    ApplicationEnumeration.klass_reflections(self.class, :has_many).select { |r|
+      r.name == :observation_matrix_row_items
+    }
+  end
 
   # See attr_reader.
   def taxonomy(rebuild = false)
@@ -675,7 +712,7 @@ class TaxonName < ApplicationRecord
 
   # Unused
   # @return scope [TaxonName, nil] an ancestor at the specified rank
-  # @params rank [symbol|string|
+  # @param rank [symbol|string|
   #   like :species or 'genus'
   # def descendants_at_rank(rank)
   #   return TaxonName.none if nomenclatural_code.blank? # Root names
@@ -777,7 +814,7 @@ class TaxonName < ApplicationRecord
   # TODO: cleanly isolate getters, setters, and cached builders
   # TODO: remove, this is only used for a strange call in sv_checked cached.
   #
-  # @return String, nil
+  # @return [String, nil]
   #   virtual attribute, to ultimately be fixed in db
   def get_author
     a = cached_author_year.to_s.gsub(/,\s\(?\d+\)?\s\[\d+\]|,\s\(?\d+\)?/, '').gsub(') ', ', ').gsub('(', '').gsub(')', '')
@@ -994,6 +1031,7 @@ class TaxonName < ApplicationRecord
     taxon_name_classifications.with_type_array(TAXON_NAME_CLASS_NAMES_UNAVAILABLE).any?
   end
 
+  # TODO: Should be is_
   #  @return [Boolean]
   #     return true if name is unavailable OR invalid, else false, checks both classifications and relationships
   # !! Should only be referenced when building cached values, all other uses should rather be `!is_valid?`
@@ -1236,8 +1274,7 @@ class TaxonName < ApplicationRecord
   end
 
   def set_cached_is_available
-    # TODO: @proceps vs. hybrids? Confirm combinations, Hybrid class vs. TaxonName Hybrid
-    v = (is_combination? || is_hybrid?) ? false : get_is_available
+    v = is_combination? ? false : get_is_available
     update_column(:cached_is_available, v)
   end
 
@@ -1264,9 +1301,9 @@ class TaxonName < ApplicationRecord
     update_column(:cached_classified_as, get_cached_classified_as)
   end
 
-  # @proceps I feel this needs to go away.  If you want to define misspelling you can not use a verbatim_name. In general
+  # @proceps I feel this needs to go away. If you want to define misspelling you can not use a verbatim_name. In general
   # verbatim_name should not have downstream factual consequences.
-  #
+
   # TODO:  Missing specs
   def get_cached_misspelling
     misspelling = taxon_name_relationships.with_type_array(TAXON_NAME_RELATIONSHIP_NAMES_MISSPELLING_ONLY).first
@@ -1325,8 +1362,9 @@ class TaxonName < ApplicationRecord
     end
   end
 
-  # @return [ rank, prefix, name], ...] for genus and below
-  # @taxon_name.full_name_array # =>
+  # @return [Array] [[rank, [prefix, name]], ...] for genus and below
+  # @example
+  #   @taxon_name.full_name_array # =>
   #   [ ["genus", [nil, "Aus"]],
   #     ["subgenus", [nil, "Aus"]],
   #  "section"=>["sect.", "Aus"], "series"=>["ser.", "Aus"], "species"=>[nil, "aaa"], "subspecies"=>[nil, "bbb"], "variety"=>["var.", "ccc"]\}
@@ -1336,14 +1374,14 @@ class TaxonName < ApplicationRecord
 
     safe_self_and_ancestors.each do |i|
       rank = i.rank
-      gender = i.cached_gender if rank == 'genus'
+      gender = i.cached_gender if rank == 'genus' # HMM- maybe also subgenus
       method = "#{rank.gsub(/\s/, '_')}_name_elements"
       data.push([rank] + send(method, i, gender)) if self.respond_to?(method)
     end
     data
   end
 
-  # @return Hash
+  # @return [Hash]
   #  { 'family' => 'Aidae', ...}
   def ancestor_hash
     h = {}
@@ -1407,6 +1445,10 @@ class TaxonName < ApplicationRecord
       cc = self
     else
       current_combination = TaxonNameRelationship.where_object_is_taxon_name(mobj).with_type_string('TaxonNameRelationship::CurrentCombination')
+      # TODO: default to mobj, not self - for a misspelling mobj is the
+      # correct spelling, so this gives "(Poir.) Poir." for "Poir." (a
+      # misspelling isn't a recombination of the name it misspells). See the
+      # pending 'misspelling author string' spec in current_combination_spec.
       cc = current_combination.empty? ? self : current_combination.first.subject_taxon_name
     end
 
@@ -1480,7 +1522,7 @@ class TaxonName < ApplicationRecord
     (ay.presence)
   end
 
-  # @return Protonym
+  # @return [Protonym]
   def normalized_genus
     misspelling = TaxonNameRelationship.where_subject_is_taxon_name(self).with_type_array(TAXON_NAME_RELATIONSHIP_NAMES_MISSPELLING)
     tn = misspelling.empty? ? self : misspelling.first.object_taxon_name
@@ -1577,7 +1619,7 @@ class TaxonName < ApplicationRecord
     klass = (target == 'TypeMaterial' ? Protonym : TaxonName)
     h = {
       recent: klass.used_recently(user_id, project_id, target: klass.name),
-      pinboard: klass.pinned_by(user_id).pinned_in_project(project_id).to_a
+      pinboard: klass.pinned_by(user_id).pinned_in_project(project_id).pinboard_ordered.to_a
     }
 
     h[:quick] = (klass.pinned_by(user_id).pinboard_inserted.pinned_in_project(project_id).to_a + h[:recent][0..3]).uniq
@@ -1604,6 +1646,9 @@ class TaxonName < ApplicationRecord
   #  - reified ids never reference gender changes because they are always in context of original combination, i.e. there is never a gender change
   # Mental note- consider combination - is_current_placement? (presently excluded in CoL code, which is the correct place to decide that.)
   # Duplicated in COLDP export code
+  #
+  # !! UNUSED and should likely be removed for `original_combination_reified_id`, which is the only way we use this.
+  #
   def reified_id
     return id.to_s if is_combination?
     return id.to_s unless has_alternate_original?
@@ -1643,7 +1688,7 @@ class TaxonName < ApplicationRecord
   # @param undecorated_name String
   #   required
   #
-  # @return String
+  # @return [String]
   #   name is `full_name` in TaxonWorks, a string
   #
   # A slim wrapper around the decorator.
@@ -1682,6 +1727,14 @@ class TaxonName < ApplicationRecord
         name
       end
     end
+  end
+
+  def self.no_cached_thread?
+    Utilities::ThreadStore[:tw_taxon_name_no_cached]
+  end
+
+  def self.no_cached_thread=(value)
+    Utilities::ThreadStore[:tw_taxon_name_no_cached] = value
   end
 
   protected
@@ -1728,6 +1781,20 @@ class TaxonName < ApplicationRecord
       errors.add(:base, 'This taxon has children names attached, delete those first.')
       throw :abort
     end
+  end
+
+  # Destroys the single associated OTU if it has no related data.
+  # This allows deleting a TaxonName when its only blocker is an
+  # auto-created OTU with no meaningful information attached.
+  def destroy_empty_otu
+    return true unless otus.count == 1
+
+    otu = otus.first
+    return true unless otu.unused?
+
+    otu.destroy!
+    otus.reset # Clear association cache
+    true
   end
 
   def validate_parent_from_the_same_project

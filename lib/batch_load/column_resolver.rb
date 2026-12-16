@@ -4,7 +4,34 @@
 #
 module BatchLoad::ColumnResolver
 
+  BOOLEAN_TRUE_VALUES = %w{t true 1}.freeze
+  BOOLEAN_FALSE_VALUES = %w{f false 0}.freeze
+
   class << self
+
+    # Case insensitive t/true/1 or f/false/0. Blank isn't an error, it
+    # resolves to nil: callers decide what blank means.
+    # @param [Hash] columns
+    # @param [String] column the column name
+    # @return [BatchLoad::ColumnResolver::Result]
+    #   `item` is true, false, or nil (blank). A bad value shows up only in
+    #   `error_messages`; don't use `resolvable?` here, it needs a truthy
+    #   `item`, so it's false for a valid false or blank.
+    def boolean(columns, column)
+      r = BatchLoad::ColumnResolver::Result.new
+      value = columns[column]&.strip
+      return r if value.blank?
+
+      case value.downcase
+      when *BOOLEAN_TRUE_VALUES
+        r.assign true
+      when *BOOLEAN_FALSE_VALUES
+        r.assign false
+      else
+        r.error_messages << "Unrecognized #{column} value '#{value}'."
+      end
+      r
+    end
 
     # @param [Hash] columns
     # @param [String] type of DataAttribute
@@ -37,21 +64,22 @@ module BatchLoad::ColumnResolver
     def otu(columns)
       r = BatchLoad::ColumnResolver::Result.new
 
-      if columns['otu_id']
+      if columns['otu_id'].present?
         begin
           r.assign Otu.find(columns['otu_id'])
         rescue => _e # ActiveRecord::RecordNotFound
           r.error_messages << "No OTU with id #{columns['otu_id']} exists."
         end
-      elsif columns['otu_name']
+      elsif columns['otu_name'].present?
         r.assign Otu.where(name: columns['otu_name'], project_id: columns['project_id']).limit(10).to_a
         r.error_messages << "Multiple OTUs matched the name '#{columns['otu_name']}'." if r.multiple_matches?
         r.error_messages << "No OTU with name '#{columns['otu_name']}' exists." if r.no_matches?
-      elsif columns['taxon_name']
-        r.assign Otu.joins(:taxon_names).where(taxon_names: {cached: columns['taxon_name']}, project_id: columns['project_id']).limit(10).to_a
+      elsif columns['taxon_name'].present?
+        r.assign Otu.joins(:taxon_name).where(taxon_names: {cached: columns['taxon_name']}, project_id: columns['project_id']).limit(10).to_a
         r.error_messages << "Multiple OTUs matched the taxon name '#{columns['taxon_name']}'." if r.multiple_matches?
-      elsif columns.key?('otuname')
-        name = columns['otuname']
+        r.error_messages << "No OTU with taxon name '#{columns['taxon_name']}' exists." if r.no_matches?
+      elsif columns.key?('otuname') || columns.key?('name')
+        name = columns['otuname'] || columns['name']
         proj_id = columns['project_id']
         list = Otu.where(name: name, project_id: proj_id).limit(2)
         if list.blank? # treat it like a taxon name
@@ -108,12 +136,27 @@ module BatchLoad::ColumnResolver
           r.error_messages << "No source with id #{columns['source_id']} exists."
         end
       elsif columns['doi']
-        r.assign Source.where(doi: columns['doi']).limit(10).to_a # identifier is cached here, so we don't have to join Identifers
-        r.error_messages << "Multiple matches to the DOI '#{column['doi']}' were found." if r.multiple_matches?
+        r.assign Source.where(doi: columns['doi']).limit(2).to_a # identifier is cached here, so we don't have to join Identifers
+        r.error_messages << "Multiple matches to the DOI '#{columns['doi']}' were found." if r.multiple_matches?
       elsif columns['citation']
-        r.assign Source.where(cached: columns['citation']).limit(10).to_a
-        r.error_messages << "Multiple matches to the citation '#{column['citation']}' were found." if r.multiple_matches?
-        r.error_messages << "No source with citation '#{columns['citation']}' exists." if r.no_matches?
+        citation_value = columns['citation']
+        matches = Source.where(cached: citation_value).limit(2).to_a
+
+        if matches.empty? && citation_value.present?
+          normalized_citation = strip_html(citation_value).squish
+          # Slow un-indexed search
+          matches = Source
+            .where(
+              "#{strip_html_sql('cached')} = ?",
+              normalized_citation
+            )
+            .limit(2)
+            .to_a
+        end
+
+        r.assign matches
+        r.error_messages << "Multiple matches to the citation '#{citation_value}' were found." if r.multiple_matches?
+        r.error_messages << "No source with citation '#{citation_value}' exists." if r.no_matches?
       end
 
       r
@@ -123,14 +166,14 @@ module BatchLoad::ColumnResolver
     # @param [Hash] columns
     # @param [String] data_origin
     # @return [BatchLoad::ColumnResolver::Result]
-    def geographic_area(columns, data_origin = nil)
+    def shape(columns, data_origin = nil)
       r = BatchLoad::ColumnResolver::Result.new
 
       if columns['geographic_area_id']
         begin
           r.assign(GeographicArea.find(columns['geographic_area_id']))
         rescue ActiveRecord::RecordNotFound
-          r.error_messages << "No Geographic area with id #{columns['source_id']} exists."
+          r.error_messages << "No Geographic area with id #{columns['geographic_area_id']} exists."
         end
       elsif columns['geographic_area_name']
         search_list = columns['geographic_area_name']
@@ -144,6 +187,7 @@ module BatchLoad::ColumnResolver
 
         # @tuckerjd - tweak as necessary
         r.error_messages << "Multiple matches to '#{search_list}' (data_origin: #{data_origin}) were found." if r.multiple_matches?
+        r.error_messages << "'#{search_list}' (data_origin: #{data_origin}): Geographic area was not determinable." if r.no_matches?
 
       elsif columns['country'] || columns['state'] || columns['county']
         search_list = [columns['country'], columns['state'], columns['county']].compact.join(', ')
@@ -158,10 +202,33 @@ module BatchLoad::ColumnResolver
         # @tuckerjd - tweak as necessary
         r.error_messages << "'#{search_list}' (data_origin: #{data_origin}): Geographic area was not determinable." if r.no_matches?
         r.error_messages << "Multiple matches to '#{search_list}' (data_origin: #{data_origin}) were found." if r.multiple_matches?
+      elsif columns['gazetteer_id']
+        begin
+          r.assign(Gazetteer.find(columns['gazetteer_id']))
+        rescue ActiveRecord::RecordNotFound
+          r.error_messages << "No Gazetteer with id #{columns['gazetteer_id']} exists."
+        end
       end
 
       r
     end
     # rubocop:enable Metrics/MethodLength
+
+    def strip_html(value)
+      value
+        .to_s
+        .gsub('<i>', '')
+        .gsub('</i>', '')
+        .gsub('<em>', '')
+        .gsub('</em>', '')
+    end
+
+    def strip_html_sql(column_name)
+      clean = column_name.to_s
+      clean = "replace(#{clean}, '<i>', '')"
+      clean = "replace(#{clean}, '</i>', '')"
+      clean = "replace(#{clean}, '<em>', '')"
+      "replace(#{clean}, '</em>', '')"
+    end
   end
 end

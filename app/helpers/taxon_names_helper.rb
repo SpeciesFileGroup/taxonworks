@@ -1,10 +1,36 @@
 module TaxonNamesHelper
 
+  VALID_MARK = '&#10003;'.html_safe.freeze # checkmark
+  INVALID_MARK =  '&#10060;'.html_safe.freeze
+  COMBINATION_MARK = '[c]'.freeze
+
+  # HTML label for the autoselect dropdown (left-justified).
+  # Uses cached_html for real records; falls back to cached for CoL pseudo-records.
+  def taxon_name_autoselect_tag(taxon_name, term = nil)
+    return nil if taxon_name.nil?
+    tag.span(
+     mark_tag(
+      taxon_name.cached_html_name_and_author_year.html_safe, term
+     ), class: :klass)
+  end
+
+  # Disambiguation info Array for the autoselect dropdown (right-justified).
+  # Only called for real TaxonName AR records (external levels render their own info).
+  def taxon_name_autoselect_info(taxon_name)
+    return [] if taxon_name.nil?
+    [
+      taxon_name_rank_tag(taxon_name),
+      taxon_name_parent_tag(taxon_name),
+      taxon_name_original_combination_tag(taxon_name),
+      taxon_name_type_short_tag(taxon_name)
+    ]
+  end
+
   # @return [String]
   #   the taxon name without author year, with HTML
   def taxon_name_tag(taxon_name)
     return nil if taxon_name.nil?
-    return taxon_name.name if taxon_name.new_record?
+    return taxon_name.name if taxon_name.new_record? # likely not needed
     taxon_name.cached_html.try(:html_safe) || taxon_name.name
   end
 
@@ -23,12 +49,13 @@ module TaxonNamesHelper
       content_tag(:span, mark_tag(taxon_name.cached_html_name_and_author_year, term),  class: :klass),
       taxon_name_rank_tag(taxon_name),
       taxon_name_parent_tag(taxon_name),
-      taxon_name_original_combination_tag(taxon_name),
+      taxon_name_original_combination_tag(taxon_name, term:),
       taxon_name_type_short_tag(taxon_name)
       # " [#{taxon_name.sml_t}]"
     ].compact.join('&nbsp;').html_safe
   end
 
+  # DEPRECATE!
   # @return [String]
   #   no HTML inside <input>
   def taxon_name_autocomplete_selected_tag(taxon_name)
@@ -45,9 +72,17 @@ module TaxonNamesHelper
     content_tag(:span, taxon_name_tag(taxon_name.parent).html_safe, class: css_class)
   end
 
-  def taxon_name_original_combination_tag(taxon_name, css_class = [:feedback, 'feedback-notice', 'feedback-thin'] )
+  # @param term [String, nil]
+  #   the autocomplete search term, if any; matches are wrapped in `<mark>`
+  def taxon_name_original_combination_tag(taxon_name, css_class = [:feedback, 'feedback-notice', 'feedback-thin'], term: nil)
     return nil if taxon_name.nil? || taxon_name.cached_original_combination.blank?
-    content_tag(:span, taxon_name.cached_original_combination, class: css_class)
+    content_tag(:span, mark_tag(h(taxon_name.cached_original_combination), term), class: css_class)
+  end
+
+  # Styling indicating the current valid name
+  def taxon_name_now_tag(taxon_name, css_class = [:feedback, 'feedback-warning', 'feedback-thin'] )
+    return nil if taxon_name.nil? || !taxon_name.is_valid?
+    content_tag(:span, ('now ' + taxon_name.cached_html).html_safe, class: css_class)
   end
 
   # @return [String]
@@ -112,16 +147,16 @@ module TaxonNamesHelper
   def taxon_name_type_short_tag(taxon_name)
     return nil if taxon_name.nil?
     if taxon_name.is_valid?
-      '&#10003;'.html_safe # checkmark
+      VALID_MARK
     else
-      taxon_name.type == 'Combination' ? '[c]' : '&#10060;'.html_safe # c or X
+      taxon_name.is_combination? ? COMBINATION_MARK : INVALID_MARK # c or X
     end
   end
 
   def taxon_name_short_status(taxon_name)
     if taxon_name.is_combination?
       n = taxon_name.finest_protonym
-      s = ['This name is subsequent combination of']
+      s = ['This name is a subsequent combination of']
       if n.is_valid?
         s += [
           link_to(original_taxon_name_tag(n), browse_nomenclature_task_path(taxon_name_id: n.id)),
@@ -487,7 +522,7 @@ module TaxonNamesHelper
   end
 
   # Perhaps a /lib/catalog method
-  # @return Hash
+  # @return [Hash]
   def taxon_names_count_by_validity_and_year(scope = nil)
     return {} if scope.nil?
     invalid = taxon_names_by_year_count(scope.that_is_invalid)
@@ -544,7 +579,7 @@ module TaxonNamesHelper
   end
 
   # Perhaps a /lib/catalog method
-  # @return Hash
+  # @return [Hash]
   def taxon_names_cumulative_count_by_validity_and_year(scope = nil)
     return {} if scope.nil?
     invalid = taxon_names_by_year_count(scope.that_is_invalid)
@@ -614,7 +649,7 @@ module TaxonNamesHelper
   end
 
   # @return [String] with HTML
-  # @params selected_names [Scope]
+  # @param selected_names [Scope]
   #   optionally bold these names if found in names
   # !! Does not try to sort names, works best in combination with `ancestrify: true` in ::Queries::TaxonNames::Filter
   # TODO: there is some missalignment on the name matching, you'll see some names that likely matched not linked.
@@ -654,9 +689,11 @@ module TaxonNamesHelper
   def taxonomic_tree_node(taxon_name, include_count)
     node = {
       id: taxon_name.id,
+      parent_id: taxon_name.parent_id,
       label: taxon_name.cached_html_name_and_author_year,
       is_valid: taxon_name.cached_is_valid,
       cached_valid_taxon_name_id: taxon_name.cached_valid_taxon_name_id,
+      rank_string: taxon_name.rank_string,
       synonyms: taxon_name_synonyms_list(taxon_name).map { |syn| taxon_name_synonym_li(syn) },
       leaf_node: taxon_name.descendants.unscope(:order).empty?
     }
@@ -674,10 +711,12 @@ module TaxonNamesHelper
   end
 
   def taxonomic_tree_descendants(taxon_name, include_count)
-    taxon_name.children
-      .order(:name)
+    taxon_name
+      .children
       .where(type: 'Protonym')
-      .sort_by { |a| [RANKS.index(a.rank_string), a.cached, a.cached_author_year || ''] }
+      .sort_by { |a|
+        [RANKS.index(a.rank_string) || RANKS.length, a.cached || '', a.cached_author_year || '']
+      }
       .map { |child| taxonomic_tree_node(child, include_count) }
   end
 

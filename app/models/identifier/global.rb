@@ -19,11 +19,17 @@ class Identifier::Global < Identifier
   include Shared::DwcOccurrenceHooks
 
   validates :namespace_id, absence: true
- 
+
   # DEPRECATED: unused in 10 years, benefit seems doubtful.
   validates :relation, inclusion: {in: ::SKOS_RELATIONS.keys}, allow_nil: true
 
   # Identifier can only be used once, i.e. mapped to a single TW concept
+  # TODO: DOIs are case-insensitive for ASCII letters only (DOI Handbook
+  # 4.3.4: `A`-`Z` equal `a`-`z`, but `Á` does not equal `á`), so
+  # `10.1007/BF02372110` and `10.1007/bf02372110` are the same DOI, but this
+  # check is case-sensitive and lets both through. Make it ASCII
+  # case-insensitive for Identifier::Global::Doi, and resolve the existing
+  # case-variant duplicates.
   validates_uniqueness_of :identifier, scope: [:project_id]
 
   soft_validate(:sv_resolves?, set: :resolved)
@@ -39,24 +45,9 @@ class Identifier::Global < Identifier
      Identifier::Global::Orcid
     }.include?(type)
 
-    # Collectors
-    a = DwcOccurrence.joins("JOIN collection_objects co on dwc_occurrence_object_id = co.id AND dwc_occurrence_object_type = 'CollectionObject'")
-      .joins('JOIN collecting_events ce on co.collecting_event_id = ce.id')
-      .joins("JOIN roles r on r.type = 'Collector' AND r.role_object_type = 'CollectingEvent' AND r.role_object_id = ce.id")
-      .joins("JOIN identifiers i on i.identifier_object_id = r.person_id AND i.identifier_object_type = 'Person' AND i.type =  '#{type}' ")
-      .where(i: {id:})
-      .distinct
+    return DwcOccurrence.none unless identifier_object.is_a?(Person) || identifier_object.is_a?(Organization)
 
-    # Determiners
-    b = DwcOccurrence
-      .joins("JOIN collection_objects co on dwc_occurrence_object_id = co.id AND dwc_occurrence_object_type = 'CollectionObject'")
-      .joins("JOIN taxon_determinations td on co.id = td.taxon_determination_object_id AND td.taxon_determination_object_type = 'CollectionObject'")
-      .joins("JOIN roles r on r.type = 'Determiner' AND r.role_object_type = 'TaxonDetermination' AND r.role_object_id = td.id")
-      .joins("JOIN identifiers i on i.identifier_object_id = r.person_id AND i.identifier_object_type = 'Person' AND i.type = '#{type}'")
-      .where(r: {id:})
-      .distinct
-
-    ::Queries.union(::DwcOccurrence, [a,b])
+    Shared::DwcRoleAgent.occurrences_for(identifier_object)
   end
 
   protected

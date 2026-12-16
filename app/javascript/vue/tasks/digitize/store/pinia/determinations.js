@@ -42,24 +42,26 @@ export const useTaxonDeterminationStore = defineStore('taxonDeterminations', {
       if (determination.id) {
         TaxonDetermination.destroy(determination.id)
           .then(() => {
+            removeFromArray(this.determinations, determination, { property: 'uuid' })
             TW.workbench.alert.create(
               'Taxon determination was successfully destroyed.',
               'notice'
             )
           })
           .catch(() => {})
+      } else {
+        removeFromArray(this.determinations, determination, { property: 'uuid' })
       }
-
-      removeFromArray(this.determinations, determination, { property: 'uuid' })
     },
 
-    save({ objectId, objectType }) {
+    async save({ objectId, objectType }) {
       const determinations = this.determinations.filter((d) => d.isUnsaved)
 
       const requests = determinations.map((determination) => {
+        const { position, ...determinationAttributes } = determination
         const payload = {
           taxon_determination: {
-            ...determination,
+            ...determinationAttributes,
             taxon_determination_object_id: objectId,
             taxon_determination_object_type: objectType
           }
@@ -77,7 +79,23 @@ export const useTaxonDeterminationStore = defineStore('taxonDeterminations', {
         return request
       })
 
-      return Promise.all(requests)
+      const responses = await Promise.all(requests)
+
+      if (requests.length && this.determinations.length > 1) {
+        await this.reorder()
+      }
+
+      return responses
+    },
+
+    async reorder() {
+      const id = this.determinations.map((item) => item.id).filter(Boolean)
+
+      await TaxonDetermination.reorder({ id })
+
+      this.determinations.forEach((item, index) => {
+        item.position = index + 1
+      })
     },
 
     reset({ keepRecords }) {

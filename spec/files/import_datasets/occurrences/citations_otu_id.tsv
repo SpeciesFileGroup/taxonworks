@@ -1,0 +1,4 @@
+occurrenceID	basisOfRecord	TW:TaxonDetermination:otu_id	typeStatus	TW:Otu:source_id	TW:TaxonName:source_id	TW:TaxonName:source_pages	TW:TypeMaterial:source_id	TW:CollectionObject:source_id	TW:FieldOccurrence:source_id	TW:FieldOccurrence:source_pages
+otu-specimen	PreservedSpecimen	814101	Holotype	814001	814001	7	814001	814001	814001	3
+otu-observation	HumanObservation	814101		814001	814001	7		814001	814001	3
+otu-no-name	PreservedSpecimen	814102			814001	7				

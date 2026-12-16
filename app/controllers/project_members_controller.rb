@@ -30,7 +30,7 @@ class ProjectMembersController < ApplicationController
     respond_to do |format|
       if @project_member.save
         format.html { redirect_to project_path(@project_member.project),
-                      notice: "User #{@project_member.user.name}' was successfully added to #{@project_member.project.name}." }
+                      notice: "User #{@project_member.user.name} was successfully added to #{@project_member.project.name}." }
       else
         set_available_users
         format.html { render action: 'new' }
@@ -69,7 +69,7 @@ class ProjectMembersController < ApplicationController
         format.json { render :show, status: :ok, location: @project_member }
       else
         format.html { render :edit }
-        format.json { render json: @project_member.errors, status: :unprocessable_entity }
+        format.json { render json: @project_member.errors, status: :unprocessable_content }
       end
     end
   end
@@ -80,7 +80,7 @@ class ProjectMembersController < ApplicationController
     if @project_member.update( params.require(:project_member).permit(clipboard: {}) )
       render :show, status: :ok, location: @project_member
     else
-      render json: @project_member.errors, status: :unprocessable_entity
+      render json: @project_member.errors, status: :unprocessable_content
     end
   end
 

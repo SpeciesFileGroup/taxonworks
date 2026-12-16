@@ -47,7 +47,7 @@ class PeopleController < ApplicationController
         format.json {render action: 'show', status: :created, location: @person}
       else
         format.html {render action: 'new'}
-        format.json {render json: @person.errors, status: :unprocessable_entity}
+        format.json {render json: @person.errors, status: :unprocessable_content}
       end
     end
   end
@@ -61,7 +61,7 @@ class PeopleController < ApplicationController
         format.json {head :no_content}
       else
         format.html {render action: 'edit'}
-        format.json {render json: @person.errors, status: :unprocessable_entity}
+        format.json {render json: @person.errors, status: :unprocessable_content}
       end
     end
   end
@@ -76,7 +76,7 @@ class PeopleController < ApplicationController
         format.json {head :no_content}
       else
         format.html { destroy_redirect @person, notice: 'Person was not destroyed, ' + @person.errors.full_messages.join('; ') }
-        format.json { render json: @person.errors, status: :unprocessable_entity }
+        format.json { render json: @person.errors, status: :unprocessable_content }
       end
     end
   end
@@ -100,6 +100,13 @@ class PeopleController < ApplicationController
       params.permit(:term)[:term],
       **autocomplete_params
     ).autocomplete
+
+    people_ids = @people.map(&:id)
+    @person_role_counts = Role.where(person_id: people_ids).group(:person_id).count
+    @person_role_types = Role.where(person_id: people_ids)
+      .select(:person_id, :type).distinct.pluck(:person_id, :type)
+      .group_by(&:first).transform_values { |pairs| pairs.map(&:last) }
+    @in_project_person_ids = Person.project_use_counts(people_ids, sessions_current_project_id).keys.to_set
   end
 
   # GET /people/select_options
@@ -111,11 +118,21 @@ class PeopleController < ApplicationController
   def merge
     @person = Person.find(params[:id]) # the person to *keep*
     person_to_remove = Person.find(params[:person_to_destroy])
-    if @person.hard_merge(person_to_remove.id)
-      render 'show'
-    else
-      render json: { error: 'Failed. Check to see that both People are not linked to the same record, e.g. Authors on the same Source.' }, status: :conflict
-    end
+    @person.hard_merge(person_to_remove.id)
+    render 'show'
+  rescue TaxonWorks::Error => e
+    render json: { error: "Failed. #{e.message}" }, status: :conflict
+  end
+
+  # GET /people/author_match.json
+  def author_match
+    first_name = params[:first_name].presence || params[:first_name_like].presence
+    last_name = params[:last_name].presence || params[:last_name_like].presence
+
+    people = Queries::Person::Filter.new(author_match_params).all.to_a
+
+    @people = Utilities::PersonNameMatch.sort_by_match(people, first_name, last_name)
+    @project_use_counts = Person.project_use_counts(@people.map(&:id), sessions_current_project_id)
   end
 
   # GET /people/download
@@ -175,6 +192,10 @@ class PeopleController < ApplicationController
       :suffix, :prefix,
       :year_born, :year_died, :year_active_start, :year_active_end
     )
+  end
+
+  def author_match_params
+    params.permit(:first_name, :last_name, :first_name_like, :last_name_like)
   end
 
   def merge_params

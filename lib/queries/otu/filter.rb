@@ -9,6 +9,7 @@ module Queries
       include Queries::Concerns::Tags
       include Queries::Concerns::Notes
       include Queries::Concerns::Confidences
+      include Queries::Concerns::Sounds
       include Queries::Helpers
 
       PARAMS = [
@@ -16,6 +17,8 @@ module Queries
         :asserted_distributions,
         :biological_association_id,
         :biological_associations,
+        :biological_relationship_id,
+        :exclude_taxon_name_relationship,
         :collecting_event_id,
         :collection_objects,
         :common_names,
@@ -26,6 +29,7 @@ module Queries
         :geo_shape_id,
         :geo_mode,
         :geo_shape_type,
+        :genus_name,
         :geo_json,
         :name,
         :name_exact,
@@ -34,9 +38,11 @@ module Queries
         :radius,
         :taxon_name,
         :taxon_name_id,
+        :dwc_occurrences,
         :with_name,
         :wkt,
 
+        biological_relationship_id: [],
         collecting_event_id: [],
         descriptor_id: [],
         geo_shape_id: [],
@@ -46,16 +52,16 @@ module Queries
         taxon_name_id: [],
       ].freeze
 
-      # @params ancestrify ['true', True, nil]
-      # @return Boolean
+      # @param ancestrify ['true', True, nil]
+      # @return [Boolean]
       #    if true then, additionally, all coordinate otus for all inferred ancestors are included
       #    the param adds to the result by going "up" (to root) _then_ "out"
       #
       # !! This param is not like the others. !!  See parallel in TaxonName filter 'ancestrify'.
       attr_accessor :ancestrify
 
-      # @params coordinatify ['true', True, nil]
-      # @return Boolean
+      # @param coordinatify ['true', True, nil]
+      # @return [Boolean]
       #    if true then, additionally, all coordinate otus for the result are included
       # See `coordinatify_result` for more.
       #
@@ -63,35 +69,35 @@ module Queries
       attr_accessor :coordinatify
 
       # @param name [String, Array]
-      # @return Array
+      # @return [Array]
       #   literal match against one or more Otu#name
       attr_accessor :name
 
-      # @return Boolean
+      # @return [Boolean]
       #   if true then match on `name` exactly
       attr_accessor :name_exact
 
-      # @return Boolean
+      # @return [Boolean]
       #   true - has name
       #   false - has no name
       #   nil - both
       attr_accessor :with_name
 
       # @param otu_id [Integer, Array]
-      # @return Array
+      # @return [Array]
       #   one or more Otu ids
       attr_accessor :otu_id
 
       # @param taxon_name_id [Integer, Array]
-      # @return Array
+      # @return [Array]
       #   one or more Otu taxon_name_id
       attr_accessor :taxon_name_id
 
-      # @return Boolean
+      # @return [Boolean]
       attr_accessor :descendants
 
       # @param collecting_event_id [Integer, Array]
-      # @return Array
+      # @return [Array]
       #   one or more collecting_event_id
       # Finds all OTUs that are the current determination of
       # a CollectionObject that was collecting in these
@@ -109,13 +115,26 @@ module Queries
       attr_accessor :historical_determinations
 
       # @param biological_association_id [Integer, Array]
-      # @return Array
+      # @return [Array]
       #   one or more biological_association_id
       # Finds all OTUs that are the current determination of
       # a CollectionObject that is in the BiologicalAssociation
       # or are part of the Biological association itself.
       # Altered by historical_determinations.
       attr_accessor :biological_association_id
+
+      # @param biological_relationship_id [Integer, Array]
+      # @return [Array]
+      #   one or more biological_relationship_id
+      # Finds all OTUs that are related to a BiologicalAssociation
+      # with the given BiologicalRelationship.
+      # See also exclude_taxon_name_relationship.
+      attr_accessor :biological_relationship_id
+
+      # @param exclude_taxon_name_relationship [Boolean]
+      # When true, finds OTUs that are NOT related to a BiologicalAssociation
+      # with any of the given biological_relationship_id values.
+      attr_accessor :exclude_taxon_name_relationship
 
       # @param wkt [String]
       #  A Spatial area in WKT format
@@ -130,6 +149,10 @@ module Queries
       #   false - Otu without taxon name
       #   nil - not applied
       attr_accessor :taxon_name
+
+      # @return [String, nil]
+      #   exact match against the cached name of the Otu's genus-rank TaxonName
+      attr_accessor :genus_name
 
       # @param descriptor_id [String, Array]
       # @return [Array]
@@ -166,6 +189,12 @@ module Queries
       attr_accessor :biological_associations
 
       # @return [True, False, nil]
+      #   true - Otu is linked to one or more DwcOccurrences (via CollectionObject, FieldOccurrence, or AssertedDistribution)
+      #   false - Otu has no DwcOccurrences
+      #   nil - not applied
+      attr_accessor :dwc_occurrences
+
+      # @return [True, False, nil]
       #   true - Otu has observations
       #   false - Otu without observations
       #   nil - not applied
@@ -182,13 +211,17 @@ module Queries
         @asserted_distributions = boolean_param(params, :asserted_distributions)
         @biological_association_id = params[:biological_association_id]
         @biological_associations = boolean_param(params, :biological_associations)
+        @biological_relationship_id = params[:biological_relationship_id]
+        @exclude_taxon_name_relationship = boolean_param(params, :exclude_taxon_name_relationship)
         @collecting_event_id = params[:collecting_event_id]
         @collection_objects = boolean_param(params, :collection_objects)
         @common_names = boolean_param(params, :common_names)
         @contents = boolean_param(params, :contents)
         @coordinatify = boolean_param(params, :coordinatify)
         @descendants = boolean_param(params, :descendants)
+        @dwc_occurrences = boolean_param(params, :dwc_occurrences)
         @descriptor_id = params[:descriptor_id]
+        @genus_name = params[:genus_name]
         @geo_json = params[:geo_json]
         @historical_determinations = boolean_param(params, :historical_determinations)
         @name = params[:name]
@@ -237,6 +270,10 @@ module Queries
 
       def biological_association_id
         [@biological_association_id].flatten.compact
+      end
+
+      def biological_relationship_id
+        [@biological_relationship_id].flatten.compact
       end
 
       def name_facet
@@ -392,6 +429,11 @@ module Queries
         end
       end
 
+      def genus_name_facet
+        return nil if genus_name.blank?
+        ::Otu.joins(:taxon_name).where(taxon_names: { cached: genus_name, rank_class: ::GENUS_ONLY_RANK_NAMES })
+      end
+
       def observations_facet
         return nil if observations.nil?
 
@@ -432,6 +474,46 @@ module Queries
         query = referenced_klass_union([q1, q2, q3, q4])
 
         ::Otu.from("(#{query.to_sql}) as otus").distinct
+      end
+
+      def biological_relationship_id_facet
+        return nil if biological_relationship_id.empty?
+
+        q1 = ::Otu.joins(:biological_associations)
+          .where(biological_associations: { biological_relationship_id:, biological_association_subject_type: 'Otu' })
+
+        q2 = ::Otu.joins(:related_biological_associations)
+          .where(related_biological_associations: { biological_relationship_id: })
+
+        q3 = ::Otu.joins(collection_objects: [:biological_associations])
+          .where(biological_associations: { biological_relationship_id:, biological_association_subject_type: 'CollectionObject' })
+          .where(taxon_determinations: { position: 1 })
+
+        q4 = ::Otu.joins(collection_objects: [:related_biological_associations])
+          .where(related_biological_associations: { biological_relationship_id: })
+          .where(taxon_determinations: { position: 1 })
+
+        q5 = ::Otu.joins(field_occurrences: [:biological_associations])
+          .where(biological_associations: { biological_relationship_id:, biological_association_subject_type: 'FieldOccurrence' })
+          .where(taxon_determinations: { position: 1 })
+
+        q6 = ::Otu.joins(field_occurrences: [:related_biological_associations])
+          .where(related_biological_associations: { biological_relationship_id: })
+          .where(taxon_determinations: { position: 1 })
+
+        q7 = ::Otu.joins(anatomical_parts: [:biological_associations])
+          .where(biological_associations: { biological_relationship_id:, biological_association_subject_type: 'AnatomicalPart' })
+
+        q8 = ::Otu.joins(anatomical_parts: [:related_biological_associations])
+          .where(related_biological_associations: { biological_relationship_id: })
+
+        matched = ::Otu.from("(#{referenced_klass_union([q1, q2, q3, q4, q5, q6, q7, q8]).to_sql}) as otus").distinct
+
+        if exclude_taxon_name_relationship
+          ::Otu.where.not(id: matched)
+        else
+          matched
+        end
       end
 
       def otu_geo_facet
@@ -494,6 +576,13 @@ module Queries
         ::Otu
           .with(ad: asserted_distribution_query.all)
           .joins("JOIN ad ON ad.asserted_distribution_object_id = otus.id AND ad.asserted_distribution_object_type = 'Otu'").distinct
+      end
+
+      def asserted_environment_query_facet
+        return nil if asserted_environment_query.nil?
+        ::Otu
+          .with(ae: asserted_environment_query.all)
+          .joins("JOIN ae ON ae.asserted_environment_object_id = otus.id AND ae.asserted_environment_object_type = 'Otu'").distinct
       end
 
       def content_query_facet
@@ -613,6 +702,32 @@ module Queries
         ::Otu.from('(' + s + ') as otus').distinct
       end
 
+      # Overrides Queries::Concerns::Conveyances#sound_query_facet (applied via its merge_clauses)
+      def sound_query_facet
+        otus_from_sound_query
+      end
+
+      def anatomical_part_query_facet
+        return nil if anatomical_part_query.nil?
+
+        ::Otu
+          .joins(:origin_relationships)
+          .where(origin_relationships: { new_object_type: 'AnatomicalPart' })
+          .where("origin_relationships.new_object_id IN (#{ anatomical_part_query.all.select(:id).to_sql })")
+          .distinct
+      end
+      def dwc_occurrences_facet
+        return nil if @dwc_occurrences.nil?
+
+        q = ::Otu.where(id: ::DwcOccurrence.select(:otu_id).where.not(otu_id: nil))
+
+        if @dwc_occurrences
+          q
+        else
+          ::Otu.where.not(id: q.select(:id))
+        end
+      end
+
       # !! This is a soft-link (i.e. no otu_id FK directly), so latency between indexing has a very small proability
       # !! of impacting the results.
       def dwc_occurrence_query_facet
@@ -693,11 +808,14 @@ module Queries
 
       def merge_clauses
         [
+          anatomical_part_query_facet,
           asserted_distribution_query_facet,
           asserted_distributions_facet,
+          asserted_environment_query_facet,
           biological_association_query_facet,
           collecting_event_query_facet,
           collection_object_query_facet,
+          dwc_occurrences_facet,
           dwc_occurrence_query_facet,
           field_occurrence_query_facet,
           content_query_facet,
@@ -709,11 +827,13 @@ module Queries
 
           biological_association_id_facet,
           biological_associations_facet,
+          biological_relationship_id_facet,
           collecting_event_id_facet,
           collection_objects_facet,
           common_names_facet,
           contents_facet,
           descriptor_id_facet,
+          genus_name_facet,
           geo_json_facet,
           observations_facet,
           otu_geo_facet,

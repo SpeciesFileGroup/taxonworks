@@ -18,6 +18,10 @@ class DescriptorsController < ApplicationController
           .page(params[:page])
           .per(params[:per])
           .order('descriptors.name')
+
+        if helpers.extend_response_with('observation_matrices')
+          @descriptors = @descriptors.includes(:observation_matrices)
+        end
       }
     end
   end
@@ -53,7 +57,7 @@ class DescriptorsController < ApplicationController
         format.json { render :show, status: :created, location: @descriptor.metamorphosize }
       else
         format.html { render :new }
-        format.json { render json: @descriptor.metamorphosize.errors, status: :unprocessable_entity }
+        format.json { render json: @descriptor.metamorphosize.errors, status: :unprocessable_content }
       end
     end
   end
@@ -69,12 +73,12 @@ class DescriptorsController < ApplicationController
           format.json { render :show, status: :ok, location: @descriptor.metamorphosize }
         else
           format.html { render :edit }
-          format.json { render json: @descriptor.metamorphosize.errors, status: :unprocessable_entity }
+          format.json { render json: @descriptor.metamorphosize.errors, status: :unprocessable_content }
         end
         # Can not cascade destroy Observations
       rescue ActiveRecord::RecordNotDestroyed
         format.html { render :edit }
-        format.json { render json: 'Could not destroy, do observations still exist?', status: :unprocessable_entity }
+        format.json { render json: 'Could not destroy, do observations still exist?', status: :unprocessable_content }
       end
     end
   end
@@ -89,7 +93,7 @@ class DescriptorsController < ApplicationController
         format.json { head :no_content }
       else
         format.html { destroy_redirect @descriptor, notice: 'Descriptor was not destroyed, ' + @descriptor.errors.full_messages.join('; ') }
-        format.json { render json: @descriptor.errors, status: :unprocessable_entity }
+        format.json { render json: @descriptor.errors, status: :unprocessable_content }
       end
     end
   end
@@ -179,6 +183,12 @@ class DescriptorsController < ApplicationController
 
   def units
     render json: UNITS
+  end
+
+  # PATCH /descriptors/sort.json?ids[]=1&ids[]=2
+  def sort
+    Descriptor.sort(params.require(:ids), sessions_current_project_id)
+    head :no_content
   end
 
   private

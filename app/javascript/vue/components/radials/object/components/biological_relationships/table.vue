@@ -21,7 +21,7 @@
           <td v-html="item.biological_relationship.object_tag" />
           <td v-html="getSubjectOrObject(item)" />
           <td>
-            {{ item.biological_association_object_id === metadata.object_id }}
+            {{ isInverted(item) }}
           </td>
           <td>
             <div class="horizontal-right-content gap-xsmall">
@@ -83,17 +83,26 @@ const emit = defineEmits(['delete', 'edit'])
 function deleteItem(item) {
   if (
     window.confirm(
-      "You're trying to delete this record. Are you sure want to proceed?"
+      "You're trying to delete this record. Are you sure you want to proceed?"
     )
   ) {
     emit('delete', item)
   }
 }
 
+function isInverted(item) {
+  return isRadialObject(item, 'object') && !isRadialObject(item, 'subject')
+}
+
+function isRadialObject(item, side) {
+  return (
+    item[`biological_association_${side}_id`] === props.metadata.object_id &&
+    item[`biological_association_${side}_type`] === props.metadata.object_type
+  )
+}
+
 function getSubjectOrObject(item) {
-  return item.biological_association_object_id === props.metadata.object_id
-    ? item.subject.object_tag
-    : item.object.object_tag
+  return isInverted(item) ? item.subject.object_tag : item.object.object_tag
 }
 </script>
 <style lang="scss" scoped>
@@ -111,7 +120,9 @@ function getSubjectOrObject(item) {
 
 .list-complete-item {
   justify-content: space-between;
-  transition: all 0.5s, opacity 0.2s;
+  transition:
+    all 0.5s,
+    opacity 0.2s;
 }
 
 .list-complete-enter-active,

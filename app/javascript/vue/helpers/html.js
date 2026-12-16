@@ -10,8 +10,13 @@ export function decodeBasicEntities(str) {
     .replace(/&nbsp;/g, ' ')
 }
 
-export function escapeHtml(str) {
+export function sanitizeHtml(str) {
   return DOMPurify.sanitize(str, {
     USE_PROFILES: { html: false }
   })
+}
+
+export function stripMarkTags(str) {
+  if (typeof str !== 'string') return str
+  return str.replace(/<\/?mark>/g, '')
 }

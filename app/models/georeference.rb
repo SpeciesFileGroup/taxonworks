@@ -78,6 +78,7 @@ class Georeference < ApplicationRecord
   include Shared::IsData
 
   attr_accessor :iframe_response # used to handle the geolocate from Tulane response
+  attr_accessor :geographic_item_id_for_cleanup, :error_geographic_item_id_for_cleanup
 
   acts_as_list scope: [:collecting_event_id, :project_id], add_new_at: :top
 
@@ -91,7 +92,7 @@ class Georeference < ApplicationRecord
   has_many :collection_object_otus, -> { unscope(:order) }, through: :collection_objects, source: 'otu'
   has_many :field_occurrence_otus, -> { unscope(:order) }, through: :field_occurrences, source: 'otu'
 
-  # TODO: this should probably go away, it's misleading now with multiple
+  # TODO: this needs to go away, it's misleading now with multiple
   # throughs possible.
   has_many :otus, through: :collection_objects, source: 'otus'
 
@@ -118,6 +119,50 @@ class Georeference < ApplicationRecord
   validate :add_obj_inside_err_radius
   validate :geographic_item_present_if_error_radius_provided
 
+  # Includes Georeferences whose CollectingEvent has at least one OTU through
+  # either CollectionObject or FieldOccurrence taxon determinations.
+  scope :having_otu, -> {
+    where(<<~SQL.squish)
+      EXISTS (
+        SELECT 1
+        FROM collection_objects co
+        JOIN taxon_determinations td
+          ON td.taxon_determination_object_type = 'CollectionObject'
+          AND td.taxon_determination_object_id = co.id
+        WHERE co.collecting_event_id = georeferences.collecting_event_id
+      )
+      OR EXISTS (
+        SELECT 1
+        FROM field_occurrences fo
+        JOIN taxon_determinations td
+          ON td.taxon_determination_object_type = 'FieldOccurrence'
+          AND td.taxon_determination_object_id = fo.id
+        WHERE fo.collecting_event_id = georeferences.collecting_event_id
+      )
+    SQL
+  }
+
+  scope :without_otu, -> {
+    where(<<~SQL.squish)
+      NOT EXISTS (
+        SELECT 1
+        FROM collection_objects co
+        JOIN taxon_determinations td
+          ON td.taxon_determination_object_type = 'CollectionObject'
+          AND td.taxon_determination_object_id = co.id
+        WHERE co.collecting_event_id = georeferences.collecting_event_id
+      )
+      AND NOT EXISTS (
+        SELECT 1
+        FROM field_occurrences fo
+        JOIN taxon_determinations td
+          ON td.taxon_determination_object_type = 'FieldOccurrence'
+          AND td.taxon_determination_object_id = fo.id
+        WHERE fo.collecting_event_id = georeferences.collecting_event_id
+      )
+    SQL
+  }
+
   # validate :add_error_geo_item_inside_area
 
   accepts_nested_attributes_for :geographic_item, :error_geographic_item
@@ -128,10 +173,12 @@ class Georeference < ApplicationRecord
 
   before_validation :round_error_radius
   before_validation :set_geographic_item, unless: -> { self.geographic_item_id.blank? }
+  before_destroy :capture_geographic_items_for_cleanup
   after_save :set_cached, unless: -> { self.no_cached || (self.collecting_event && self.collecting_event.no_cached == true) }
+  # !! Run this first since it may destroy associated data; subsequent hooks
+  # then see the updated state.
+  after_destroy :destroy_geographic_items_if_orphaned
   after_destroy :set_cached_collecting_event
-
-
 
   def otus
     ::Queries.union(Otu, [collection_object_otus, field_occurrence_otus])
@@ -143,7 +190,7 @@ class Georeference < ApplicationRecord
   end
 
   # TODO: remove, used in match georeferences
-  # @param [Array] of parameters in the style of 'params'
+  # @param params [Hash] in the style of 'params'
   # @return [Scope] of selected georeferences
   def self.filter_by(params)
     collecting_events = CollectingEvent.filter_by(params)
@@ -164,7 +211,7 @@ class Georeference < ApplicationRecord
     )
   end
 
-  # @param [String] locality string
+  # @param string [String] locality string
   # @return [Scope] Georeferences
   #   all Georeferences which are attached to a CollectingEvent which has a verbatim_locality which
   # includes String somewhere
@@ -174,7 +221,7 @@ class Georeference < ApplicationRecord
     with_locality_as(string, true)
   end
 
-  # @param [String] locality string
+  # @param string [String] locality string
   # @return [Scope] Georeferences
   # return all Georeferences which are attached to a CollectingEvent which has a verbatim_locality which
   # equals String somewhere
@@ -184,7 +231,7 @@ class Georeference < ApplicationRecord
     with_locality_as(string, false)
   end
 
-  # @param [GeographicArea]
+  # @param geographic_area [GeographicArea]
   # @return [Scope] Georeferences
   # returns all georeferences which have collecting_events which have geographic_areas which match
   # geographic_areas as a GeographicArea
@@ -225,8 +272,8 @@ class Georeference < ApplicationRecord
     result
   end
 
-  # @param [String, Boolean] String to find in collecting_event.verbatim_locality, Bool = false for 'Starts with',
-  # Bool = true if 'contains'
+  # @param string [String] to find in collecting_event.verbatim_locality
+  # @param like [Boolean] true if 'contains', false for an exact match
   # @return [Scope] Georeferences which are attached to a CollectingEvent which has a verbatim_locality which
   #   includes, or is equal to 'string' somewhere
   # Joins collecting_event.rb and matches %String% against verbatim_locality
@@ -376,6 +423,30 @@ class Georeference < ApplicationRecord
 
   def set_cached
     collecting_event.send(:set_cached_geographic_names)
+  end
+
+  def capture_geographic_items_for_cleanup
+    # Capture ids before destroy so cleanup does not depend on association state
+    # on the destroyed record.
+    self.geographic_item_id_for_cleanup = geographic_item_id
+    self.error_geographic_item_id_for_cleanup = error_geographic_item_id
+  end
+
+  def destroy_geographic_items_if_orphaned
+    cache_reset_needed = false
+    [geographic_item_id_for_cleanup, error_geographic_item_id_for_cleanup].compact.uniq.each do |id|
+      item = GeographicItem.find_by(id:)
+      if item&.unreferenced_for_cleanup?
+        item.destroy!
+        cache_reset_needed = true
+      end
+    end
+
+    if cache_reset_needed
+      # Reset the in-memory georeferences collection on the collecting_event so
+      # that subsequent handlers see updated state.
+      collecting_event.association(:georeferences).reset
+    end
   end
 
   # validation methods

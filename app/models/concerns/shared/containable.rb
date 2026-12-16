@@ -3,6 +3,15 @@
 module Shared::Containable
   extend ActiveSupport::Concern
 
+  # (Here instead of in an initializer so that it works with spec models too.)
+  def self.containable_types
+    ApplicationRecord
+      .descendants
+      .select { |m| m < Shared::Containable }
+      .map { |m| m.base_class.name }
+      .uniq
+  end
+
   included do
 
     # A Container that is persisted, or a container_id
@@ -29,7 +38,7 @@ module Shared::Containable
     put_in_container(c)
   end
 
-  # @return Array
+  # @return [Array]
   def contained_siblings
     reload_container_item&.siblings&.map(&:contained_object) || []
   end

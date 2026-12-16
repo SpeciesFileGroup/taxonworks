@@ -12,6 +12,10 @@ module AssertedDistributionsHelper
     ].join('&nbsp;').html_safe
   end
 
+  def asserted_distribution_autocomplete_tag(asserted_distribution, term = nil)
+    mark_tag(asserted_distribution_tag(asserted_distribution), term)
+  end
+
   def label_for_asserted_distribution(asserted_distribution)
     return nil if asserted_distribution.nil?
     [
@@ -84,13 +88,13 @@ module AssertedDistributionsHelper
   end
 
   # @return [Hash] GeoJSON feature
-  def asserted_distribution_to_geo_json_feature(asserted_distribution)
+  def asserted_distribution_to_geo_json_feature(asserted_distribution, skip_geometry: false)
     return nil if asserted_distribution.nil?
     return nil unless asserted_distribution.has_shape?
 
     return {
       'type' => 'Feature',
-      'geometry' => RGeo::GeoJSON.encode(asserted_distribution.geo_object), # TODO: optimize
+      'geometry' => skip_geometry ? nil : RGeo::GeoJSON.encode(asserted_distribution.geo_object), # TODO: optimize
       'properties' => {
         'base' => {
           'type' => 'AssertedDistribution',

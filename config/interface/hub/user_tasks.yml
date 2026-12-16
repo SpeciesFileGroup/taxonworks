@@ -34,24 +34,23 @@ filter_collecting_events_task:
   name: 'Filter collecting events'
   related:
   categories:
-    - collecting_event
+    - collecting
     - filters
   status: prototype
   description: 'Filter collecting events by shape, tag, and various other params.'
-browse_annotations_task:
+annotations_filter_task:
   hub: true
-  name: 'Browse annotations'
+  name: 'Filter annotations'
   related:
   categories:
-    - collection_object
-    - collecting_event
+    - occurrences
+    - collecting
     - biology
     - source
     - nomenclature
     - matrix
     - dna
     - filters
-    - browse
   status: stable
   description: 'Filter data by annotations (e.g. Notes, Data attributes).  Delete or create additional annotations on filtered objects.  Generate JSON request based on annotations.'
 filter_otus_task:
@@ -63,13 +62,22 @@ filter_otus_task:
     - filters
   status: prototype
   description: 'Find OTUs by nomenclature, geography and author.'
+material_examined_otus_task:
+  hub: true
+  name: 'Material examined preview'
+  related:
+  categories:
+    - otu
+    - occurrences
+  status: prototype
+  description: 'Preview material examined section rendered from DarwinCore occurrence data.'
 comprehensive_collection_object_task:
   hub: true
   name: 'Comprehensive specimen digitization'
   related:
     - collection_objects
   categories:
-    - collection_object
+    - occurrences
     - new
   status: prototype
   description: 'An all-in-one interface for digitizing collection objects.'
@@ -115,8 +123,8 @@ new_image_task:
   related:
   categories:
     - image
-    - collecting_event
-    - collection_object
+    - collecting
+    - occurrences
     - new
   status: prototype
 image_matrix_task:
@@ -149,7 +157,7 @@ quick_verbatim_material_task:
     - namespaces
     - build_biocuration_groups_task
   categories:
-    - collection_object
+    - occurrences
   status: stable
 create_verbatim_material_task:
   name:
@@ -160,7 +168,7 @@ build_biocuration_groups_task:
   related:
     - build_biocuration_group_task
   categories:
-    - collection_object
+    - occurrences
     - biology
   status: stable
 build_biocuration_group_task:
@@ -180,17 +188,17 @@ sqed_depiction_breakdown_todo_map_task:
   description: 'Filter staged images currently being processed. Visualize current data extracted from an image. Was "TODO list".'
   categories:
     - filters
-    - collecting_event
-    - collection_object
+    - collecting
+    - occurrences
     - image
   status: stable
 simple_specimen_task:
   hub: true
-  name: 'Simple new specimen'
+  name: 'New collection object'
   description: 'A bare bones specimen creation interface. Creates related collecting events, images, and identifiers.'
   categories:
-    - collection_object
-    - collecting_event
+    - occurrences
+    - collecting
     - image
     - new
   status: prototype
@@ -200,14 +208,14 @@ report_dwc_task:
   description: 'Collection objects with calculated attributes that will ultimately be exported to DwC-A.'
   status: prototype
   categories:
-    - collection_object
-    - collecting_event
+    - occurrences
+    - collecting
 geographic_area_lookup_task:
   hub: true
   name: 'Geographic area lookup'
   related:
   categories:
-    - collecting_event
+    - collecting
   status: prototype
   description: 'Check the geographic area gazetteer to see if there are records matching a particular name with queries like "Illinois", or "Champaign:Illinois" or "Saskatchewan:Canada.'
 collecting_event_lat_long_task:
@@ -216,7 +224,7 @@ collecting_event_lat_long_task:
   related:
     - collecting_event
   categories:
-    - collecting_event
+    - collecting
   status: prototype
   description: "Parse the collecting_events table's verbatim label for possible lat/long combinations."
 content_editor_task:
@@ -242,7 +250,7 @@ dates_index_task:
   related:
     - collecting_event
   categories:
-    - collecting_event
+    - collecting
   status: prototype
   description: "Parse the collecting_events table's verbatim label for possible date combinations."
 browse_collection_objects_task:
@@ -250,7 +258,7 @@ browse_collection_objects_task:
   name: 'Browse collection objects'
   related:
   categories:
-    - collection_object
+    - occurrences
     - browse
   status: prototype
   description: 'Report everything known about a collection object (specimen, lot, ranged lot). Includes determinations, loan history, images, collecting event, catalog numbers, etc.'
@@ -267,7 +275,7 @@ edit_loan_task:
   name: 'Edit loans'
   related:
   categories:
-    - collection_object
+    - occurrences
   status: prototype
   description: 'Create and edit loans.'
 edit_type_material_task:
@@ -276,7 +284,7 @@ edit_type_material_task:
   related:
   categories:
     - nomenclature
-    - collection_object
+    - occurrences
     - new
   status: stable
   description: 'Add type material records for species group names.'
@@ -299,7 +307,7 @@ browse_otus_task:
   description: 'Browse through brief summaries of data for an OTU, including ability to annotate and add related data.'
 new_descriptor_task:
   hub: true
-  name: 'New Descriptor'
+  name: 'New descriptor'
   related:
     - character_states
     - observations
@@ -331,7 +339,7 @@ unify_people_task:
   description: 'Find and merge identical/duplicate people removing redundancy.'
 observation_matrix_view_task:
   hub: true
-  name: 'View observation matrix'
+  name: 'Browse observation matrix'
   related:
   categories:
     - matrix
@@ -343,7 +351,7 @@ print_labels_task:
   name: 'Print labels'
   related:
   categories:
-    - collecting_event
+    - collecting
   status: prototype
   description: 'Print and manage labels.'
 new_asserted_distribution_task:
@@ -378,15 +386,6 @@ new_source_task:
     - new
   status: stable
   description: 'Add a source (person, or reference to a book, serial, publication etc.) via a number of different methods including CrossRef lookup, DOI, or cut-paste of BibTeX.'
-new_bibtex_source_task:
-  hub: true
-  name: 'New source from BibTeX'
-  related:
-  categories:
-    - source
-    - new
-  status: prototype
-  description: 'Parse a captured BibTeX string into a new source'
 visualize_confidences_task:
   hub: true
   name: 'Visualize confidences'
@@ -439,7 +438,7 @@ filter_collection_objects_task:
   name: 'Filter collection objects'
   related:
   categories:
-    - collection_object
+    - occurrences
     - filters
   status: prototype
   description: 'Filter collection objects by many different facets, download or visualize results.'
@@ -463,15 +462,15 @@ collection_object_summary_task:
   name: 'Collection summary'
   related:
   categories:
-    - collection_object
+    - occurrences
   status: prototype
-  description: 'Summary statistics for the collection(s) managed in this project'
+  description: 'Summary statistics for the collection(s) managed in this project.'
 browse_collecting_events_task:
   hub: true
   name: 'Browse collecting events'
   related:
   categories:
-    - collecting_event
+    - collecting
     - browse
   status: prototype
   description: 'View individual collecting events and their related.'
@@ -489,7 +488,7 @@ grid_digitize_task:
   name: 'Grid digitizer'
   related:
   categories:
-    - collection_object
+    - occurrences
     - image
   status: prototype
   description: 'Break images of collection objects in a grid (e.g. slide folders) into individual collection objects and their depictions.'
@@ -500,7 +499,7 @@ export_basic_nomenclature_task:
   categories:
     - nomenclature
   status: prototype
-  description: 'Download (also generate for API) a CSV table of the nomenclature with just the name, and a subset of the hierarchy'
+  description: 'Download (also generate for API) a CSV table of the nomenclature with just the name, and a subset of the hierarchy.'
 match_nomenclature_task:
   hub: true
   name: 'Match taxon names'
@@ -521,7 +520,7 @@ match_collection_objects_task:
   name: 'Match collection objects'
   related:
   categories:
-    - collection_object
+    - occurrences
   status: prototype
   description: 'Use a quick list of catalog numbers or ids to find collection objects.'
 filter_sources_task:
@@ -533,6 +532,14 @@ filter_sources_task:
     - filters
   status: prototype
   description: 'Filter and find sources then download or share bibliographies.'
+documents_packager_task:
+  name: 'Documents packager'
+  related:
+  categories:
+    - source
+    - filters
+  status: prototype
+  description: 'Bundle Source Documents into size-limited download packages.'
 gnfinder_task:
   hub: true
   name: 'Gnfinder playground'
@@ -547,8 +554,8 @@ dwca_import_task:
   related:
   categories:
     - nomenclature
-    - collecting_event
-    - collection_object
+    - collecting
+    - occurrences
   status: prototype
   description: 'Import Darwin Core Archive data into project.'
 new_collecting_event_task:
@@ -556,7 +563,7 @@ new_collecting_event_task:
   name: 'New collecting event'
   related:
   categories:
-    - collecting_event
+    - collecting
     - new
   status: prototype
   description: 'Create a new collecting event.  Quickly add collection objects to the collecting event.  Generate labels and specimen barcodes. Navigate between collecting events with similar properties.'
@@ -569,9 +576,17 @@ filter_images_task:
     - filters
   status: prototype
   description: 'Filter images.'
+images_packager_task:
+  name: 'Images packager'
+  related:
+  categories:
+    - image
+    - filters
+  status: prototype
+  description: 'Bundle Images into size-limited download packages.'
 project_data_task:
   hub: true
-  name: 'Project data overview and download'
+  name: 'Project download and overview'
   related:
   categories:
   status: prototype
@@ -582,8 +597,16 @@ dwc_dashboard_task:
   description: 'Report DwC Occurrence metadata, issues, and coverage. Manage DwC-A export.'
   status: prototype
   categories:
-    - collection_object
-    - collecting_event
+    - occurrences
+    - collecting
+compact_dwc_task:
+  hub: true
+  name: 'Compact DarwinCore'
+  description: 'Compact and summarize DwC Occurrence data by catalog number with visualizations.'
+  status: prototype
+  categories:
+    - occurrences
+    - collecting
 new_extract_task:
   hub: true
   name: 'New extract'
@@ -608,8 +631,8 @@ new_namespace_task:
     - collecting_event
   categories:
     - new
-    - collection_object
-    - collecting_event
+    - occurrences
+    - collecting
   status: prototype
   description: 'Create new Namespaces, used in identifiers.'
 index_matrix_column_coder_task:
@@ -625,7 +648,7 @@ object_graph_task:
   related:
   categories:
   status: prototype
-  description: 'Visualize how dat are related to each other in a dynamic (force-directed) graph.  Navigate throughout the graph.'
+  description: 'Visualize how data are related to each other in a dynamic (force-directed) graph.  Navigate throughout the graph.'
 batch_add_users_task:
   hub: false
   name: 'Administration: Batch add users'
@@ -633,6 +656,14 @@ batch_add_users_task:
   categories:
   status: prototype
   description: 'Add a list of users.'
+administrator_year_in_review_task:
+  hub: false
+  name: 'Administration: Year in review'
+  related:
+    - year_in_review_task
+  categories:
+  status: prototype
+  description: 'A dashboard summarizing activity across all projects for a calendar year.'
 filter_extract_task:
   hub: true
   name: 'Filter extracts'
@@ -647,8 +678,8 @@ project_activity_task:
   name: 'Project activity'
   related:
   categories:
-    - collection_object
-    - collecting_event
+    - occurrences
+    - collecting
     - nomenclature
     - image
   status: prototype
@@ -666,7 +697,7 @@ stepwise_determinations_task:
   name: 'Stepwise determinations'
   related:
   categories:
-    - collection_object
+    - occurrences
     - people
   status: prototype
   description: 'Parse verbatim determinations into their semantic components.'
@@ -675,7 +706,7 @@ classification_summary_task:
   name: 'Collection object classification summary'
   related:
   categories:
-    - collection_object
+    - occurrences
   status: prototype
   description: 'Summarize collection objects totals and preparation by classification (by class, order, family).'
 publisher_task:
@@ -692,7 +723,7 @@ taxon_name_merge_task:
   categories:
     - nomenclature
   status: prototype
-  description: 'Basic tools that faclitate merging taxon names.'
+  description: 'Basic tools that facilitate merging taxon names.'
 paper_catalog_generator_task:
   hub: true
   name: 'Paper catalog preview'
@@ -701,7 +732,7 @@ paper_catalog_generator_task:
     - nomenclature
     - export
   status: prototype
-  description: 'Experimenting with rendering nomenclature as a paper catalog'
+  description: 'Experimenting with rendering nomenclature as a paper catalog.'
 freeform_digitize_task:
   hub: true
   name: 'Task - freeform digitize'
@@ -712,7 +743,7 @@ filter_biological_associations_task:
   name: 'Filter biological associations'
   related:
   categories:
-    - collection_object
+    - occurrences
     - biology
     - filters
   status: prototype
@@ -722,7 +753,7 @@ collection_object_chronology_task:
   name: 'Collection object chronology'
   related:
   categories:
-    - collection_object
+    - occurrences
   status: prototype
   description: 'All collection objects by year collected.'
 filter_asserted_distributions_task:
@@ -757,7 +788,7 @@ filter_loans_task:
     - filters
     - loan
   status: prototype
-  description: 'Filter loans'
+  description: 'Filter loans.'
 filter_observations_task:
   hub: true
   name: 'Filter observations'
@@ -766,7 +797,7 @@ filter_observations_task:
     - filters
     - matrix
   status: prototype
-  description: 'Create sets of observations. See also the observation matrix hub and multi-key interfaces. '
+  description: 'Create sets of observations. See also the observation matrix hub and multi-key interfaces.'
 filter_contents_task:
   hub: true
   name: 'Filter contents'
@@ -806,7 +837,7 @@ geographic_area_usage_task:
   related:
   categories:
   status: prototype
-  description: 'Summarize this projects geographic area usage'
+  description: "Summarize this project's geographic area usage."
 taxon_name_stats_task:
   hub: false
   name: 'Taxon names stats'
@@ -819,7 +850,7 @@ stepwise_collectors_task:
   name: 'Stepwise collectors'
   related:
   categories:
-    - collecting_event
+    - collecting
     - people
   status: prototype
   description: 'Parse verbatim collectors into their semantic components.'
@@ -828,8 +859,8 @@ new_field_occurrence_task:
   name: 'New field occurrence'
   related:
   categories:
-    - collecting_event
-    - georeference
+    - collecting
+    - occurrences
     - new
   status: prototype
   description: 'Link OTUs to collecting events. Used when no physical object was collected and returned to a repository.'
@@ -838,9 +869,7 @@ debug_geographic_item_task:
   name: 'Debug geographic item'
   related:
   categories:
-    - geographic_area
-    - collecting_event
-    - georeference
+    - collecting
   status: prototype
   description: 'Report metadat about a geographic item.'
 new_lead_task:
@@ -888,14 +917,14 @@ week_in_review_task:
   categories:
     - metadata
   status: prototype
-  description: 'A quick look dashboard of past activity'
+  description: 'A quick look dashboard of past activity.'
 field_synchronize_task:
   hub: false
   name: 'Field synchronize'
   related:
   categories:
   status: prototype
-  description: 'Batch edit or synchronize the values in one or two fields or data-attribute'
+  description: 'Batch edit or synchronize the values in one or two attributes or data attributes.'
 collecting_events_spatial_summary_task:
   hub: false
   name: 'Collecting Event Spatial Summary'
@@ -911,7 +940,7 @@ new_container_task:
     - extract
   categories:
     - new
-    - collection_object
+    - occurrences
   status: prototype
   description: 'Create containers and edit their contents. Add collection objects to containers.'
 import_nexus_task:
@@ -940,7 +969,7 @@ new_gazetteer_task:
   name: 'Create or edit Gazetteers'
   related:
   categories:
-    - collecting_event
+    - collecting
     - new
   status: prototype
   description: 'Create or edit named shapes for use in your project.'
@@ -956,7 +985,6 @@ unify_objects_task:
   name: 'Unify objects'
   related:
   categories:
-    - unify
   status: prototype
   description: 'Merge two objects into a single one.  Moves annotations and unifies would-be duplicates and their annotations if possible.'
 new_filename_depicting_image_task:
@@ -965,9 +993,18 @@ new_filename_depicting_image_task:
   related:
   categories:
     - image
-    - collection_object
+    - occurrences
   status: prototype
   description: "Upload images assigning them as depictions of CollectionObjects based on the identifier in the filename. You shouldn't really be using this as a day-to-day workflow, there are better approaches."
+inaturalist_import_task:
+  hub: true
+  name: 'iNaturalist import'
+  related:
+    - collecting_event
+  categories:
+    - occurrences
+  status: prototype
+  description: 'Create FieldOccurrences from iNaturalist observations.'
 new_biological_association_task:
   hub: true
   name: 'New biological association'
@@ -985,6 +1022,16 @@ duplicate_otus_task:
     - otu
   status: prototype
   description: 'A list of OTUs with whose combination of name and taxon name are found exactly/ in duplicate.'
+match_otu_by_taxon_name_task:
+  hub: true
+  name: 'Match OTU by taxon name'
+  related:
+    - assign_taxon_name_task
+  categories:
+    - otu
+    - nomenclature
+  status: prototype
+  description: 'Match external taxon names to TaxonWorks OTUs via taxon name matching. Supports exact and fuzzy matching, synonym resolution, and batch processing.'
 print_key_task:
   hub: false
   name: 'Print key'
@@ -1012,6 +1059,7 @@ browse_field_occurrence_task:
   name: 'Browse field occurrences'
   related:
   categories:
+    - occurrences
     - browse
   status: prototype
   description: 'Report everything known about a field occurrence. Includes determinations, images, collecting event, biological associations, etc.'
@@ -1035,6 +1083,7 @@ filter_field_occurrences_task:
   name: 'Filter field occurrences'
   related:
   categories:
+    - occurrences
     - filters
   status: prototype
   description: 'Filter field occurrences by many different facets, download or visualize results.'
@@ -1076,11 +1125,214 @@ monograph_facilitator_task:
   related:
   categories:
   status: prototype
-  description: 'TODO: Task description'
+  description: 'Plot objects on a map.  Group, updated determinations, and more.'
+filter_anatomical_parts_task:
+  hub: true
+  name: 'Filter anatomical parts'
+  related:
+  categories:
+    - filters
+    - biology
+  status: prototype
+  description: 'Filter anatomical parts by many different facets, download or visualize results.'
+filter_asserted_environments_task:
+  hub: true
+  name: 'Filter asserted environments'
+  related:
+  categories:
+    - filters
+    - collecting
+    - biology
+  status: prototype
+  description: 'Filter asserted environments (ENVO terms characterizing OTUs, collecting events, and gazetteers) by many different facets, download results.'
+anatomical_parts_graph_task:
+  hub: true
+  name: 'New/graph anatomical part'
+  related:
+  categories:
+    - biology
+    - filters
+    - new
+  status: prototype
+  description: 'Display graphs of relations between anatomical parts; create and edit anatomical parts.'
 project_dwc_export_preferences_task:
   hub: false
   name: 'Project preferences for DwCA project downloads'
   related:
   categories:
   status: prototype
-  description: Set preferences for Darwin Core Archive complete project downloads
+  description: 'Set preferences for Darwin Core Archive complete project downloads.'
+select_ontologies_task:
+  hub: false
+  name: 'Select anatomical part ontologies'
+  related:
+  categories:
+  status: prototype
+  description: 'Select OSL ontologies that can be used to find term uris for anatomical parts.'
+edit_anatomical_part_task:
+  hub: false
+  name: 'Edit anatomical part'
+  related:
+  categories:
+  status: prototype
+  description: 'Edit anatomical part.'
+taxon_name_reclassifier_task:
+  hub: true
+  name: 'Taxon name reclassifier'
+  related:
+  categories:
+    - nomenclature
+  status: prototype
+  description: 'Drag-drop to change the parents of TaxonNames.'
+new_news_task:
+  hub: true
+  name: 'New news'
+  related:
+  categories:
+    - new
+  status: prototype
+  description: 'Create and edit blog posts, notices, etc.'
+browse_news_task:
+  hub: true
+  name: 'Browse News'
+  related:
+  categories:
+    - browse
+  status: prototype
+  description: "A Newspaper summarizing this project's current news."
+dichotomous_key_task:
+  hub: true
+  name: 'Dichotomous key'
+  related:
+  categories:
+  status: prototype
+  description: 'Interactive dichotomous key interface.'
+browse_images_task:
+  hub: true
+  name: 'Browse images'
+  related:
+  categories:
+    - image
+    - browse
+  status: prototype
+  description: 'Browse and explore images in this project, including their depictions and related objects, and take measurements by drawing lines on images.'
+verbatim_author_year_source_task:
+  hub: true
+  name: 'TaxonName verbatim author/year without citations'
+  related:
+  categories:
+  status: prototype
+  description: 'Facilitate working through TaxonName records that have verbatim author-year data, but no citations/source.'
+year_in_review_task:
+  hub: true
+  name: 'Year in review'
+  related:
+    - week_in_review_task
+  categories:
+    - project
+  status: prototype
+  description: 'A dashboard summarizing project activity for a calendar year.'
+duplicate_data_attributes_task:
+  hub: false
+  name: 'Repeated DataAttributes'
+  related:
+    - index_multi_update_task
+    - field_synchronize_task
+  categories:
+  status: prototype
+  description: 'Report identifying objects with duplicate predicates on their data attributes.'
+filter_namespaces_task:
+  hub: true
+  name: 'Filter namespaces'
+  related:
+  categories:
+    - filters
+  status: prototype
+  description: 'Filter namespaces by many different facets, download or visualize results.'
+new_ba_task:
+  hub: true
+  name: 'New biological associations II'
+  related:
+  categories:
+    - biology
+    - new
+  status: prototype
+  description: 'Create, edit, and cite biological associations, with support for anatomical parts and asserted distributions.'
+collection_layout_task:
+  hub: true
+  name: 'Collection layout'
+  related:
+  categories:
+  status: prototype
+  description: 'Rapidly create and visualize a physical collection layout (Building, Rooms, Cabinets, Drawers).'
+index_autoselects_task:
+  hub: true
+  name: 'Autoselect playground'
+  related:
+  categories:
+    - debugging
+  status: prototype
+  description: 'Interactive development playground for testing Autoselect field behavior across models.'
+collection_visualization_task:
+  hub: true
+  name: 'Collection visualization'
+  related:
+    - collection_layout_task
+  categories:
+    - occurrences
+  status: prototype
+  description: 'Visualize a collection hierarchy using treemap and other views.'
+cite_key_task:
+  hub: true
+  name: 'Add simple key'
+  related:
+  categories:
+    - new
+  status: prototype
+  description: 'Record a citation for a dichotomous key in the literature and attach OTUs, without adding a description to every lead.'
+assign_taxon_name_task:
+  hub: true
+  name: 'Assign taxon name to OTU'
+  related:
+    - match_otu_by_taxon_name_task
+  categories:
+    - otu
+    - nomenclature
+  status: prototype
+  description: 'Assign OTUs that have no taxon name to a taxon name. Supports exact and fuzzy matching, original combinations, and author/year differentiation.'
+project_organizations_task:
+  hub: false
+  name: 'Project organizations'
+  related:
+  categories:
+    - project
+  status: prototype
+  description: 'Add and remove the organizations that are associated with your project.'
+new_asserted_environment_task:
+  hub: true
+  name: 'New asserted environment'
+  related:
+  categories:
+    - new
+    - collecting
+    - biology
+  status: prototype
+  description: 'Create new asserted environments (ENVO terms characterizing OTUs, collecting events, and gazetteers), optionally cited.'
+
+match_sources_task:
+  hub: true
+  name: 'Match sources'
+  related:
+  categories:
+    - source
+  status: prototype
+  description: 'Match a list of citations (structured columns or verbatim strings) to existing Sources, with fuzzy author, year, title, and journal comparisons. Export the list with a Source id column.'
+
+light_table_task:
+  hub: true
+  name: 'Light table'
+  related:
+  categories:
+    - image
+  status: prototype
+  description: 'Lay out depictions and images side by side to compare them: move, rotate, scale, and group them, and save the arrangement.'

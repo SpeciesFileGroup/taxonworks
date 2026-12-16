@@ -7,18 +7,14 @@ module Shared::QueryBatchUpdate
   included do
   end
 
-  # @params params [Hash]
+  # @param params [Hash]
   #   the attributes to update
-  # @params result [BatchResponse]
+  # @param response [BatchResponse]
   def query_update(
     params, response = nil, async_project_id = nil, async_user_id = nil
   )
-    if async_project_id && Current.project_id.nil?
-      Current.project_id = async_project_id
-    end
-    if async_user_id && Current.user_id.nil?
-      Current.user_id = async_user_id
-    end
+    Current.project_id ||= async_project_id
+    Current.user_id ||= async_user_id
 
     begin
       update!( params )
@@ -26,10 +22,7 @@ module Shared::QueryBatchUpdate
     rescue ActiveRecord::RecordInvalid => e
       return if response.nil?
       response.not_updated.push e.record.id
-
-      response.errors[e.message] = 0 unless response.errors[e.message]
-
-      response.errors[e.message] += 1
+      response.validation_errors[e.message] += 1
     end
   end
 
@@ -45,9 +38,12 @@ module Shared::QueryBatchUpdate
       a = request.filter
 
       if request.run_async?
+        # Fail loudly now, otherwise we'll fail silently in the background.
+        raise TaxonWorks::Error, "user_id or project_id not set in query_batch_update! '#{request}'" if request.user_id.nil? || request.project_id.nil?
         a.all.find_each do |o|
+          next if object_filter_rejected?(o, request.pre_update_filter, r)
           o
-            .delay(run_at: Proc.new { 1.second.from_now }, queue: :query_batch_update)
+            .delay(run_at: 1.second.from_now, queue: :query_batch_update)
             .query_update(
               request.object_params, nil, request.project_id, request.user_id
             )
@@ -55,6 +51,7 @@ module Shared::QueryBatchUpdate
       else
         self.transaction do
           a.all.find_each do |o|
+            next if object_filter_rejected?(o, request.pre_update_filter, r)
             query_update(o, request.object_params, r)
           end
           raise ActiveRecord::Rollback if request.preview
@@ -71,8 +68,18 @@ module Shared::QueryBatchUpdate
         response.updated.push object.id
       rescue ActiveRecord::RecordInvalid => e
         response.not_updated.push e.record.id
-        response.errors[e.message] += 1
+        response.validation_errors[e.message] += 1
       end
+    end
+
+    private
+
+    def object_filter_rejected?(object, pre_update_filter, response)
+      return false unless pre_update_filter
+      return false unless (error = pre_update_filter.call(object))
+      response.not_updated.push(object.id)
+      response.validation_errors[error] += 1
+      true
     end
 
   end # END CLASS METHODS

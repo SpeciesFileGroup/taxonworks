@@ -11,7 +11,10 @@ headers to be used in the call. Using it will override the common headers
     </autocomplete>
 */
 <template>
-  <div class="vue-autocomplete">
+  <div
+    class="vue-autocomplete"
+    :data-help="helpText"
+  >
     <input
       type="text"
       ref="autofocus"
@@ -25,53 +28,74 @@ headers to be used in the call. Using it will override the common headers
       autocomplete="off"
       :class="[
         'vue-autocomplete-input normal-input',
-        spinner && 'ui-autocomplete-loading',
         !spinner && 'vue-autocomplete-input-search',
         inputClass
       ]"
-      @input="checkTime(), sendType()"
+      @input="(checkTime(), sendType())"
       @keydown.down="downKey"
       @keydown.up="upKey"
       @keydown.enter="enterKey"
       @keyup="sendKeyEvent"
+      @focus="() => (showList = true)"
+      @blur="onBlur"
     />
-    <ul
-      class="vue-autocomplete-list"
-      v-show="showList"
-      v-if="type && json.length"
-    >
-      <li
-        v-for="(item, index) in limitList(json)"
-        class="vue-autocomplete-item"
-        :class="activeClass(index)"
-        @mouseover="itemActive(index)"
-        @click.prevent="itemClicked(index)"
+    <AutocompleteSpinner v-if="spinner" />
+    <teleport to="body">
+      <ul
+        v-if="type && searchEnd"
+        class="vue-autocomplete-list"
+        v-show="showList"
+        ref="dropdown"
+        :style="dropdownStyle"
+        @mousedown="onDropdownMousedown"
       >
-        <span
-          v-if="typeof label !== 'function'"
-          v-html="getNested(item, label)"
-        />
-        <span
+        <template v-if="json.length">
+          <li
+            v-for="(item, index) in limitList(json)"
+            ref="items"
+            :class="[
+              'vue-autocomplete-item',
+              ellipsis && 'ellipsis',
+              activeClass(index)
+            ]"
+            :title="sanitizeHtml(getNested(item, label))"
+            @mouseover="itemActive(index)"
+            @click.prevent="itemClicked(index)"
+          >
+            <span
+              v-if="typeof label !== 'function'"
+              v-html="getNested(item, label)"
+            />
+            <span
+              v-else
+              v-html="label(item)"
+            />
+          </li>
+          <li v-if="json.length == 20">Results may be truncated</li>
+        </template>
+        <li
           v-else
-          v-html="label(item)"
-        />
-      </li>
-      <li v-if="json.length == 20">Results may be truncated</li>
-    </ul>
-    <ul
-      v-if="type && searchEnd && !json.length"
-      class="vue-autocomplete-empty-list"
-    >
-      <li>--None--</li>
-    </ul>
+          class="vue-autocomplete-empty-list"
+        >
+          --None--
+        </li>
+      </ul>
+    </teleport>
   </div>
 </template>
 
 <script>
+import { sanitizeHtml, stripMarkTags } from '@/helpers'
 import AjaxCall from '@/helpers/ajaxCall'
+import AutocompleteSpinner from './Autocomplete/AutocompleteSpinner.vue'
+import { AUTOCOMPLETE_HELP } from './Autocomplete/autocompleteHelp'
 import Qs from 'qs'
 
 export default {
+  components: {
+    AutocompleteSpinner
+  },
+
   props: {
     modelValue: {
       type: [String, Number]
@@ -180,6 +204,11 @@ export default {
     inputAttributes: {
       type: Object,
       default: () => ({})
+    },
+
+    ellipsis: {
+      type: Boolean,
+      default: false
     }
   },
 
@@ -201,7 +230,22 @@ export default {
       type: this.sendLabel,
       json: [],
       current: -1,
-      controller: null
+      controller: null,
+      dropdownStyle: {},
+      isFocus: false,
+      items: []
+    }
+  },
+
+  computed: {
+    // TODO: a caller passing its own `data-help` attribute will silently
+    // overwrite this computed value (Vue attrs fallthrough is last-write-wins
+    // for plain attributes, unlike class/style/events). Merge instead of
+    // overwrite if one ever needs to.
+    helpText() {
+      const resource = this.url?.match(/\/([^/]+)\/autocomplete/)?.[1]
+
+      return resource && AUTOCOMPLETE_HELP[resource]
     }
   },
 
@@ -211,6 +255,12 @@ export default {
         this.$refs.autofocus.focus()
       })
     }
+
+    window.addEventListener('resize', this.updateDropdownPosition)
+  },
+
+  beforeUnmount() {
+    window.removeEventListener('resize', this.updateDropdownPosition)
   },
 
   watch: {
@@ -232,12 +282,22 @@ export default {
   },
 
   methods: {
+    sanitizeHtml,
+
     downKey() {
-      if (this.showList && this.current < this.json.length) this.current++
+      if (this.showList && this.current < this.json.length) {
+        this.current++
+      }
+
+      this.scrollToActiveItem()
     },
 
     upKey() {
-      if (this.showList && this.current > 0) this.current--
+      if (this.showList && this.current > 0) {
+        this.current--
+      }
+
+      this.scrollToActiveItem()
     },
 
     enterKey() {
@@ -245,10 +305,36 @@ export default {
         this.itemClicked(this.current)
     },
 
+    scrollToActiveItem() {
+      this.$nextTick(() => {
+        const dropdown = this.$refs.dropdown
+        const items = this.$refs.items
+        const activeEl = items?.[this.current]
+        if (dropdown && activeEl) {
+          const dropdownRect = dropdown.getBoundingClientRect()
+          const itemRect = activeEl.getBoundingClientRect()
+
+          if (itemRect.bottom > dropdownRect.bottom) {
+            dropdown.scrollTop += itemRect.bottom - dropdownRect.bottom
+          } else if (itemRect.top < dropdownRect.top) {
+            dropdown.scrollTop -= dropdownRect.top - itemRect.top
+          }
+        }
+      })
+    },
+
     sendItem(item) {
-      this.$emit('update:modelValue', item)
-      this.$emit('getItem', item)
-      this.$emit('select', item)
+      // label_html is only meant to carry the <mark>-highlighted search term
+      // while rendering the dropdown; consumers that persist/display the
+      // selected item from this event should never see that highlight.
+      const cleanItem =
+        item && typeof item.label_html === 'string'
+          ? { ...item, label_html: stripMarkTags(item.label_html) }
+          : item
+
+      this.$emit('update:modelValue', cleanItem)
+      this.$emit('getItem', cleanItem)
+      this.$emit('select', cleanItem)
     },
 
     sendKeyEvent(e) {
@@ -293,6 +379,19 @@ export default {
       }
     },
 
+    onBlur() {
+      if (this.preventBlur) {
+        this.preventBlur = false
+        return
+      }
+      this.showList = false
+      this.current = -1
+    },
+
+    onDropdownMousedown() {
+      this.preventBlur = true
+    },
+
     itemClicked(index) {
       if (this.display.length) {
         this.type = this.clearAfter ? '' : this.json[index][this.display]
@@ -305,6 +404,10 @@ export default {
       if (this.autofocus) {
         this.$refs.autofocus.focus()
       }
+
+      this.$nextTick(() => {
+        if (this.autofocus) this.$refs.autofocus.focus()
+      })
       this.sendItem(this.json[index])
       this.showList = false
     },
@@ -333,13 +436,23 @@ export default {
       if (this.getRequest) {
         clearTimeout(this.getRequest)
       }
+
+      if (this.type.length < Number(this.min) || this.type.trim() === '') {
+        this.spinner = false
+        return
+      }
+
+      this.spinner = true
       this.getRequest = setTimeout(() => {
         this.update()
       }, this.time)
     },
 
     update() {
-      if (this.type.length < Number(this.min)) return
+      if (this.type.length < Number(this.min) || this.type.trim() === '') {
+        this.spinner = false
+        return
+      }
 
       this.clearResults()
 
@@ -348,32 +461,88 @@ export default {
           item[this.label].toLowerCase().includes(this.type.toLowerCase())
         )
         this.searchEnd = true
-        this.showList = this.json.length > 0
+        this.showList = true
+        this.spinner = false
+        this.$nextTick(this.updateDropdownPosition)
       } else {
-        this.spinner = true
         this.controller?.abort()
-        this.controller = new AbortController()
+        const controller = new AbortController()
+        this.controller = controller
 
         AjaxCall('get', this.ajaxUrl(), {
           headers: this.headers,
-          signal: this.controller.signal
+          signal: controller.signal
         })
           .then(({ body }) => {
+            if (this.controller !== controller) return
+
             this.json = this.getNested(body, this.nested)
             if (this.excludedIds) {
               this.json = this.json.filter(
                 (item) => !this.excludedIds.includes(item.id)
               )
             }
-            this.showList = this.json.length > 0
+            this.showList = true
             this.searchEnd = true
-            this.$emit('found', this.showList)
+            this.$emit('found', body.length)
+            this.$nextTick(this.updateDropdownPosition)
           })
           .catch(() => {})
           .finally(() => {
-            this.spinner = false
+            if (this.controller === controller) {
+              this.spinner = false
+            }
           })
       }
+    },
+
+    updateDropdownPosition() {
+      this.$nextTick(() => {
+        const input = this.$refs.autofocus
+        const dropdown = this.$refs.dropdown
+        const items = this.$refs.items
+
+        if (!input || !dropdown) return
+
+        const rect = input.getBoundingClientRect()
+        const viewportHeight = window.innerHeight
+        const viewportWidth = window.innerWidth
+
+        const spaceBelow = viewportHeight - rect.bottom
+        const spaceAbove = rect.top
+
+        const showAbove = spaceBelow < 150 && spaceAbove > spaceBelow
+        const maxWidth = viewportWidth - rect.left - 32
+        const maxHeight = Math.min(
+          showAbove ? spaceAbove - 12 : spaceBelow - 12,
+          500
+        )
+
+        dropdown.style.removeProperty('width')
+        dropdown.style.maxHeight = maxHeight + 'px'
+        dropdown.style.minWidth = rect.width + 'px'
+        dropdown.style.maxWidth = maxWidth + 'px'
+
+        const contentWidth = items
+          ? items.reduce((acc, li) => Math.max(acc, li.scrollWidth), 0)
+          : 0
+        const finalWidth = Math.min(contentWidth + 20, maxWidth)
+        const dropdownHeight = dropdown.offsetHeight || maxHeight
+
+        const top = showAbove
+          ? rect.top + window.scrollY - dropdownHeight - 6
+          : rect.bottom + window.scrollY + 2
+
+        const left = rect.left + window.scrollX
+
+        this.dropdownStyle = {
+          top: `${Math.max(top, 0)}px`,
+          left: `${Math.max(left, 0)}px`,
+          width: finalWidth + 'px',
+          minWidth: rect.width + 'px',
+          maxWidth: maxWidth + 'px'
+        }
+      })
     },
 
     activeClass(index) {
@@ -384,7 +553,67 @@ export default {
 
     setFocus() {
       this.$refs.autofocus.focus()
+    },
+
+    hiddenList() {
+      this.showList = false
     }
   }
 }
 </script>
+
+<style>
+.vue-autocomplete-input {
+  z-index: 2000;
+  font-size: 12px;
+  padding: 0px;
+  position: static;
+  padding-left: 0.9em;
+  border-radius: var(--border-radius-xsmall);
+  border: 1px solid var(--border-color);
+  min-height: 28px;
+  background-color: var(--input-bg-color);
+  box-sizing: border-box;
+  padding-right: 24px;
+  background-size: 18px;
+  background-position: right 4px center;
+  background-repeat: no-repeat;
+  width: 100%;
+}
+
+.vue-autocomplete {
+  position: relative;
+}
+
+.vue-autocomplete-list {
+  display: block;
+  max-height: 500px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  z-index: 999998;
+  background-color: var(--panel-bg-color);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border-color);
+  border-top: none;
+  border-bottom: 1px solid var(--border-color);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+  box-sizing: border-box;
+  position: absolute;
+  width: auto;
+  min-width: 100%;
+  max-width: calc(100vw - 32px);
+  overflow-x: hidden;
+
+  li {
+    cursor: pointer;
+    border-top: 1px solid var(--border-color);
+    padding: 6px 12px;
+  }
+
+  .active {
+    background-color: var(--border-color);
+  }
+}
+</style>

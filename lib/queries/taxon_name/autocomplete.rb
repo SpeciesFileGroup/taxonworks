@@ -3,6 +3,8 @@ module Queries
   module TaxonName
     class Autocomplete < Query::Autocomplete
 
+      DEFAULT_LIMIT = 20
+
       # @return [Array]
       #   &nomenclature_group[]=<<Iczn|Icnp|Icn>::<Higher|Family|Genus|Species>>
       attr_accessor :nomenclature_group
@@ -38,7 +40,7 @@ module Queries
       # As determined by GlobalNames parser
       attr_accessor :authorship
 
-      # @param [Hash] args
+      # @param params [Hash]
       def initialize(string, **params)
         @nomenclature_group = params[:nomenclature_group]
         @valid = boolean_param(params, :valid)
@@ -112,19 +114,50 @@ module Queries
       # @return [Scope]
       def autocomplete_exact_cached
         a = table[:cached].eq(query_string)
-        base_query.where(a.to_sql).order('cached_author_year ASC').limit(20)
+        base_query.where(a.to_sql).order('taxon_names.cached_author_year ASC').limit(20)
+      end
+
+      # @return [Hash, nil]
+      #   {name:, author_year:} split from the query string via the GlobalNames
+      #   parser, reformatted to match how `cached` and `cached_author_year` are
+      #   stored (comma before the year, authors joined with '&'). nil when the
+      #   string doesn't parse with an authorship component.
+      def parsed_name_and_author_year
+        return @parsed_name_and_author_year if defined?(@parsed_name_and_author_year)
+
+        a = parsed_query_string
+        name = a.dig(:canonical, :simple)
+        author_year = a.dig(:authorship, :normalized) # e.g. '(Needham & Claassen 1925)', 'and' already normalized to '&'
+
+        @parsed_name_and_author_year = if a.dig(:parsed) && name.present? && author_year.present?
+          # GN doesn't put a comma before year, TW does
+          { name:, author_year: author_year.sub(/ (\d{4})/, ', \1') }
+        end
+      end
+
+      # Matches the full displayed label, e.g.
+      # "Isocapnia crinita (Needham & Claassen, 1925)",
+      # i.e. `cached` and `cached_author_year` (see
+      # `TaxonName#cached_name_and_author_year`).
+      # @return [Scope, nil]
+      def autocomplete_exact_cached_name_and_author_year
+        p = parsed_name_and_author_year
+        return nil if p.nil?
+
+        a = table[:cached].eq(p[:name]).and(table[:cached_author_year].eq(p[:author_year]))
+        base_query.where(a.to_sql).order('taxon_names.id ASC').limit(5)
       end
 
       # @return [Scope]
       def autocomplete_exact_cached_original_combination
         a = table[:cached_original_combination].eq(query_string)
-        base_query.where(a.to_sql).order('cached_author_year ASC').limit(20)
+        base_query.where(a.to_sql).order('taxon_names.cached_author_year ASC').limit(20)
       end
 
       # @return [Scope]
       def autocomplete_wildcard_cached_original_combination
         a = table[:cached_original_combination].matches(wildcard_pieces)
-        base_query.where(a.to_sql).order('cached_author_year ASC').limit(20)
+        base_query.where(a.to_sql).order('taxon_names.cached_author_year ASC').limit(20)
       end
 
       # @return [Scope]
@@ -142,7 +175,7 @@ module Queries
       # @return [Scope]
       def autocomplete_exact_name
         a = table[:name].eq(query_string)
-        base_query.where(a.to_sql).order('cached_author_year ASC').limit(20)
+        base_query.where(a.to_sql).order('taxon_names.cached_author_year ASC').limit(20)
       end
 
       # @return [Scope]
@@ -178,12 +211,22 @@ module Queries
       def autocomplete_genus_species2(result)
         return nil if result.nil?
         a = table[:cached].matches(result + '%')
-        base_query.where(a.to_sql).order('type DESC, cached ASC').limit(8)
+        base_query.where(a.to_sql).order('taxon_names.type DESC, taxon_names.cached ASC').limit(8)
       end
 
       # @return [Scope]
       def autocomplete_cached_name_end_wildcard
         a = table[:name].matches("#{query_string}%")
+        base_query.where(a.to_sql).limit(20)
+      end
+
+      def autocomplete_cached_wildcard_whitespace_with_space
+        a = table[:cached].matches("#{query_string.gsub('. ', ' ').gsub(/[\s\\]/, '% ')}%")
+        base_query.where(a.to_sql).limit(20)
+      end
+
+      def autocomplete_cached_original_combination_wildcard_whitespace_with_space
+        a = table[:cached_original_combination].matches("#{query_string.gsub('. ', ' ').gsub(/[\s\\]/, '% ')}%")
         base_query.where(a.to_sql).limit(20)
       end
 
@@ -208,7 +251,7 @@ module Queries
       def autocomplete_wildcard_author_year_joined_pieces
         return nil if pieces.empty?
         a = table[:cached_author_year].matches("%#{pieces.join('%')}%")
-        base_query.where(a.to_sql).order('cached ASC').limit(20)
+        base_query.where(a.to_sql).order('taxon_names.cached ASC').limit(20)
       end
 
       # @return [Scope, nil]
@@ -255,7 +298,7 @@ module Queries
 
       # Weights.  Theory (using this loosely) is that this
       # will proportionally increase the importance in the list of the corresponding element.
-      # The tradeoff is subtle, but seems to work at first try.
+      # The trade-off is subtle, but seems to work at first try.
       CACHED_NAME_WEIGHT = 8.0
       CACHED_AUTHOR_YEAR_WEIGHT = 6.0
       CACHED_WEIGHT = 4.0
@@ -266,19 +309,19 @@ module Queries
         a = ::TaxonName.select(ApplicationRecord.sanitize_sql(
           ['taxon_names.*, similarity(?, name) AS sml_n, similarity(?, taxon_names.cached_author_year) AS sml_cay, similarity(?, cached) AS sml_c, similarity(?, taxon_names.cached_original_combination) AS sml_coc',
            query_string, authorship, query_string, query_string])
-                              ).where('taxon_names.cached_author_year % ? OR taxon_names.cached_original_combination % ? OR cached % ?', query_string, query_string, query_string)
+                              ).where('taxon_names.cached_author_year % ? OR taxon_names.cached_original_combination % ? OR taxon_names.cached % ?', query_string, query_string, query_string)
 
         s = 'WITH tns AS (' + a.to_sql + ') ' +
           ::TaxonName
           .select(Arel.sql("taxon_names.*, (( COALESCE(tns1.sml_n,0) * #{CACHED_NAME_WEIGHT} + \
-                                                  COALESCE(tns1.sml_cay,0) * #{CACHED_AUTHOR_YEAR_WEIGHT} + \
-                                                  COALESCE(tns1.sml_c,0) * #{CACHED_WEIGHT} + \
-                                                  COALESCE(tns1.sml_coc,0) * #{CACHED_ORIGINAL_COMBINATION_WEIGHT} \
-                                                )) sml_tn"))
+                                              COALESCE(tns1.sml_cay,0) * #{CACHED_AUTHOR_YEAR_WEIGHT} + \
+                                              COALESCE(tns1.sml_c,0) * #{CACHED_WEIGHT} + \
+                                              COALESCE(tns1.sml_coc,0) * #{CACHED_ORIGINAL_COMBINATION_WEIGHT} \
+                                            )) sml_tn"))
           .joins('JOIN tns as tns1  on tns1.id = taxon_names.id')
           .to_sql
 
-        ::TaxonName.select('taxon_names.*, sml_tn as sml_t').from('(' + s + ') as taxon_names').order('sml_tn DESC').distinct
+        ::TaxonName.select('taxon_names.*, sml_tn as sml_t').from('(' + s + ') as taxon_names').order('taxon_names.sml_tn DESC').distinct
       end
 
       # Used in New taxon name task, for example
@@ -287,12 +330,15 @@ module Queries
         [
           autocomplete_exact_id,
           autocomplete_exact_cached,
+          autocomplete_exact_cached_name_and_author_year,
           autocomplete_exact_cached_original_combination,
           autocomplete_identifier_cached_exact,
           autocomplete_identifier_identifier_exact,
           autocomplete_exact_name_and_year,
 
           autocomplete_cached_end_wildcard,
+          autocomplete_cached_wildcard_whitespace_with_space,
+          autocomplete_cached_original_combination_wildcard_whitespace_with_space,
           autocomplete_cached_wildcard_whitespace,
           autocomplete_name_author_year_fragment,
           autocomplete_taxon_name_author_year_matches,
@@ -309,6 +355,7 @@ module Queries
         z = genus_species
         queries = [
           autocomplete_exact_cached,
+          autocomplete_exact_cached_name_and_author_year,
           autocomplete_exact_cached_original_combination,
           autocomplete_exact_name_and_year,
           autocomplete_exact_name,
@@ -351,19 +398,17 @@ module Queries
         ]
       end
 
-      # @return [Array]
-      def autocomplete
+      # @return [Array<ActiveRecord::Relation>]
+      #   the queries #autocomplete runs, in priority order
+      def strategy_queries
         # exact, unified, comprehensive
 
         queries = (exact ? exact_autocomplete : comprehensive_autocomplete )
         queries.compact!
 
-        result = []
-
-        queries.each_with_index do |q,i|
+        queries.map do |q|
           a = q
-          a = q.where(project_id:) if project_id.present?
-
+          a = q.where(project_id:) if project_id.present? # strange here, concept is global autocomplete, doesn't exist in API
           a = a.where(and_clauses.to_sql) if and_clauses
 
           if !parent_id.empty?
@@ -371,14 +416,21 @@ module Queries
           end
 
           a = a.not_leaves if no_leaves
+          apply_restriction(a)
+        end
+      end
 
-          result += a.limit(20).to_a
-          break if result.count > 19
+      # @return [Array]
+      def autocomplete
+        result = []
+
+        strategy_queries.each do |a|
+          result += a.limit(limit).to_a
+          result.uniq!
+          break if result.count >= limit
         end
 
-        result.uniq!
-        # result[0..19]
-        result
+        result.first(limit)
       end
 
       # @return [String, nil]
@@ -401,8 +453,9 @@ module Queries
       # @return [Scope]
       # TODO: this should deprecate for gin based approaches.
       def base_query
-        ::TaxonName.select('taxon_names.*, char_length(taxon_names.cached)')
-          .includes(:ancestor_hierarchies)
+        ::TaxonName.select(:id, :parent_id, :type, :rank_class, :name, :cached,  :cached_html,
+          :cached_original_combination, :cached_author_year, :cached_valid_taxon_name_id, :cached_is_valid, 'char_length(taxon_names.cached)')
+          .eager_load(:parent)
           .order(Arel.sql('char_length(taxon_names.cached), taxon_names.cached ASC'))
       end
 
@@ -416,10 +469,17 @@ module Queries
         table[:cached_author_year].matches_any(terms)
       end
 
+      # @return [Hash]
+      #   the memoized GlobalNames parser result for query_string.
+      def parsed_query_string
+        return @parsed_query_string if defined?(@parsed_query_string)
+        @parsed_query_string = ::Biodiversity::Parser.parse(query_string)
+      end
+
       # @return [String] (including empty)
       def authorship
         return @authorship if @authorship
-        a = ::Biodiversity::Parser.parse(query_string)
+        a = parsed_query_string
 
         if a.dig(:parsed)
           @authorship = a.dig(:authorship, :normalized)

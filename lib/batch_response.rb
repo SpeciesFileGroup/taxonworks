@@ -6,33 +6,36 @@ class BatchResponse
   # Name of the method called
   attr_accessor :method
 
-  # @return Boolean 
+  # @return [Boolean]
   #   no writes were made
   attr_accessor :preview
 
-  # @return Boolean 
+  # @return [Boolean]
   #   processing is handled asyn
   attr_accessor :async
 
-  # @return Array
+  # @return [Array]
   #   ids of the objects updated
   attr_accessor :updated
 
-  # @return Array
+  # @return [Array]
   #   ids of the objects not update
   attr_accessor :not_updated
 
-  # @return Hash
-  #   a list of error messages summarized by times encountered (not the objects they were on)
-  #
+  # @return [Hash]
+  #   operational error messages (e.g., missing required params) - triggers 422 when non-empty
   attr_accessor :errors
+
+  # @return [Hash]
+  #   per-item validation error messages summarized by times encountered - does not trigger 422
+  attr_accessor :validation_errors
 
   attr_accessor :total_attempted
 
   # #return nil, integer
   attr_accessor :cap
 
-  # @return String
+  # @return [String]
   attr_accessor :cap_reason
 
   def initialize(params = {})
@@ -41,7 +44,10 @@ class BatchResponse
     @async = params[:async] || false
     @preview = params[:preview] || false
     @errors = Hash.new(0)
+    @validation_errors = Hash.new(0)
     @total_attempted = params[:total_attempted] || 0
+    @cap = params[:cap]
+    @cap_reason = params[:cap_reason]
   end
 
   def to_json
@@ -53,6 +59,7 @@ class BatchResponse
       updated:,
       not_updated:,
       errors:,
+      validation_errors:,
       total_attempted:,
       cap:,
       cap_reason:,

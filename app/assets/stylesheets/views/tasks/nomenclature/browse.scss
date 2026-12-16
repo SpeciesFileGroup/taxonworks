@@ -1,3 +1,16 @@
+#browse-nomenclature-taxon-name {
+  border-top-left-radius: var(--border-radius-large);
+  border-top-right-radius: var(--border-radius-large);
+}
+
+#browse-nomenclature-taxon-name.invalid {
+  background-color: color-mix(
+    in srgb,
+    var(--taxon-name-invalid-color) 15%,
+    transparent
+  );
+}
+
 .browse-view {
   .filter-button-open {
     transform: rotate(180deg);
@@ -17,13 +30,14 @@
   }
 
   .browse-nomenclature-navbar {
-    z-index: 2000;
+    z-index: 1098;
   }
 
   .nav-column {
     width: 400px;
     min-width: 400px;
     bottom: 0px;
+    max-height: calc(100vh - 190px);
   }
 
   .citations {
@@ -78,6 +92,10 @@
 
   .modal-container {
     width: 600px;
+  }
+
+  .soft-validation-in-place {
+    min-height: 120px;
   }
   .history__origin {
     color: #fff;

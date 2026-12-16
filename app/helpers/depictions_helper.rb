@@ -15,8 +15,8 @@ module DepictionsHelper
     end
   end
 
-  def depiction_autocomplete_tag(depiction)
-    depiction_tag(depiction)
+  def depiction_autocomplete_tag(depiction, term = nil)
+    mark_tag(depiction_tag(depiction), term)
   end
 
   # Only text, no HTML
@@ -64,7 +64,7 @@ module DepictionsHelper
       thumb: short_url(depiction.image.image_file.url(:thumb)),
       medium: short_url(depiction.image.image_file.url(:medium)),
       content_type: depiction.image.image_file_content_type,
-      original_png: original_as_png_via_api(depiction.image)
+      original_png: original_as_scaled_png_via_api(depiction.image)
     }
     a
   end

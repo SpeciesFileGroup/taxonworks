@@ -1,6 +1,9 @@
 <template>
-  <div title="Lock / Unlock">
-    <label class="switch-lock">
+  <div>
+    <label
+      class="switch-lock"
+      v-tooltip="{ content: 'Lock / Unlock', placement: 'bottom' }"
+    >
       <input
         v-bind="props"
         v-model="checked"
@@ -15,6 +18,8 @@
 </template>
 
 <script setup>
+import { vTooltip } from '@/directives'
+
 defineOptions({
   name: 'VLock'
 })
@@ -86,7 +91,7 @@ $lightGrey: #99a3ba;
         position: absolute;
         left: 11px;
         bottom: 8px;
-        border-radius: 2px;
+        border-radius: var(--border-radius-xsmall);
         display: block;
         z-index: 1;
         transition: all 0.45s ease;

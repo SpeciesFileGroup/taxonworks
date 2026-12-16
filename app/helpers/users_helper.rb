@@ -13,8 +13,28 @@ module UsersHelper
     end
   end
 
-  def user_autocomplete_tag(user)
-    user.name + ' ' + content_tag(:span, user.email, class: [:feedback, 'feedback-thin', 'feedback-primary']).html_safe
+  def user_initials(user)
+    return '' if user.nil? || user.name.blank?
+
+    user.name
+        .split(/\s+/)
+        .map { |p| p[0].upcase }
+        .first(3)
+        .join
+  end
+
+  def user_avatar(user, size = :default)
+    inactive = user.is_flagged_for_password_reset
+    classes = ['avatar', "avatar--#{size}"]
+    classes << 'inactive' if inactive
+    title = state_title = inactive ? 'Inactive (Flagged for password reset)' : 'Active'
+
+    content_tag(:div, user_initials(user), class: classes, title: title)
+  end
+
+  def user_autocomplete_tag(user, term = nil)
+    s = user.name + ' ' + content_tag(:span, user.email, class: [:feedback, 'feedback-thin', 'feedback-primary'])
+    mark_tag(s, term)
   end
 
   def user_email_tag(user)
@@ -22,16 +42,25 @@ module UsersHelper
   end
 
   def user_last_seen_tag(user)
-    if !user.last_seen_at.blank?
+    if user.last_seen_at.present?
       time_ago_in_words(user.last_seen_at) + '  ago'
     else
       content_tag(:em, 'never')
     end
   end
 
+  def user_time_active(user)
+    total = user.time_active.to_i
+    hours   = total / 3600
+    minutes = (total % 3600) / 60
+    seconds = total % 60
+
+    '%02d:%02d:%02d' % [hours, minutes, seconds]
+  end
+
   # @param [Symbol, String] user_element
   # @param [Array] user_id_list
-  # @param [String] default_name, if supplied, must be a user.name, user.email, or user.if
+  # @param [String] default_name if supplied, must be a user.name, user.email, or user.if
   # @return [HTML]
   def user_select_tag(user_element, user_id_list, default_name = nil)
     select_tag(user_element,
@@ -57,7 +86,7 @@ module UsersHelper
   def user_data(user, weeks_ago: nil, target: :created, base: 10)
     data = []
 
-    r = ApplicationEnumeration.klass_reflections(User)
+    r = ApplicationEnumeration.klass_reflections(User, :has_many)
 
     case target
     when :created

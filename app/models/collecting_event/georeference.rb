@@ -16,15 +16,44 @@ module CollectingEvent::Georeference
     accepts_nested_attributes_for :gpx_georeferences
 
     def preferred_georeference
-      georeferences.order(:position).first
+      if association(:georeferences).loaded?
+        georeferences.min_by(&:position)
+      else
+        georeferences.order(:position).first
+      end
     end
 
     def preferred_georeference_geographic_item_id
-      georeferences.order(:position).limit(1).pluck(:geographic_item_id).first
+      if association(:georeferences).loaded?
+        preferred_georeference&.geographic_item_id
+      else
+        georeferences.order(:position).limit(1).pluck(:geographic_item_id).first
+      end
     end
   end
 
-  # @param [Float] delta_z, will be used to fill in the z coordinate of the point
+  # Returns [shape_type, shape_id] for the preferred geographic representation
+  # without fetching or computing the geometry. Returns nil if no mappable location exists.
+  # Uses the same precedence logic as geo_json_data.
+  #
+  # Note on georeference deduplication: georeferences are collecting-event-specific objects.
+  # Two collecting events at the same geographic location will have different georeference IDs
+  # and will NOT be deduplicated. Deduplication of georeference shapes only occurs when
+  # multiple records (e.g. collection objects from different OTUs) share the same
+  # collecting event.
+  #
+  # Geographic area deduplication is broader: any two records referencing the same
+  # geographic area share the same shape key regardless of which collecting event they
+  # belong to.
+  def geo_json_shape_key
+    if gr_id = georeferences.order(:position).pluck(:id).first
+      ['Georeference', gr_id]
+    elsif geographic_area_default_geographic_item_id
+      ['GeographicArea', geographic_area_id]
+    end
+  end
+
+  # @param [Float] delta_z will be used to fill in the z coordinate of the point
   # @return [RGeo::Geographic::ProjectedPointImpl, nil]
   #   for the *verbatim* latitude/longitude only
   def verbatim_map_center(delta_z = 0.0)
@@ -116,12 +145,23 @@ module CollectingEvent::Georeference
   end
 
   # @return [Integer]
-  # @TODO figure out how to convert verbatim_geolocation_uncertainty in different units (ft, m, km, mi) into meters
-  # @TODO: See Utilities::Geo.distance_in_meters(String)
+  # @todo figure out how to convert verbatim_geolocation_uncertainty in different units (ft, m, km, mi) into meters
+  # @todo See Utilities::Geo.distance_in_meters(String)
   def get_error_radius
     return nil if verbatim_geolocation_uncertainty.blank?
     return verbatim_geolocation_uncertainty.to_i if is.number?(verbatim_geolocation_uncertainty)
     nil
+  end
+
+  # The primary :georeferences association carries class_name: '::Georeference' (required
+  # for the full namespace reference), which causes inferred_relations to exclude it from
+  # unify — the same rule that drops convenience subtype aliases like geo_locate_georeferences.
+  # Force it back in explicitly so georeferences are moved to the target CE during unify
+  # rather than being silently dropped when the removed CE is destroyed.
+  def unify_relations
+    ApplicationEnumeration.klass_reflections(self.class, :has_many).select { |r|
+      r.name == :georeferences
+    }
   end
 
   # @return [Symbol, nil]

@@ -1,8 +1,10 @@
 module Queries
   module Sound
     class Filter < Query::Filter
+      include Queries::Concerns::Attributions
       include Queries::Concerns::Tags
       include Queries::Concerns::Citations
+      include Queries::Concerns::DataAttributes
       include Queries::Concerns::Notes
 
       PARAMS = [
@@ -13,7 +15,7 @@ module Queries
         :name,
         :otu_id,
         :otu_scope,
-        :field_occurrence,
+        :field_occurrence_id,
         :with_name,
 
         field_occurrence_id: [],
@@ -41,11 +43,11 @@ module Queries
       attr_accessor :conveyances
 
       # @return [Array]
-      # @param conveyance_object_type
+      # @param conveyance_object_type [String, Array]
       #   one or more names of classes.
       attr_accessor :conveyance_object_type
 
-      # @return String
+      # @return [String]
       attr_accessor :name
 
       # @return [Boolean, nil]
@@ -60,13 +62,13 @@ module Queries
       # @return [Array]
       attr_accessor :sound_id
 
-      # @return Boolean
+      # @return [Boolean]
       #   true - has name
       #   false - has no name
       #   nil - both
       attr_accessor :with_name
 
-      # @param params [Hash]
+      # @param query_params [Hash]
       def initialize(query_params)
         super
 
@@ -82,7 +84,9 @@ module Queries
         @sound_id = params[:sound_id]
         @with_name = boolean_param(params, :with_name)
 
+        set_attributions_params(params)
         set_citations_params(params)
+        set_data_attributes_params(params)
         set_notes_params(params)
         set_tags_params(params)
       end
@@ -142,6 +146,11 @@ module Queries
         else
           table[:name].matches('%' + name.strip.gsub(/\s/, '%') + '%')
         end
+      end
+
+      def sound_id_facet
+        return nil if sound_id.empty?
+        table[:id].in(sound_id)
       end
 
       def conveyance_object_type_facet
@@ -242,6 +251,27 @@ module Queries
         ::Sound.from('(' + s + ') as sound').distinct
       end
 
+      def anatomical_part_query_facet
+        return nil if anatomical_part_query.nil?
+
+        ::Sound
+          .joins(:related_origin_relationships)
+          .where(origin_relationships: { old_object_type: 'AnatomicalPart' })
+          .where("origin_relationships.old_object_id IN (#{ anatomical_part_query.all.select(:id).to_sql })")
+          .distinct
+      end
+
+      def otu_query_facet
+        return nil if otu_query.nil?
+        sound_from_otu_ids(otu_query.all.select(:id))
+      end
+
+      def taxon_name_query_facet
+        return nil if taxon_name_query.nil?
+
+        otu_ids = ::Otu.where(taxon_name_id: taxon_name_query.all.select(:id)).select(:id)
+        sound_from_otu_ids(otu_ids)
+      end
 
       def query_facets_facet(name = nil)
         return nil if name.nil?
@@ -263,24 +293,61 @@ module Queries
 
       def and_clauses
         [
-          name_facet
+          name_facet,
+          sound_id_facet
         ]
       end
 
       def merge_clauses
-        s = ::Queries::Query::Filter::SUBQUERIES.select{|k,v| v.include?(:sound)}.keys.map(&:to_s) - ['source', 'observation']
+        # anatomical_part, observation, otu, taxon_name each have a dedicated
+        # facet below; the rest are resolved through conveyances.
+        s = ::Queries::Query::Filter::SUBQUERIES.select{|k,v| v.include?(:sound)}.keys.map(&:to_s) - ['source', 'anatomical_part', 'observation', 'otu', 'taxon_name']
         [
           *s.collect{|m| query_facets_facet(m)}, # Reference all the Sound referencing SUBQUERIES
+          anatomical_part_query_facet,
           conveyance_object_type_facet,
           conveyances_facet,
           observation_query_facet,
+          otu_query_facet,
           otu_id_facet,
           otu_scope_facet,
           collecting_event_facet,
           collection_object_facet,
           field_occurrence_facet,
+          taxon_name_query_facet,
           with_name_facet
         ]
+      end
+
+      def sound_from_otu_ids(otu_ids)
+        anatomical_part_ids = ::AnatomicalPart.where(cached_otu_id: otu_ids).select(:id)
+        collection_object_ids = ::CollectionObject
+          .joins(:taxon_determinations)
+          .where(taxon_determinations: {otu_id: otu_ids})
+          .select(:id)
+        field_occurrence_ids = ::FieldOccurrence
+          .joins(:taxon_determinations)
+          .where(taxon_determinations: {otu_id: otu_ids})
+          .select(:id)
+        collecting_event_ids = ::CollectingEvent
+          .joins(collection_objects: :taxon_determinations)
+          .where(taxon_determinations: {otu_id: otu_ids})
+          .select(:id)
+
+        queries = [
+          otu_facet_otus(otu_ids),
+          otu_facet_collection_objects(otu_ids),
+          otu_facet_field_occurrence(otu_ids),
+          ::Sound.joins(:collecting_events).where(collecting_events: {id: collecting_event_ids}),
+          ::Sound.joins(:conveyances).where(conveyances: {conveyance_object_type: 'AnatomicalPart', conveyance_object_id: anatomical_part_ids}),
+          ::Sound.joins(:related_origin_relationships).where(origin_relationships: {old_object_type: 'AnatomicalPart', old_object_id: anatomical_part_ids}),
+          ::Sound.joins(:related_origin_relationships).where(origin_relationships: {old_object_type: 'Otu', old_object_id: otu_ids}),
+          ::Sound.joins(:related_origin_relationships).where(origin_relationships: {old_object_type: ['CollectionObject', 'Specimen', 'Lot', 'RangedLot'], old_object_id: collection_object_ids}),
+          ::Sound.joins(:related_origin_relationships).where(origin_relationships: {old_object_type: 'FieldOccurrence', old_object_id: field_occurrence_ids}),
+          ::Sound.joins(:related_origin_relationships).where(origin_relationships: {old_object_type: 'CollectingEvent', old_object_id: collecting_event_ids})
+        ]
+
+        referenced_klass_union(queries)
       end
 
     end

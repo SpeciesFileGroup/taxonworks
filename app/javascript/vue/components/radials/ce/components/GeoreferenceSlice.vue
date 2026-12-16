@@ -1,7 +1,8 @@
 <template>
   <div>
     <div class="margin-small-bottom">
-      Re-use georeference efforts from past collecting events.
+      Re-use georeference efforts from past collecting events. Only collecting
+      events that have georeferences are listed.
     </div>
     <fieldset>
       <legend>Collecting event</legend>
@@ -10,6 +11,8 @@
         klass="CollectionObject"
         pin-section="CollectingEvents"
         pin-type="CollectingEvent"
+        :params="{ georeferences: true }"
+        :autocomplete-params="{ georeferences: true }"
         v-model="collectingEvent"
         @selected="setCollectingEvent"
       />
@@ -86,6 +89,7 @@ import UpdateBatch from '@/components/radials/shared/UpdateBatch.vue'
 import VMap from '@/components/ui/VMap/VMap.vue'
 import SmartSelector from '@/components/ui/SmartSelector.vue'
 import SmartSelectorItem from '@/components/ui/SmartSelectorItem.vue'
+import updateMessage from '../utils/updateMessage.js'
 
 const MAX_LIMIT = 250
 
@@ -145,14 +149,6 @@ function reset() {
   collectingEvent.value = null
   georeferences.value = []
   selectedGeoreferences.value = []
-}
-
-function updateMessage(data) {
-  const message = data.sync
-    ? `${data.updated.length} collecting events queued for updating.`
-    : `${data.updated.length} collection events were successfully updated.`
-
-  TW.workbench.alert.create(message, 'notice')
 }
 
 function setCollectingEvent(ce) {
