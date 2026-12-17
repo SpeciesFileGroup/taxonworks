@@ -4,30 +4,37 @@
       <VBtn
         variant="outline"
         color="default"
+        title="Select, invert or clear the selection"
         :disabled="!hasItems"
-        :title="`Select all images (${selectAllShortcut})`"
-        @click="lightTable.selectOnly(lightTable.items.map((it) => it.id))"
+        @click.stop="(e) => selectionMenuRef.openBelow(e.currentTarget)"
       >
-        Select all
+        {{
+          hasSelection ? `${lightTable.selection.size} selected` : 'Select'
+        }}
+        <VIcon
+          class="margin-xsmall-left"
+          name="arrowDown"
+          xx-small
+        />
       </VBtn>
-      <VBtn
-        variant="outline"
-        color="default"
-        :disabled="!hasItems"
-        :title="`Deselect the selected images and select the rest (${invertShortcut})`"
-        @click="lightTable.invertSelection()"
-      >
-        Invert selection
-      </VBtn>
-      <VBtn
-        variant="outline"
-        color="default"
-        :disabled="!hasSelection"
-        title="Clear selection (Esc)"
-        @click="lightTable.clearSelection()"
-      >
-        Clear selection
-      </VBtn>
+      <LightTableMenu ref="selectionMenuRef">
+        <LightTableMenuItem
+          label="Select all"
+          :shortcut="selectAllShortcut"
+          @click="lightTable.selectOnly(lightTable.items.map((it) => it.id))"
+        />
+        <LightTableMenuItem
+          label="Invert selection"
+          :shortcut="invertShortcut"
+          @click="lightTable.invertSelection()"
+        />
+        <LightTableMenuItem
+          label="Clear selection"
+          shortcut="Esc"
+          :disabled="!hasSelection"
+          @click="lightTable.clearSelection()"
+        />
+      </LightTableMenu>
     </LightTableToolbarGroup>
 
     <template v-if="!readonly">
@@ -37,34 +44,59 @@
           color="default"
           title="Change the stacking order of the selection"
           :disabled="!hasSelection"
-          @click.stop="(e) => orderMenuRef.openBelow(e.currentTarget)"
+          @click.stop="(e) => arrangeMenuRef.openBelow(e.currentTarget)"
         >
-          Order
+          Arrange
           <VIcon
             class="margin-xsmall-left"
             name="arrowDown"
             xx-small
           />
         </VBtn>
-        <LightTableMenu ref="orderMenuRef">
+        <LightTableMenu ref="arrangeMenuRef">
           <LightTableMenuItem
-            v-for="item in ORDER_ITEMS"
+            v-for="item in ARRANGE_ITEMS"
             :key="item.action"
             :label="item.label"
             @click="lightTable[item.action]()"
           />
         </LightTableMenu>
-      </LightTableToolbarGroup>
-
-      <LightTableToolbarGroup>
         <VBtn
           variant="outline"
           color="default"
+          title="Rotate, scale or reset the selection"
           :disabled="!hasSelection"
-          @click="lightTable.resetTransform()"
+          @click.stop="(e) => transformMenuRef.openBelow(e.currentTarget)"
         >
-          Reset transform
+          Transform
+          <VIcon
+            class="margin-xsmall-left"
+            name="arrowDown"
+            xx-small
+          />
         </VBtn>
+        <LightTableMenu ref="transformMenuRef">
+          <LightTableMenuItem
+            label="Rotate 90° left"
+            @click="lightTable.rotateSelected(-90)"
+          />
+          <LightTableMenuItem
+            label="Rotate 90° right"
+            @click="lightTable.rotateSelected(90)"
+          />
+          <LightTableMenuItem
+            label="Rotate 180°"
+            @click="lightTable.rotateSelected(180)"
+          />
+          <LightTableMenuItem
+            label="Scale 1:1"
+            @click="lightTable.setScale(1)"
+          />
+          <LightTableMenuItem
+            label="Reset transform"
+            @click="lightTable.resetTransform()"
+          />
+        </LightTableMenu>
         <label
           class="lt-toolbar__opacity"
           :class="{ 'lt-toolbar__opacity--disabled': !hasSelection }"
@@ -87,44 +119,78 @@
         <VBtn
           variant="outline"
           color="default"
-          :title="
-            hasSelection
-              ? `Create a ${regionLabel} containing the selection`
-              : `Create an empty ${regionLabel}`
-          "
-          @click="lightTable.regionFromSelection({ name: `New ${regionLabel}` })"
+          :title="`Create or change ${regionsLabel}`"
+          @click.stop="(e) => regionMenuRef.openBelow(e.currentTarget)"
         >
-          New {{ regionLabel }}
+          {{ labels.region }}
+          <VIcon
+            class="margin-xsmall-left"
+            name="arrowDown"
+            xx-small
+          />
         </VBtn>
-        <VBtn
-          variant="outline"
-          color="default"
-          :disabled="!hasSelection"
-          :title="`Move the selected images to the ${regionLabel} they were dropped on`"
-          @click="lightTable.claimSelected()"
-        >
-          Claim
-        </VBtn>
-        <VBtn
-          variant="outline"
-          color="default"
-          :disabled="!hasSelection"
-          :title="`Remove the selected images from their ${regionLabel}`"
-          @click="lightTable.unassignSelected()"
-        >
-          Unassign
-        </VBtn>
+        <LightTableMenu ref="regionMenuRef">
+          <LightTableMenuItem
+            :label="
+              hasSelection
+                ? `New ${regionLabel} with selection`
+                : `New empty ${regionLabel}`
+            "
+            @click="
+              lightTable.regionFromSelection({ name: `New ${regionLabel}` })
+            "
+          />
+          <LightTableMenuItem
+            label="Claim"
+            :title="`Move the selected images to the ${regionLabel} they were dropped on`"
+            :disabled="!hasSelection"
+            @click="lightTable.claimSelected()"
+          />
+          <LightTableMenuItem
+            :label="`Remove from ${regionLabel}`"
+            :disabled="!hasGroupedSelection"
+            @click="lightTable.unassignSelected()"
+          />
+          <LightTableSubmenu
+            label="Move to"
+            :disabled="!hasSelection || !lightTable.regions.length"
+          >
+            <LightTableMenuItem
+              v-for="destination in lightTable.regions"
+              :key="destination.id"
+              :disabled="
+                lightTable.selectedItems.value.every(
+                  (it) => it.regionId === destination.id
+                )
+              "
+              @click="
+                lightTable.assignToRegion(
+                  [...lightTable.selection],
+                  destination.id
+                )
+              "
+            >
+              <span
+                class="lt-toolbar__swatch"
+                :style="{
+                  backgroundColor: lightTable.regionColor(destination)
+                }"
+              />
+              {{ destination.name || `Unnamed ${regionLabel}` }}
+            </LightTableMenuItem>
+          </LightTableSubmenu>
+        </LightTableMenu>
       </LightTableToolbarGroup>
 
       <LightTableToolbarGroup>
         <VBtn
           variant="outline"
-          color="destroy"
+          color="default"
           :disabled="!hasSelection"
           title="Remove the selected images from the table"
           @click="lightTable.removeItems([...lightTable.selection])"
         >
-          Remove
+          Remove from table
         </VBtn>
       </LightTableToolbarGroup>
     </template>
@@ -167,9 +233,10 @@ import VBtn from '@/components/ui/VBtn/index.vue'
 import VIcon from '@/components/ui/VIcon/index.vue'
 import LightTableMenu from './LightTableMenu.vue'
 import LightTableMenuItem from './LightTableMenuItem.vue'
+import LightTableSubmenu from './LightTableSubmenu.vue'
 import LightTableToolbarGroup from './LightTableToolbarGroup.vue'
 
-const ORDER_ITEMS = [
+const ARRANGE_ITEMS = [
   { label: 'Bring to front', action: 'bringToFront' },
   { label: 'Bring forward', action: 'bringForward' },
   { label: 'Send backward', action: 'sendBackward' },
@@ -185,10 +252,17 @@ defineProps({
 
 const lightTable = inject('lightTable')
 const labels = inject('ltLabels')
-const orderMenuRef = ref(null)
+const selectionMenuRef = ref(null)
+const arrangeMenuRef = ref(null)
+const transformMenuRef = ref(null)
+const regionMenuRef = ref(null)
 
 const regionLabel = computed(() => labels.value.region.toLowerCase())
+const regionsLabel = computed(() => labels.value.regions.toLowerCase())
 const hasSelection = computed(() => lightTable.selection.size > 0)
+const hasGroupedSelection = computed(() =>
+  lightTable.selectedItems.value.some((it) => it.regionId)
+)
 const hasItems = computed(() => lightTable.items.length > 0)
 const platformKey = capitalize(getPlatformKey())
 const selectAllShortcut = `${platformKey}+A`
@@ -222,6 +296,14 @@ function onOpacityInput(event) {
 .lt-toolbar__opacity input[type='range'] {
   width: 90px;
   cursor: pointer;
+}
+
+.lt-toolbar__swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: var(--spacing-xxs);
+  border-radius: 2px;
 }
 
 .lt-toolbar__opacity--disabled {

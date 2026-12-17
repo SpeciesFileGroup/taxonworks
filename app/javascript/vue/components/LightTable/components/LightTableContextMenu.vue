@@ -22,7 +22,7 @@
       </div>
       <template v-if="!readonly">
         <div class="lt-context-menu__section">
-          <LightTableSubmenu label="Order">
+          <LightTableSubmenu label="Arrange">
             <LightTableMenuItem
               label="Bring to front"
               @click="lightTable.bringToFront()"
@@ -62,6 +62,27 @@
               @click="lightTable.resetTransform()"
             />
           </LightTableSubmenu>
+          <LightTableSubmenu
+            v-if="selectedItems.length > 1"
+            label="Align"
+          >
+            <LightTableMenuItem
+              v-for="edge in ALIGN_EDGES"
+              :key="edge.value"
+              :label="edge.label"
+              @click="lightTable.alignSelected(edge.value)"
+            />
+            <LightTableMenuItem
+              label="Distribute horizontally"
+              :disabled="selectedItems.length < 3"
+              @click="lightTable.distributeSelected('horizontal')"
+            />
+            <LightTableMenuItem
+              label="Distribute vertically"
+              :disabled="selectedItems.length < 3"
+              @click="lightTable.distributeSelected('vertical')"
+            />
+          </LightTableSubmenu>
           <LightTableSubmenu label="Opacity">
             <LightTableMenuItem
               v-for="value in OPACITIES"
@@ -70,12 +91,19 @@
               @click="lightTable.setOpacity(value / 100)"
             />
           </LightTableSubmenu>
+        </div>
+        <div class="lt-context-menu__section">
           <LightTableSubmenu :label="labels.region">
             <LightTableMenuItem
               :label="`New ${regionLabel} with selection`"
               @click="
                 lightTable.regionFromSelection({ name: `New ${regionLabel}` })
               "
+            />
+            <LightTableMenuItem
+              label="Claim"
+              :title="`Move the selected images to the ${regionLabel} they were dropped on`"
+              @click="lightTable.claimSelected()"
             />
             <LightTableMenuItem
               :label="`Remove from ${regionLabel}`"
@@ -109,27 +137,6 @@
               </LightTableMenuItem>
             </LightTableSubmenu>
           </LightTableSubmenu>
-          <LightTableSubmenu
-            v-if="selectedItems.length > 1"
-            label="Align"
-          >
-            <LightTableMenuItem
-              v-for="edge in ALIGN_EDGES"
-              :key="edge.value"
-              :label="edge.label"
-              @click="lightTable.alignSelected(edge.value)"
-            />
-            <LightTableMenuItem
-              label="Distribute horizontally"
-              :disabled="selectedItems.length < 3"
-              @click="lightTable.distributeSelected('horizontal')"
-            />
-            <LightTableMenuItem
-              label="Distribute vertically"
-              :disabled="selectedItems.length < 3"
-              @click="lightTable.distributeSelected('vertical')"
-            />
-          </LightTableSubmenu>
         </div>
       </template>
       <div class="lt-context-menu__section">
@@ -143,8 +150,12 @@
           label="Fit selection"
           @click="lightTable.fitSelection()"
         />
+      </div>
+      <div
+        v-if="!readonly"
+        class="lt-context-menu__section"
+      >
         <LightTableMenuItem
-          v-if="!readonly"
           label="Remove from table"
           shortcut="Del"
           @click="lightTable.removeItems([...lightTable.selection])"
@@ -236,6 +247,8 @@
           :disabled="!lightTable.selection.size"
           @click="lightTable.clearSelection()"
         />
+      </div>
+      <div class="lt-context-menu__section">
         <LightTableMenuItem
           label="Fit all"
           @click="lightTable.fitAll()"
@@ -244,8 +257,12 @@
           label="Reset view"
           @click="lightTable.viewport.reset()"
         />
+      </div>
+      <div
+        v-if="!readonly"
+        class="lt-context-menu__section"
+      >
         <LightTableMenuItem
-          v-if="!readonly"
           :label="`New ${regionLabel} here`"
           @click="createRegionAt(target.point)"
         />
