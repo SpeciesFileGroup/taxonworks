@@ -722,6 +722,17 @@ module Queries
 
         query_params = n.first.last
 
+        # The nested filter does not get this filter's project scope: it sets its own
+        # from `query_params`, else Current.project_id. So when this filter is built
+        # with another project, or with `project_id: false` (all projects), the nested
+        # filter is still limited to Current.project_id.
+        #
+        # If this is changed to pass the scope down, do so only when this filter's
+        # own rows are project data. Community filters (e.g. Person, Source,
+        # GeographicArea) keep a `project_id` but don't scope their rows by it
+        # (`project_id_facet` is nil). Passing their `project_id: false` down would run
+        # nested project-data filters, e.g. a `collection_object_query`, across all
+        # projects.
         q = FILTER_QUERIES[query_name].safe_constantize.new(query_params)
 
         # assign to @<model>_query
