@@ -626,6 +626,12 @@ describe Queries::CollectionObject::Filter, type: :model, group: [:geo, :collect
       expect(query.all.pluck(:id)).to contain_exactly(s.id)
     end
 
+    specify 'project_id: false keeps collection objects without a collecting event' do
+      s = Specimen.create!
+      q = Queries::CollectionObject::Filter.new(project_id: false, collection_object_id: [s.id, co1.id])
+      expect(q.all.pluck(:id)).to contain_exactly(s.id, co1.id)
+    end
+
     specify '#georeferencer_id' do
       p = FactoryBot.create(:valid_person)
       g = FactoryBot.create(:valid_georeference)

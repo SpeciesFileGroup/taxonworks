@@ -308,9 +308,10 @@ module Queries
         # Only CollectingEvent fields are permitted, for advanced nesting (e.g. tags on CEs), use collecting_event_query
         collecting_event_params = ::Queries::CollectingEvent::Filter.base_params + Queries::Concerns::DateRanges.params
 
-        # project_id is handled during use
+        # Shares this filter's project scope, including none (`project_id: false`).
         @base_collecting_event_query = ::Queries::CollectingEvent::Filter.new(
           params.select{ |a, b| collecting_event_params.include?(a) } # maintain this to avoid sub query initialization for now
+            .merge(project_id: project_id.presence || false)
         )
 
         @biological_association_id = params[:biological_association_id]
@@ -800,7 +801,7 @@ module Queries
 
       def base_collecting_event_query_facet
         return nil if
-          base_collecting_event_query.only_project?
+          base_collecting_event_query.only_project_or_less?
 
         s = 'WITH query_ce_base_co AS (' + base_collecting_event_query.all.select(:id).to_sql + ') ' +
           ::CollectionObject
