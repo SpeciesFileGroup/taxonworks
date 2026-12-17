@@ -377,6 +377,15 @@ module Queries
       [@project_id].flatten.compact
     end
 
+    # Pass as `project_id:` to a filter built inside this one, so it gets this
+    # filter's project scope. Without it the inner filter falls back to
+    # `Current.project_id`, narrowing an all-projects search to one project.
+    # A blank `project_id` falls back too, so no scope goes as `false`.
+    # @return [Array, false]
+    def sub_filter_project_id
+      project_id.presence || false
+    end
+
     def recent_target
       return :updated_at if @recent_target.blank?
       r = @recent_target.to_s.downcase.to_sym

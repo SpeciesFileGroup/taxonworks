@@ -147,7 +147,7 @@ module Queries
         # Shares this filter's project scope, including none (`project_id: false`).
         @base_collecting_event_query = ::Queries::CollectingEvent::Filter.new(
           params.select{ |a, b| collecting_event_params.include?(a) } # maintain this to avoid sub query initialization for now
-            .merge(project_id: project_id.presence || false)
+            .merge(project_id: sub_filter_project_id)
         )
 
         @biological_association_id = params[:biological_association_id]

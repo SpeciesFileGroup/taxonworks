@@ -134,7 +134,7 @@ module Queries
       def dwc_occurrences_from(klasses, **filter_params)
         queries = klasses.map do |klass|
           q = "::Queries::#{klass.name}::Filter".constantize.new(
-            filter_params.merge(project_id: project_id.presence || false)
+            filter_params.merge(project_id: sub_filter_project_id)
           ).all
 
           ::DwcOccurrence.where(
