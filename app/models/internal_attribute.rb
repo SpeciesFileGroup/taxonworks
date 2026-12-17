@@ -16,7 +16,9 @@ class InternalAttribute < DataAttribute
   validates_uniqueness_of :value, scope: [:attribute_subject_id, :attribute_subject_type, :controlled_vocabulary_term_id, :project_id]
 
   def dwc_occurrences
-    return attribute_subject.dwc_occurrences_for_internal_attribute(predicate) if attribute_subject_type == 'Georeference'
+    if attribute_subject_type == 'Georeference'
+      return attribute_subject&.dwc_occurrences_for_internal_attribute(predicate) || ::DwcOccurrence.none
+    end
 
     if DWC_ATTRIBUTE_URIS.values.flatten.include?(predicate&.uri)
       # TODO: probably use some generic interface here
