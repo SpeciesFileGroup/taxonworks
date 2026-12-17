@@ -127,12 +127,15 @@ module Queries
       end
 
       # @param klasses [Array] occurrence classes, each with a `Queries::<Class>::Filter`
-      # @param filter_params [Hash] params for each of those filters
+      # @param filter_params [Hash] params for each of those filters, which
+      #   also get this filter's project scope, including none (`project_id: false`)
       # @return [Scope]
       #   DwcOccurrences of the `klasses` records the filters match
       def dwc_occurrences_from(klasses, **filter_params)
         queries = klasses.map do |klass|
-          q = "::Queries::#{klass.name}::Filter".constantize.new(filter_params).all
+          q = "::Queries::#{klass.name}::Filter".constantize.new(
+            filter_params.merge(project_id: project_id.presence || false)
+          ).all
 
           ::DwcOccurrence.where(
             dwc_occurrence_object_type: klass.name,
