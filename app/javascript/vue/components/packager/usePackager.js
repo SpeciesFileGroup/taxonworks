@@ -82,13 +82,25 @@ export function usePackager({
     loadPreview(params)
   }
 
+  // ISO 8601 basic format in the browser's local time, e.g. 20261216T143052
+  function localTimestamp() {
+    const now = new Date()
+    const pad = (n) => String(n).padStart(2, '0')
+
+    return (
+      `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}` +
+      `T${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`
+    )
+  }
+
   function downloadGroup(index) {
     createAndSubmitForm({
       action: downloadUrl,
       data: {
         ...(filterParams.value || {}),
         group: index,
-        max_mb: maxMb.value
+        max_mb: maxMb.value,
+        client_timestamp: localTimestamp()
       },
       openTab: true,
       openTabStrategy: 'target'

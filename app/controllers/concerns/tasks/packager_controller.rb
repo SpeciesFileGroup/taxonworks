@@ -26,11 +26,6 @@ module Tasks
       (mb * 1_000_000).to_i
     end
 
-    def build_zip_filename(prefix, index, total)
-      date = Time.zone.today.strftime('%-m_%-d_%y')
-      Zaru.sanitize!("#{prefix}-#{date}-#{index}_of_#{total}.zip").gsub(' ', '_')
-    end
-
     def download_packager(packager:, group_index:, empty_message:, filename_prefix:, entry_selector: nil)
       render json: { error: empty_message }, status: :unprocessable_content and return if @query_params.blank?
       render json: { error: 'Invalid group index.' }, status: :bad_request and return if group_index < 0
@@ -50,7 +45,12 @@ module Tasks
 
       render json: { error: 'No files available for this package.' }, status: :unprocessable_content and return if entries.empty?
 
-      filename = build_zip_filename(filename_prefix, group_index + 1, groups.length)
+      filename = Export::Packagers::ZipFilename.build(
+        prefix: filename_prefix,
+        index: group_index + 1,
+        total: groups.length,
+        client_timestamp: params[:client_timestamp]
+      )
       response.headers['Content-Disposition'] = "attachment; filename=\"#{filename}\""
       packager.stream(entries: entries, zip_streamer: method(:zip_tricks_stream), group_index: group_index)
     end
