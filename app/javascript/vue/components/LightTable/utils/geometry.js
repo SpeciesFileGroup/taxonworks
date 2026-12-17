@@ -130,3 +130,82 @@ export function visibleGridStep(size, zoom) {
 
   return step
 }
+
+export const MIN_ITEM_SCALE = 0.05
+
+const HANDLE_SIGNS = {
+  tl: [-1, -1],
+  t: [0, -1],
+  tr: [1, -1],
+  r: [1, 0],
+  br: [1, 1],
+  b: [0, 1],
+  bl: [-1, 1],
+  l: [-1, 0]
+}
+
+function isRightAngle(degrees) {
+  const remainder = ((degrees % 90) + 90) % 90
+
+  return remainder < 0.01 || remainder > 89.99
+}
+
+function snappedScale(anchor, perScale, scale, gridSize) {
+  const candidates = ['x', 'y']
+    .filter((axis) => Math.abs(perScale[axis]) > 1e-9)
+    .map(
+      (axis) =>
+        (snapToGrid(anchor[axis] + perScale[axis] * scale, gridSize) -
+          anchor[axis]) /
+        perScale[axis]
+    )
+    .filter((candidate) => candidate >= MIN_ITEM_SCALE)
+
+  if (!candidates.length) return scale
+
+  return candidates.reduce((best, candidate) =>
+    Math.abs(candidate - scale) < Math.abs(best - scale) ? candidate : best
+  )
+}
+
+export function resizeFromHandle(
+  item,
+  handle,
+  point,
+  { fromCenter = false, gridSize = 0 } = {}
+) {
+  const [sx, sy] = HANDLE_SIGNS[handle]
+  const rad = (item.rotation * Math.PI) / 180
+  const cos = Math.cos(rad)
+  const sin = Math.sin(rad)
+  const toWorld = (lx, ly) => ({
+    x: lx * cos - ly * sin,
+    y: lx * sin + ly * cos
+  })
+  const reach = fromCenter ? 0.5 : 1
+  const localDiagonal = { x: sx * item.w * reach, y: sy * item.h * reach }
+  const offset = fromCenter
+    ? { x: 0, y: 0 }
+    : toWorld(-localDiagonal.x * item.scale / 2, -localDiagonal.y * item.scale / 2)
+  const anchor = { x: item.x + offset.x, y: item.y + offset.y }
+  const perScale = toWorld(localDiagonal.x, localDiagonal.y)
+  const pointer = { x: point.x - anchor.x, y: point.y - anchor.y }
+
+  let scale =
+    (pointer.x * perScale.x + pointer.y * perScale.y) /
+    (perScale.x ** 2 + perScale.y ** 2)
+
+  if (gridSize > 0 && isRightAngle(item.rotation)) {
+    scale = snappedScale(anchor, perScale, scale, gridSize)
+  }
+
+  scale = Math.max(MIN_ITEM_SCALE, scale)
+
+  if (fromCenter) return { scale, x: item.x, y: item.y }
+
+  return {
+    scale,
+    x: anchor.x + (perScale.x * scale) / 2,
+    y: anchor.y + (perScale.y * scale) / 2
+  }
+}

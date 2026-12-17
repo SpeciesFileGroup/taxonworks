@@ -111,12 +111,17 @@ function addShortcutsDescription() {
   )
   TW.workbench.keyboard.createLegend(
     'alt',
-    'Hold while dragging to move freely when snap to grid is on',
+    'Hold while dragging to move freely when snap to grid is on, or while resizing to resize from the center',
     TASK
   )
   TW.workbench.keyboard.createLegend(
     'shift',
     'Hold while rotating to rotate in 15° steps',
+    TASK
+  )
+  TW.workbench.keyboard.createLegend(
+    'ctrl',
+    'Hold while resizing to resize freely when snap to grid is on',
     TASK
   )
 }

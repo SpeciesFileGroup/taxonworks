@@ -84,7 +84,8 @@ const surfaceStyle = computed(() => {
 
   return {
     transform: `translate(${vp.panX}px, ${vp.panY}px) scale(${vp.zoom})`,
-    transformOrigin: '0 0'
+    transformOrigin: '0 0',
+    '--lt-zoom': vp.zoom
   }
 })
 
@@ -257,7 +258,7 @@ defineExpose({
 
 .lt-canvas__marquee {
   position: absolute;
-  border: 1px dashed var(--color-primary);
+  border: calc(1px / var(--lt-zoom, 1)) dashed var(--color-primary);
   background: color-mix(in srgb, var(--color-primary) 10%, transparent);
   pointer-events: none;
 }

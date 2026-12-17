@@ -73,12 +73,12 @@
         @pointerdown="onRotatePointerDown"
       />
       <div
-        v-for="corner in CORNERS"
-        :key="corner"
+        v-for="handle in HANDLES"
+        :key="handle"
         class="lt-handle lt-handle--scale"
-        :class="`lt-handle--${corner}`"
+        :class="`lt-handle--${handle}`"
         title="Scale"
-        @pointerdown="onScalePointerDown"
+        @pointerdown="(e) => onScalePointerDown(e, handle)"
       />
     </template>
   </div>
@@ -89,9 +89,9 @@ import { inject, computed, ref, nextTick, watch } from 'vue'
 import { usePointerDrag } from '../composables/usePointerDrag.js'
 import { MAX_ITEM_WIDTH } from '../composables/useLightTable.js'
 import { clipPathShapes } from '../utils/svg.js'
-import { fitSize, snapAngle } from '../utils/geometry.js'
+import { fitSize, resizeFromHandle, snapAngle } from '../utils/geometry.js'
 
-const CORNERS = ['tl', 'tr', 'bl', 'br']
+const HANDLES = ['tl', 't', 'tr', 'r', 'br', 'b', 'bl', 'l']
 
 const props = defineProps({
   item: {
@@ -226,30 +226,32 @@ function onRotatePointerDown(event) {
 
 let scaleStart = null
 const startScale = usePointerDrag({
-  onStart({ event }) {
-    const c = itemCenterClient()
-    scaleStart = {
-      dist: Math.hypot(event.clientX - c.x, event.clientY - c.y),
-      scale: props.item.scale
-    }
-  },
   onMove({ event }) {
     if (!scaleStart) return
-    const c = itemCenterClient()
-    const dist = Math.hypot(event.clientX - c.x, event.clientY - c.y)
-    const factor = dist / Math.max(1, scaleStart.dist)
+    const point = lightTable.viewport.screenToCanvas(
+      event.clientX,
+      event.clientY,
+      getCanvasRect()
+    )
+    const snap = lightTable.grid.snap && !(event.ctrlKey || event.metaKey)
 
-    lightTable.transformItem(props.item.id, {
-      scale: Math.max(0.05, scaleStart.scale * factor)
-    })
+    lightTable.transformItem(
+      props.item.id,
+      resizeFromHandle(scaleStart.item, scaleStart.handle, point, {
+        fromCenter: event.altKey,
+        gridSize: snap ? lightTable.grid.size : 0
+      })
+    )
   },
   onEnd() {
     scaleStart = null
   }
 })
 
-function onScalePointerDown(event) {
+function onScalePointerDown(event, handle) {
   event.stopPropagation()
+  const { x, y, w, h, scale, rotation } = props.item
+  scaleStart = { handle, item: { x, y, w, h, scale, rotation } }
   startScale(event)
 }
 
@@ -298,6 +300,8 @@ function onImgLoad(e) {
 
 <style scoped>
 .lt-item {
+  --lt-px: calc(1px / var(--lt-zoom, 1));
+
   position: absolute;
   left: 0;
   top: 0;
@@ -313,8 +317,8 @@ function onImgLoad(e) {
 }
 
 .lt-item--selected {
-  outline: 2px solid var(--lt-selection, var(--color-primary));
-  outline-offset: 2px;
+  outline: calc(2 * var(--lt-px)) solid var(--lt-selection, var(--color-primary));
+  outline-offset: calc(2 * var(--lt-px));
 }
 
 .lt-item__media {
@@ -329,11 +333,11 @@ function onImgLoad(e) {
   position: absolute;
   z-index: 1;
   box-sizing: border-box;
-  width: 12px;
-  height: 12px;
+  width: calc(12 * var(--lt-px));
+  height: calc(12 * var(--lt-px));
   background: var(--bg-foreground);
-  border: 2px solid var(--lt-selection, var(--color-primary));
-  border-radius: 2px;
+  border: calc(2 * var(--lt-px)) solid var(--lt-selection, var(--color-primary));
+  border-radius: calc(2 * var(--lt-px));
 }
 
 .lt-handle--scale {
@@ -341,30 +345,60 @@ function onImgLoad(e) {
 }
 
 .lt-handle--tl {
-  left: -6px;
-  top: -6px;
+  left: calc(-6 * var(--lt-px));
+  top: calc(-6 * var(--lt-px));
 }
 
 .lt-handle--tr {
-  right: -6px;
-  top: -6px;
+  right: calc(-6 * var(--lt-px));
+  top: calc(-6 * var(--lt-px));
   cursor: nesw-resize;
 }
 
 .lt-handle--bl {
-  left: -6px;
-  bottom: -6px;
+  left: calc(-6 * var(--lt-px));
+  bottom: calc(-6 * var(--lt-px));
   cursor: nesw-resize;
 }
 
 .lt-handle--br {
-  right: -6px;
-  bottom: -6px;
+  right: calc(-6 * var(--lt-px));
+  bottom: calc(-6 * var(--lt-px));
+}
+
+.lt-handle--t,
+.lt-handle--b {
+  left: 50%;
+  transform: translateX(-50%);
+  cursor: ns-resize;
+}
+
+.lt-handle--t {
+  top: calc(-6 * var(--lt-px));
+}
+
+.lt-handle--b {
+  bottom: calc(-6 * var(--lt-px));
+}
+
+.lt-handle--l,
+.lt-handle--r {
+  top: 50%;
+  transform: translateY(-50%);
+  cursor: ew-resize;
+}
+
+.lt-handle--l {
+  left: calc(-6 * var(--lt-px));
+}
+
+.lt-handle--r {
+  right: calc(-6 * var(--lt-px));
 }
 
 .lt-handle--rotate {
   left: 50%;
-  top: -28px;
+  top: calc(-28 * var(--lt-px));
   transform: translateX(-50%);
   border-radius: 50%;
   cursor: alias;
@@ -375,8 +409,8 @@ function onImgLoad(e) {
   position: absolute;
   left: 50%;
   top: 100%;
-  width: 1px;
-  height: 16px;
+  width: var(--lt-px);
+  height: calc(16 * var(--lt-px));
   background: var(--lt-selection, var(--color-primary));
 }
 
