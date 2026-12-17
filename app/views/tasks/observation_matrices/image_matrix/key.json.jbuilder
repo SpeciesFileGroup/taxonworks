@@ -23,11 +23,14 @@ json.image_hash do
       json.image do
         i = data[:image]
 
-        json.extract! i, :id, :image_file_file_name, :image_file_file_size, :image_file_content_type, :user_file_name, :height, :width
+        json.extract! i, :id, :user_file_name, :height, :width
+        json.image_file_file_name i.image_file.filename.to_s
+        json.image_file_file_size i.image_file.byte_size
+        json.image_file_content_type i.image_file.content_type
         json.global_id i.to_global_id.to_s
-        json.original_url i.image_file.url
-        json.medium_url i.image_file.url(:medium)
-        json.thumb_url i.image_file.url(:thumb)
+        json.original_url image_file_path(i)
+        json.medium_url image_file_path(i, :medium)
+        json.thumb_url image_file_path(i, :thumb)
         json.original_png original_as_scaled_png_via_api(i, api: false)
       end
 

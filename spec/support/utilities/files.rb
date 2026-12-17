@@ -48,6 +48,18 @@ module Spec
           b.path
         end
 
+        # Format is taken from the file_name extension (e.g. .jpg, .jp2).
+        # @param orientation [Integer, nil] EXIF Orientation to record (JPEG), e.g. 6 = rotate 90 CW to display
+        # @return [String] path to the generated image
+        def self.generate_vips_image(file_name: 'i.jpg', path: Rails.configuration.x.test_tmp_file_dir, x: 40, y: 20, orientation: nil)
+          require 'vips'
+          f = File.join(path, file_name)
+          img = Vips::Image.xyz(x, y).extract_band(0).cast(:uchar).bandjoin([Vips::Image.black(x, y)] * 2)
+          img = img.mutate { |m| m.set_type!(GObject::GINT_TYPE, 'orientation', orientation) } if orientation
+          img.write_to_file(f)
+          f
+        end
+
       end
     end
   end

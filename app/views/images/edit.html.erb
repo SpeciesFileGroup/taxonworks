@@ -3,7 +3,7 @@
     <span>Editing image</span><%= link_to 'Show', @image, data: {icon: "show"}, "class" => "small-icon" %>
   </div>
   <div class="content">
-    <%= image_tag(@image.image_file.url(:medium)) %>
+    <%= image_tag(image_file_path(@image, :medium)) %>
     <p><%= @image.width %> x <%= @image.height %> px</p>
 
     <%= form_for(@image) do |f| %>

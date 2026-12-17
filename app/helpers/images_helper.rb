@@ -2,9 +2,29 @@ module ImagesHelper
 
   # !! Rails already provides image_tag, i.e. it is not required here.
 
+  # @param size [Symbol] :original, :medium, :thumb
+  # @return [String] path to the image file, authorized by the session
+  def image_file_path(image, size = :original)
+    file_image_path(image, size: image_file_size_param(size))
+  end
+
+  # @param size [Symbol] :original, :medium, :thumb
+  # @return [String] full url to the image file, authorized by the session
+  def image_file_url(image, size = :original)
+    file_image_url(image, size: image_file_size_param(size))
+  end
+
+  # A token-authorized (API) url for use outside the app, e.g. in exports.
+  # Browsers can't display TIFFs, those get the (jpg) medium variant.
+  # @return [String] a short url
+  def image_export_url(image)
+    size = image.image_file.content_type == 'image/tiff' ? :medium : nil
+    Shared::Api.image_link(image, size:, raise_on_no_token: false)
+  end
+
   def image_link(image, size: :thumb)
     return nil if image.nil?
-    link_to(image_tag(image.image_file.url(size)), image)
+    link_to(image_tag(image_file_path(image, size)), image)
   end
 
   def images_search_form
@@ -39,15 +59,16 @@ module ImagesHelper
 
   # Return a ShortenedUrl to the original file image
   # @param image [Image, Integer]
+  # @param api [Boolean] true - authorized by the project token (in the url), false - by the session
   def image_short_url(image, api: true)
     if !image.kind_of?(::Image) && (Integer(image) rescue false)
       image = ::Image.find(image)
     end
 
     if api
-      short_url( api_v1_images_file_sha_url( sha: image.image_file_fingerprint ) )
+      Shared::Api.image_link(image, raise_on_no_token: false)
     else
-      short_url( image.image_file.url(:original) )
+      short_url( image_file_url(image) )
     end
   end
 
@@ -60,7 +81,7 @@ module ImagesHelper
   def image_autocomplete_tag(image)
     content_tag(:figure) do
       (
-        image_tag(image.image_file.url(:thumb)) +
+        image_tag(image_file_path(image, :thumb)) +
         content_tag(:caption, "id:#{image.id}", class: ['feedback', 'feedback-primary', 'feedback-thin'])
       ).html_safe
     end
@@ -70,18 +91,18 @@ module ImagesHelper
     if object.depictions.any?
       object.depictions.collect{|a|
         content_tag(:div)  do
-          link_to( depiction_tag(a, size: :medium), a.image.image_file.url())
+          link_to( depiction_tag(a, size: :medium), image_file_path(a.image))
         end
       }.join.html_safe
     end
   end
 
   def image_display_url(image)
-    case image.image_file_content_type
+    case image.image_file.content_type
     when 'image/tiff'
       "/images/#{image.id}/extract/0/0/#{image.width}/#{image.height}"
     else
-      root_url + image.image_file.url[1..-1]
+      image_file_url(image)
     end
   end
 
@@ -118,9 +139,9 @@ module ImagesHelper
     images.values.each do |i|
       p = {
         original_png: original_as_scaled_png_via_api(i, api:),
-        content_type: i.image_file_content_type,
-        thumb: short_url(i.image_file.url(:thumb)),
-        medium: short_url(i.image_file.url(:medium)),
+        content_type: i.image_file.content_type,
+        thumb: image_inventory_url(i, :thumb, api:),
+        medium: image_inventory_url(i, :medium, api:),
         depictions: []
       }
 
@@ -171,4 +192,13 @@ module ImagesHelper
     }
   end
 
+  private
+
+  def image_file_size_param(size)
+    size.to_sym == :original ? nil : size
+  end
+
+  def image_inventory_url(image, size, api:)
+    api ? Shared::Api.image_link(image, size:, raise_on_no_token: false) : image_file_url(image, size)
+  end
 end

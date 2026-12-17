@@ -40,8 +40,7 @@ module Export
 
       def file_available?(image)
         @file_available_cache.fetch(image.id) do
-          path = image.image_file.path
-          @file_available_cache[image.id] = path.present? && File.exist?(path)
+          @file_available_cache[image.id] = image.image_file_available?
         end
       end
 
@@ -49,8 +48,8 @@ module Export
         Export::ZipStreamer.new.stream(
           entries: entries,
           zip_streamer: zip_streamer,
-          file_path: ->(img) { file_path(img) },
-          file_name: ->(img) { img.image_file_file_name },
+          file_stream: ->(img, sink) { stream_file(img, sink) },
+          file_name: ->(img) { img.image_file.filename.to_s },
           entry_id: ->(img) { img.id },
           logger_prefix: 'Images packager',
           on_entry: method(:add_manifest_row),
@@ -65,6 +64,7 @@ module Export
       def images_for_query
         Image.where(project_id: project_id)
           .where(id: image_ids)
+          .with_attached_image_file
           .order(:id)
       end
 
@@ -73,7 +73,7 @@ module Export
           items: images.to_a,
           max_bytes: max_bytes,
           size_extractor: ->(image) {
-            file_available?(image) ? image.image_file_file_size.to_i : 0
+            file_available?(image) ? image.image_file.byte_size : 0
           }
         )
       end
@@ -84,13 +84,13 @@ module Export
             id: image.id,
             index: index,
             group_index: group_map[image.id],
-            size: image.image_file_file_size.to_i,
-            name: image.image_file_file_name,
-            content_type: image.image_file_content_type,
+            size: image.image_file.byte_size,
+            name: image.image_file.filename.to_s,
+            content_type: image.image_file.content_type,
             width: image.width,
             height: image.height,
-            url: image.image_file.url(:original, false),
-            thumb_url: image.image_file.url(:thumb, false),
+            url: Rails.application.routes.url_helpers.file_image_path(image),
+            thumb_url: Rails.application.routes.url_helpers.file_image_path(image, size: :thumb),
             available: file_available?(image)
           }
         end
@@ -101,24 +101,23 @@ module Export
           available_images = group.select { |image| file_available?(image) }
           {
             index:,
-            size: available_images.sum { |image| image.image_file_file_size.to_i },
+            size: available_images.sum { |image| image.image_file.byte_size },
             image_ids: group.map(&:id),
             available_count: available_images.length
           }
         end
       end
 
-      def file_path(image)
-        path = image.image_file.path
-        return path if path.present? && File.exist?(path)
-        nil
+      def stream_file(image, sink)
+        raise "File missing for image #{image.id}" if !file_available?(image)
+        image.image_file.download { |chunk| sink.write(chunk) }
       end
 
       def add_manifest_row(image, name, rows)
         rows << [
           image.id,
           name,
-          image.image_file_file_size.to_i,
+          image.image_file.byte_size,
           image.width,
           image.height
         ]

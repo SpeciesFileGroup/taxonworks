@@ -21,16 +21,11 @@ module ObservationMatrices::Export::NexmlHelper
                 if cs.depictions.load.any?
                   xml.state(id: "cs#{cs.id}", label: cs.target_name(:key, nil), symbol: "#{i}") do
                     cs.depictions.each do |d|
-                      img = d.image
-                      if img.image_file_content_type == 'image/tiff'
-                        href = img.image_file.url(:medium)
-                      else
-                        href = img.image_file.url(:original)
-                      end
+                      href = image_export_url(d.image)
                       xml.meta(
                         'xsi:type' => 'ResourceMeta',
                         'rel' => 'foaf:depiction',
-                        'href' => short_url(href), # see app/helpers/images_helper.rb
+                        'href' => href, # see app/helpers/images_helper.rb
                         'label' => c.target_name(:description, nil) + ' ' + cs.target_name(:description, nil)
                       )
                     end
@@ -224,16 +219,12 @@ module ObservationMatrices::Export::NexmlHelper
                 lbl.push(attribution_nexml_label(img_attr)) unless img_attr.nil?
                 lbl = lbl.compact.join('; ')
 
-                if im.image_hash[depiction[:image_id]][:image_file_content_type] == 'image/tiff'
-                  href = im.image_hash[depiction[:image_id]][:medium_url]
-                else
-                  href = im.image_hash[depiction[:image_id]][:original_url]
-                end
+                href = image_export_url(im.image_hash[depiction[:image_id]][:image])
                 xml.meta(
                   'xsi:type' => 'ResourceMeta',
                   'rel' => 'foaf:depiction',
                   'about' => "row_#{r.id}",
-                  'href' => short_url(href),
+                  'href' => href,
                   'label' => lbl
                   #'object' => object[1][:object].otu_name,
                   #'label' => descriptors[index][:name], ###
@@ -253,6 +244,7 @@ module ObservationMatrices::Export::NexmlHelper
                 'xsi:type' => 'ResourceMeta',
                 'rel' => 'foaf:depiction',
                 'about' => "row_#{r.id}",
+                # TODO: `image_file.url` is the Paperclip API, convert to Active Storage
                 'href' => short_url(d.image.image_file.url),  #  root_url + im.image_hash[depiction[:image_id]][:original],
                 # 'object' => observation_matrix_row_label_nexml(r), # label_for_otu(o) #  o.otu.otu_name, #  object[1][:object].otu_name,  -- redundant with label=""
                 'description' => dscr, #  descriptors[index][:name],
@@ -343,17 +335,12 @@ module ObservationMatrices::Export::NexmlHelper
           label:  "Character state depictions for matrix #{m.name}"
         ) do
           ::Depiction.joins(image: [:character_states]).merge(m.character_states).each do |d|
-            img = d.image
-            if img.image_file_content_type == 'image/tiff'
-              href = img.image_file.url(:medium)
-            else
-              href = img.image_file.url(:original)
-            end
+            href = image_export_url(d.image)
             xml.meta(
               'xsi:type' => 'ResourceMeta',
               'rel' => 'foaf:depiction',
               'about' => "cs#{d.depiction_object_id}",
-              'href' => short_url(href)
+              'href' => href
             )
           end
         end

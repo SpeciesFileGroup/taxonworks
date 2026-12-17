@@ -5,7 +5,7 @@
 
 <p>
   <strong>Image:</strong>
-  <%= link_to( depiction_tag(@depiction, size: :medium), @depiction.image.image_file.url ) %>
+  <%= link_to( depiction_tag(@depiction, size: :medium), image_file_path(@depiction.image) ) %>
 </p>
 
 <p>

@@ -19,13 +19,13 @@
   <tbody>
   <% @images.each do |image| %>
       <%= content_tag(:tr, class: :contextMenuCells) do -%>
-        <td><%= image_tag(image.image_file.url(:thumb)) -%> </td>
+        <td><%= image_tag(image_file_path(image, :thumb)) -%> </td>
         <td><%= image.user_file_name %></td>
-        <td><%= image.image_file_content_type %></td>
+        <td><%= image.image_file.content_type %></td>
         <td><%= image.height %></td>
         <td><%= image.width %></td>
-        <td><%= image.image_file_file_size %></td>
-        <td><%= image.image_file_updated_at %></td>
+        <td><%= image.image_file.byte_size %></td>
+        <td><%= image.image_file.created_at %></td>
         <td><%= image.image_file_fingerprint %></td>
         <%= fancy_metadata_cells_tag(image) -%>
       <% end %>

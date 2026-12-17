@@ -1,21 +1,21 @@
 <p>
   <strong>Short URL to original:</strong>
-  <%= link_to(short_url(@image.image_file.url), short_url(@image.image_file.url))  -%>
+  <%= link_to(short_url(image_file_url(@image)), short_url(image_file_url(@image)))  -%>
 </p>
 
 <p>
   <strong>Short URL to web medium:</strong>
-  <%= link_to(short_url(@image.image_file.url(:medium)), short_url(@image.image_file.url(:medium)))  -%>
+  <%= link_to(short_url(image_file_url(@image, :medium)), short_url(image_file_url(@image, :medium)))  -%>
 </p>
 
 <p>
   <strong>Short URL to web thumb:</strong>
-  <%= link_to(short_url(@image.image_file.url(:thumb)), short_url(@image.image_file.url(:thumb)))  -%>
+  <%= link_to(short_url(image_file_url(@image, :thumb)), short_url(image_file_url(@image, :thumb)))  -%>
 </p>
 
 <div class="easyzoom easyzoom--overlay">
-  <a href="<%= @image.image_file.url(:medium) %>">
-    <%= image_tag(@image.image_file.url(:medium), 'class' => 'imageZoom') %>
+  <a href="<%= image_file_path(@image, :medium) %>">
+    <%= image_tag(image_file_path(@image, :medium), 'class' => 'imageZoom') %>
   </a>
 </div>
 
@@ -47,21 +47,21 @@
 
   <p>
     <strong>Image file file name:</strong>
-    <%= @image.image_file_file_name %>
+    <%= @image.image_file.filename %>
   </p>
 
   <p>
     <strong>Image file content type:</strong>
-    <%= @image.image_file_content_type %>
+    <%= @image.image_file.content_type %>
   </p>
 
   <p>
     <strong>Image file file size:</strong>
-    <%= @image.image_file_file_size %>
+    <%= @image.image_file.byte_size %>
   </p>
 
   <p>
     <strong>Image file updated at:</strong>
-    <%= @image.image_file_updated_at %>
+    <%= @image.image_file.created_at %>
   </p>
 </div>

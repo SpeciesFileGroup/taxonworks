@@ -40,6 +40,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_10_12_120000) do
     t.string "key", null: false
     t.text "metadata"
     t.string "service_name", null: false
+    t.index ["checksum"], name: "index_active_storage_blobs_on_checksum"
     t.index ["key"], name: "index_active_storage_blobs_on_key", unique: true
   end
 

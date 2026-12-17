@@ -63,7 +63,7 @@ RSpec.describe Depiction, type: :model, groups: [:images, :observation_matrix] d
 
   specify 'new depiction uses exisiting image if file is duplicate' do
     a = FactoryBot.create(:valid_image)
-    depiction.image_attributes = {image_file: a.image_file}
+    depiction.image_attributes = {image_file: a.image_file.blob}
     depiction.depiction_object = specimen
     expect(depiction.save).to be_truthy
     expect(depiction.image.reload).to eq(a)
@@ -71,7 +71,7 @@ RSpec.describe Depiction, type: :model, groups: [:images, :observation_matrix] d
   end
 
   specify 'new depiction also creates new (nested) image' do
-    depiction.image_attributes = {image_file: FactoryBot.create(:valid_image).image_file}
+    depiction.image_attributes = {image_file: FactoryBot.create(:valid_image).image_file.blob}
     depiction.depiction_object = specimen
     expect(depiction.save).to be_truthy
     expect(depiction.image.reload).to be_truthy

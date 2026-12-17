@@ -1,5 +1,5 @@
 <%= content_for :report do -%>
-  <%= content_tag(:li, link_to('Original image', @image.image_file.url)) -%>
+  <%= content_tag(:li, link_to('Original image', file_image_path(@image))) -%>
 <% end %>
 
 <%= content_for :associated do -%>
@@ -19,27 +19,6 @@
     <%= tag.ul(tag.li(link_to 'Staged image', sqed_depiction_breakdown_task_path(id: @image.sqed_depiction))) %>
     </ul>
   <% end %>
-
-<% end %>
-
-<%= content_for :additional_navigation do %>
-
-  <div class="content">
-    <em> Rotate derivatives, relative or *original* orientation.  Original image is untouched. </em>
-    <%= form_for(@image, url: rotate_image_path(@image)) do |f| %>
-      <%= f.collection_radio_buttons :rotate, %w{0 90 180 270}, :to_s, :to_i %>
-      <%= f.submit :Rotate, data: {type: :submit}, class: [:actions, 'button-submit', :button] -%>
-    <% end %>
-  </div>
-
-  <div class="content">
-    <em> Regenerate derivatives (thumb, medium). Original image is untouched. </em>
-    <%= form_for(@image, url: regenerate_derivative_image_path(@image)) do |f| %>
-      <%= f.submit :Regenerate, data: {type: :submit}, class: [:actions, 'button-submit', :button] -%>
-    <% end %>
-  </div>
-
-
 
 <% end %>
 

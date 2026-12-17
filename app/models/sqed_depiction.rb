@@ -184,7 +184,7 @@ class SqedDepiction < ApplicationRecord
   end
 
   def preprocess(force = true)
-    return true if !File.exist?(depiction.image.image_file.path(:original))
+    return true if !depiction.image.image_file_available?
     # don't rebuild if not forced and one or both cache is empty
     if !force
       if result_ocr.present? || result_boundary_coordinates.present?

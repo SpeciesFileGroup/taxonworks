@@ -120,7 +120,7 @@ module ProjectsHelper
   end
 
   def image_gb_per_year
-    gb_per_year( Image.group_by_year(:created_at, format: '%Y').sum(:image_file_file_size) )
+    gb_per_year( Image.joins(image_file_attachment: :blob).group_by_year('images.created_at', format: '%Y').sum('active_storage_blobs.byte_size') )
   end
 
   def sound_gb_per_year
@@ -160,7 +160,7 @@ module ProjectsHelper
   end
 
   def image_cumulative_gb_per_year
-    cumulative_gb_per_year(Image.group_by_year(:created_at, format: '%Y').sum(:image_file_file_size))
+    cumulative_gb_per_year(Image.joins(image_file_attachment: :blob).group_by_year('images.created_at', format: '%Y').sum('active_storage_blobs.byte_size'))
   end
 
   def sound_cumulative_gb_per_year

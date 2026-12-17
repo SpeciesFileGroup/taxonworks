@@ -9,7 +9,7 @@ module DepictionsHelper
       # depiction_svg_tag(depiction)
     else
       tag.figure style: 'margin: 0.5em; margin-left: 0; margin-right: 0;' do
-        image_tag(depiction.image.image_file.url(size)) +
+        image_tag(image_file_path(depiction.image, size)) +
           tag.figcaption(image_context_depiction_tag(depiction))
       end
     end
@@ -41,7 +41,7 @@ module DepictionsHelper
     anchor = "clip_#{depiction.id}"
     content_tag(:svg, {foo: nil, "viewBox" => depiction.svg_view_box, xmlns: "http://www.w3.org/2000/svg", 'xmlns:xlink' => "http://www.w3.org/1999/xlink"}) do
       ( content_tag('clip-path', depiction.svg_clip, id: anchor ).html_safe +
-       content_tag(:image, href: depiction.image.image_file.url, 'clip-path' => "url(##{anchor})" ).html_safe
+       content_tag(:image, href: image_file_path(depiction.image), 'clip-path' => "url(##{anchor})" ).html_safe
       ).html_safe
     end
   end
@@ -61,9 +61,9 @@ module DepictionsHelper
       caption: depiction.caption,
       figure_label: depiction.figure_label,
       position: depiction.position,
-      thumb: short_url(depiction.image.image_file.url(:thumb)),
-      medium: short_url(depiction.image.image_file.url(:medium)),
-      content_type: depiction.image.image_file_content_type,
+      thumb: Shared::Api.image_link(depiction.image, size: :thumb, raise_on_no_token: false),
+      medium: Shared::Api.image_link(depiction.image, size: :medium, raise_on_no_token: false),
+      content_type: depiction.image.image_file.content_type,
       original_png: original_as_scaled_png_via_api(depiction.image)
     }
     a
