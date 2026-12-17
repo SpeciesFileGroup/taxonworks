@@ -220,6 +220,54 @@
       >
         Reset view
       </VBtn>
+      <template v-if="!readonly">
+        <VBtn
+          variant="outline"
+          :color="lightTable.grid.snap ? 'primary' : 'default'"
+          :title="`Grid options. Snap to grid is ${lightTable.grid.snap ? 'on' : 'off'}`"
+          @click.stop="(e) => gridMenuRef.openBelow(e.currentTarget)"
+        >
+          Grid
+          <VIcon
+            class="margin-xsmall-left"
+            name="arrowDown"
+            xx-small
+          />
+        </VBtn>
+        <LightTableMenu ref="gridMenuRef">
+          <div
+            class="padding-xsmall"
+            @click.stop
+          >
+            <label
+              class="horizontal-left-content middle gap-xsmall padding-xsmall text-xs"
+              :title="`Snap moved images and ${regionsLabel} to the grid (${snapShortcut}). Hold Alt while dragging to move freely`"
+            >
+              <input
+                type="checkbox"
+                :checked="lightTable.grid.snap"
+                @change="(e) => lightTable.setGrid({ snap: e.target.checked })"
+              />
+              Snap to grid
+            </label>
+            <label
+              class="horizontal-left-content middle gap-xsmall padding-xsmall text-xs"
+              title="Grid size in pixels at 100% zoom"
+            >
+              Grid size (px)
+              <input
+                type="number"
+                class="lt-toolbar__grid-size"
+                :min="MIN_GRID_SIZE"
+                :max="MAX_GRID_SIZE"
+                step="5"
+                :value="lightTable.grid.size"
+                @change="onGridSizeChange"
+              />
+            </label>
+          </div>
+        </LightTableMenu>
+      </template>
     </LightTableToolbarGroup>
 
     <slot name="append" />
@@ -235,6 +283,7 @@ import LightTableMenu from './LightTableMenu.vue'
 import LightTableMenuItem from './LightTableMenuItem.vue'
 import LightTableSubmenu from './LightTableSubmenu.vue'
 import LightTableToolbarGroup from './LightTableToolbarGroup.vue'
+import { MAX_GRID_SIZE, MIN_GRID_SIZE } from '../utils/geometry.js'
 
 const ARRANGE_ITEMS = [
   { label: 'Bring to front', action: 'bringToFront' },
@@ -256,6 +305,7 @@ const selectionMenuRef = ref(null)
 const arrangeMenuRef = ref(null)
 const transformMenuRef = ref(null)
 const regionMenuRef = ref(null)
+const gridMenuRef = ref(null)
 
 const regionLabel = computed(() => labels.value.region.toLowerCase())
 const regionsLabel = computed(() => labels.value.regions.toLowerCase())
@@ -267,8 +317,14 @@ const hasItems = computed(() => lightTable.items.length > 0)
 const platformKey = capitalize(getPlatformKey())
 const selectAllShortcut = `${platformKey}+A`
 const invertShortcut = `${platformKey}+I`
+const snapShortcut = `${platformKey}+Shift+G`
 
 const opacity = computed(() => lightTable.selectedItems.value[0]?.opacity ?? 1)
+
+function onGridSizeChange(event) {
+  lightTable.setGrid({ size: event.target.value })
+  event.target.value = lightTable.grid.size
+}
 
 function onOpacityInput(event) {
   lightTable.setOpacity(Number(event.target.value) / 100)
@@ -296,6 +352,10 @@ function onOpacityInput(event) {
 .lt-toolbar__opacity input[type='range'] {
   width: 90px;
   cursor: pointer;
+}
+
+.lt-toolbar__grid-size {
+  width: 70px;
 }
 
 .lt-toolbar__swatch {

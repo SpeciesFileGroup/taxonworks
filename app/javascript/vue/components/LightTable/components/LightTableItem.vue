@@ -89,7 +89,7 @@ import { inject, computed, ref, nextTick, watch } from 'vue'
 import { usePointerDrag } from '../composables/usePointerDrag.js'
 import { MAX_ITEM_WIDTH } from '../composables/useLightTable.js'
 import { clipPathShapes } from '../utils/svg.js'
-import { fitSize } from '../utils/geometry.js'
+import { fitSize, snapAngle } from '../utils/geometry.js'
 
 const CORNERS = ['tl', 'tr', 'bl', 'br']
 
@@ -159,6 +159,7 @@ function itemCenterClient() {
   }
 }
 
+let bodyMove = null
 const startBody = usePointerDrag({
   onStart({ event }) {
     if (event.shiftKey || event.metaKey || event.ctrlKey) {
@@ -166,21 +167,26 @@ const startBody = usePointerDrag({
     } else if (!props.selected) {
       lightTable.selectOnly([props.item.id])
     }
-  },
-  onMove({ delta }) {
-    if (props.readonly) return
-    const zoom = lightTable.viewport.state.zoom
-    const dx = delta.x / zoom
-    const dy = delta.y / zoom
 
-    if (lightTable.selection.has(props.item.id)) {
-      lightTable.nudgeSelected(dx, dy)
-    } else {
-      lightTable.transformItem(props.item.id, {
-        x: props.item.x + dx,
-        y: props.item.y + dy
-      })
-    }
+    if (props.readonly) return
+
+    bodyMove = lightTable.beginMove({
+      itemIds: lightTable.selection.has(props.item.id)
+        ? [...lightTable.selection]
+        : [props.item.id],
+      anchorId: props.item.id
+    })
+  },
+  onMove({ event, total }) {
+    if (!bodyMove) return
+    const zoom = lightTable.viewport.state.zoom
+
+    lightTable.moveFrom(bodyMove, total.x / zoom, total.y / zoom, {
+      snap: lightTable.grid.snap && !event.altKey
+    })
+  },
+  onEnd() {
+    bodyMove = null
   }
 })
 
@@ -202,9 +208,10 @@ const startRotate = usePointerDrag({
     const c = itemCenterClient()
     const current = Math.atan2(event.clientY - c.y, event.clientX - c.x)
     const deltaDeg = ((current - rotateStart.angle) * 180) / Math.PI
+    const rotation = rotateStart.rotation + deltaDeg
 
     lightTable.transformItem(props.item.id, {
-      rotation: rotateStart.rotation + deltaDeg
+      rotation: event.shiftKey ? snapAngle(rotation) : rotation
     })
   },
   onEnd() {

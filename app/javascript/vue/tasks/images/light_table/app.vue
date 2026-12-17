@@ -104,6 +104,21 @@ function addShortcutsDescription() {
     'Invert selection',
     TASK
   )
+  TW.workbench.keyboard.createLegend(
+    `${getPlatformKey()}+shift+g`,
+    'Toggle snap to grid',
+    TASK
+  )
+  TW.workbench.keyboard.createLegend(
+    'alt',
+    'Hold while dragging to move freely when snap to grid is on',
+    TASK
+  )
+  TW.workbench.keyboard.createLegend(
+    'shift',
+    'Hold while rotating to rotate in 15° steps',
+    TASK
+  )
 }
 
 onBeforeMount(async () => {

@@ -90,10 +90,21 @@ const style = computed(() => ({
   '--lt-region-header-h': `${REGION_HEADER_H}px`
 }))
 
+let regionMove = null
 const startMove = usePointerDrag({
-  onMove({ delta }) {
+  onStart() {
+    regionMove = lightTable.beginMove({ regionId: props.region.id })
+  },
+  onMove({ event, total }) {
+    if (!regionMove) return
     const zoom = lightTable.viewport.state.zoom
-    lightTable.moveRegion(props.region.id, delta.x / zoom, delta.y / zoom)
+
+    lightTable.moveFrom(regionMove, total.x / zoom, total.y / zoom, {
+      snap: lightTable.grid.snap && !event.altKey
+    })
+  },
+  onEnd() {
+    regionMove = null
   }
 })
 

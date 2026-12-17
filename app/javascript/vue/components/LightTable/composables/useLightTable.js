@@ -1,8 +1,10 @@
 import { reactive, computed, ref } from 'vue'
 import { useViewport } from './useViewport.js'
 import {
+  DEFAULT_GRID_SIZE,
   REGION_HEADER_H,
   REGION_PAD,
+  clampGridSize,
   fitSize,
   gridDimsForCount,
   itemAABB,
@@ -10,6 +12,7 @@ import {
   itemMediaWidth,
   pointInArea,
   regionAreaFor,
+  snappedOffset,
   unionBounds
 } from '../utils/geometry.js'
 import { parseViewBox } from '../utils/svg.js'
@@ -112,6 +115,7 @@ export function useLightTable() {
   const items = reactive([])
   const selection = reactive(new Set())
   const regions = reactive([])
+  const grid = reactive({ snap: false, size: DEFAULT_GRID_SIZE })
 
   const editRequest = ref(null)
 
@@ -272,6 +276,50 @@ export function useLightTable() {
         it.y += dy
       }
     })
+  }
+
+  function setGrid({ snap, size } = {}) {
+    if (snap !== undefined) grid.snap = !!snap
+    if (size !== undefined) grid.size = clampGridSize(size)
+  }
+
+  function beginMove({ itemIds = [], anchorId = null, regionId = null } = {}) {
+    const region = regionId ? findRegionById(regionId) : null
+    const list = [
+      ...new Set([
+        ...itemIds.map(findById).filter(Boolean),
+        ...(region ? membersOfRegion(region.id) : [])
+      ])
+    ]
+    const anchorItem = anchorId ? findById(anchorId) : null
+    const anchor = region
+      ? regionArea(region.id)
+      : anchorItem
+        ? itemAABB(anchorItem)
+        : unionBounds(list.map(itemAABB))
+
+    return {
+      anchor: anchor && { x: anchor.x, y: anchor.y },
+      region: region && { target: region, x: region.x, y: region.y },
+      items: list.map((it) => ({ target: it, x: it.x, y: it.y }))
+    }
+  }
+
+  function moveFrom(move, dx, dy, { snap = grid.snap } = {}) {
+    const offset =
+      snap && move.anchor
+        ? snappedOffset(move.anchor, dx, dy, grid.size)
+        : { x: dx, y: dy }
+
+    move.items.forEach(({ target, x, y }) => {
+      target.x = x + offset.x
+      target.y = y + offset.y
+    })
+
+    if (move.region) {
+      move.region.target.x = move.region.x + offset.x
+      move.region.target.y = move.region.y + offset.y
+    }
   }
 
   function bringToFront(ids = [...selection]) {
@@ -779,6 +827,10 @@ export function useLightTable() {
     selection,
     selectedItems,
     regions,
+    grid,
+    setGrid,
+    beginMove,
+    moveFrom,
     load,
     addItems,
     removeItems,

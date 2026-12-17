@@ -4,6 +4,11 @@ export const REGION_HEADER_H = 26
 export const REGION_PAD = 20
 export const REGION_EMPTY_W = 320
 export const REGION_EMPTY_H = 240
+export const DEFAULT_GRID_SIZE = 40
+export const MIN_GRID_SIZE = 5
+export const MAX_GRID_SIZE = 400
+export const ROTATION_SNAP_STEP = 15
+const MIN_VISIBLE_GRID_PIXELS = 8
 
 export function itemAABB(item) {
   const w = item.w * item.scale
@@ -93,4 +98,35 @@ export function itemCanvasPixelsPerUnit(item) {
   if (!item.pixelsPerUnit || !mediaWidth) return null
 
   return (item.pixelsPerUnit * item.w * item.scale) / mediaWidth
+}
+
+export function snapToGrid(value, size) {
+  return size > 0 ? Math.round(value / size) * size : value
+}
+
+export function snappedOffset(box, dx, dy, size) {
+  return {
+    x: snapToGrid(box.x + dx, size) - box.x,
+    y: snapToGrid(box.y + dy, size) - box.y
+  }
+}
+
+export function snapAngle(degrees, step = ROTATION_SNAP_STEP) {
+  return Math.round(degrees / step) * step
+}
+
+export function clampGridSize(value) {
+  const size = Math.round(Number(value))
+
+  if (!Number.isFinite(size)) return DEFAULT_GRID_SIZE
+
+  return Math.min(MAX_GRID_SIZE, Math.max(MIN_GRID_SIZE, size))
+}
+
+export function visibleGridStep(size, zoom) {
+  let step = size
+
+  while (step * zoom < MIN_VISIBLE_GRID_PIXELS) step *= 2
+
+  return step
 }

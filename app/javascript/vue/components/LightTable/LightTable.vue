@@ -82,6 +82,7 @@ import LightTableRegionBar from './components/LightTableRegionBar.vue'
 import LightTableContextMenu from './components/LightTableContextMenu.vue'
 
 const CONTEXT_MENU_SLOTS = ['item', 'region', 'canvas']
+const GRID_STORAGE_KEY = 'lightTableGrid'
 
 const props = defineProps({
   items: {
@@ -129,6 +130,19 @@ const labels = computed(() => ({
   regions: 'Regions',
   ...props.labels
 }))
+
+function loadGridPreference() {
+  try {
+    lightTable.setGrid(JSON.parse(localStorage.getItem(GRID_STORAGE_KEY)) || {})
+  } catch {}
+}
+
+loadGridPreference()
+
+watch(
+  () => ({ ...lightTable.grid }),
+  (grid) => localStorage.setItem(GRID_STORAGE_KEY, JSON.stringify(grid))
+)
 
 provide('lightTable', lightTable)
 provide('panMode', panMode)
@@ -203,6 +217,14 @@ function onKeyDown(e) {
     lightTable.clearSelection()
   } else if (e.code === 'KeyA' && (isMac() ? e.ctrlKey : e.altKey)) {
     lightTable.selectOnly(lightTable.items.map((it) => it.id))
+    e.preventDefault()
+  } else if (
+    e.code === 'KeyG' &&
+    e.shiftKey &&
+    !props.readonly &&
+    (isMac() ? e.ctrlKey : e.altKey)
+  ) {
+    lightTable.setGrid({ snap: !lightTable.grid.snap })
     e.preventDefault()
   } else if (e.code === 'KeyI' && (isMac() ? e.ctrlKey : e.altKey)) {
     lightTable.invertSelection()

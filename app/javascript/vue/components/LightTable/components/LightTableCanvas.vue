@@ -3,6 +3,7 @@
     ref="rootEl"
     class="lt-canvas"
     :class="{ 'lt-canvas--pan': panMode }"
+    :style="gridStyle"
     @pointerdown="onBgPointerDown"
     @contextmenu="onContextMenu"
     @dragover="onDragOver"
@@ -51,6 +52,7 @@ import { inject, provide, ref, computed } from 'vue'
 import { useEventListener } from '@/composables'
 import { usePointerDrag } from '../composables/usePointerDrag.js'
 import { useMarquee } from '../composables/useMarquee.js'
+import { visibleGridStep } from '../utils/geometry.js'
 import LightTableItem from './LightTableItem.vue'
 import LightTableRegion from './LightTableRegion.vue'
 
@@ -83,6 +85,16 @@ const surfaceStyle = computed(() => {
   return {
     transform: `translate(${vp.panX}px, ${vp.panY}px) scale(${vp.zoom})`,
     transformOrigin: '0 0'
+  }
+})
+
+const gridStyle = computed(() => {
+  const vp = lightTable.viewport.state
+  const step = visibleGridStep(lightTable.grid.size, vp.zoom) * vp.zoom
+
+  return {
+    backgroundSize: `${step}px ${step}px`,
+    backgroundPosition: `${vp.panX}px ${vp.panY}px`
   }
 })
 
@@ -222,7 +234,6 @@ defineExpose({
       color-mix(in srgb, var(--border-color) 45%, transparent) 1px,
       transparent 1px
     );
-  background-size: 40px 40px;
   cursor: default;
   touch-action: none;
 }
