@@ -174,4 +174,22 @@ describe Queries::DwcOccurrence::Filter, type: :model, group: [:dwc_occurrence] 
     expect(query.all).to contain_exactly(s.dwc_occurrence)
   end
 
+  context '#otu_id' do
+    let!(:otu) { FactoryBot.create(:valid_otu) }
+    let!(:asserted_distribution) {
+      FactoryBot.create(:valid_asserted_distribution, asserted_distribution_object: otu)
+    }
+    let!(:specimen) { Specimen.create! }
+
+    before {
+      FactoryBot.create(:valid_taxon_determination, taxon_determination_object: specimen, otu:)
+      perform_enqueued_jobs
+    }
+
+    specify 'finds rows built from the OTU' do
+      expect(Queries::DwcOccurrence::Filter.new(otu_id: otu.id).all)
+        .to contain_exactly(asserted_distribution.dwc_occurrence, specimen.dwc_occurrence)
+    end
+  end
+
 end

@@ -9,16 +9,14 @@
         :item="store.otu"
         @unset="store.otu = undefined"
       />
-      <OtuPicker
+      <AutoselectPicker
         v-else
         class="full_width"
-        clear-after
-        :input-attributes="{
-          'data-locked': store.settings.lock.otu
-        }"
-        @get-item="
-          store.otu = { ...$event, label: $event.name || $event.label }
-        "
+        model="otus"
+        param="otu_id"
+        get-object
+        preferences-key="otu_for_simple_new_specimen"
+        @select="store.otu = $event"
       />
       <VLock
         class="margin-small-left"
@@ -31,7 +29,7 @@
 <script setup>
 import { useStore } from '../store/useStore'
 import { watch } from 'vue'
-import OtuPicker from '@/components/otu/otu_picker/otu_picker.vue'
+import AutoselectPicker from '@/components/ui/AutoselectPicker.vue'
 import SelectedItem from './SelectedItem.vue'
 import VLock from '@/components/ui/VLock/index.vue'
 

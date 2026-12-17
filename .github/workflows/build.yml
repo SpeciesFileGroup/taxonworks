@@ -15,6 +15,9 @@ on:
   schedule:
     - cron: '0 0 * * *'
 
+permissions:
+  contents: read
+
 jobs:
   build:
     if: |
@@ -135,3 +138,86 @@ jobs:
         TEST_WORKER: ${{ matrix.worker }}
         TEST_WORKERS: 4
       run: .github/spec_runner.sh
+
+    - name: Prepare worker coverage report
+      id: worker_coverage
+      continue-on-error: true
+      env:
+        TEST_WORKER: ${{ matrix.worker }}
+      run: |
+        if [[ -v NO_COVERAGE_REPORT ]]; then
+          exit 0
+        fi
+        if [[ ! -s coverage/coverage.xml ]]; then
+          echo "::warning::Worker ${TEST_WORKER} did not produce a coverage report."
+          exit 0
+        fi
+        cp coverage/coverage.xml "coverage/coverage-${TEST_WORKER}.xml"
+        echo "ready=true" >> "$GITHUB_OUTPUT"
+
+    - name: Save worker coverage report
+      if: steps.worker_coverage.outputs.ready == 'true'
+      continue-on-error: true
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: coverage-worker-${{ matrix.worker }}
+        path: coverage/coverage-${{ matrix.worker }}.xml
+        if-no-files-found: error
+        overwrite: true
+        retention-days: 7
+
+  coverage:
+    needs: build
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+    - name: Download worker coverage reports
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        pattern: 'coverage-worker-[0-3]'
+        path: ${{ runner.temp }}/coverage
+        merge-multiple: true
+
+    - name: Check that coverage includes every worker
+      id: reports
+      run: |
+        reports=()
+        for worker in {0..3}; do
+          report="$RUNNER_TEMP/coverage/coverage-${worker}.xml"
+          if [[ -f "$report" && ! -L "$report" && -s "$report" ]]; then
+            reports+=("$report")
+          fi
+        done
+        if [[ ${#reports[@]} -eq 0 ]]; then
+          echo "No worker coverage reports to upload."
+        elif [[ ${#reports[@]} -ne 4 ]]; then
+          echo "::warning::Only ${#reports[@]} of 4 worker reports are available. Skipping coverage upload."
+        else
+          (IFS=,; echo "files=${reports[*]}") >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Check out source for Codecov's file list
+      if: steps.reports.outputs.files != ''
+      uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      with:
+        fetch-depth: 2
+        persist-credentials: false
+
+    - name: Upload coverage to Codecov
+      if: steps.reports.outputs.files != ''
+      uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+      with:
+        # The action uses tokenless authentication for public fork pull requests.
+        use_oidc: true
+        version: v11.3.2
+        skip_validation: false
+        files: ${{ steps.reports.outputs.files }}
+        disable_search: true
+        disable_telem: true
+        plugins: noop
+        disable_file_fixes: true
+        fail_ci_if_error: true

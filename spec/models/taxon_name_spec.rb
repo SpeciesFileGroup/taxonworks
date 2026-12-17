@@ -1440,6 +1440,31 @@ describe TaxonName, type: :model, group: [:nomenclature] do
     end
   end
 
+  context 'when saved' do
+    include ActiveJob::TestHelper
+
+    let(:genus) {
+      Protonym.create!(name: 'Aus', rank_class: Ranks.lookup(:iczn, :genus),
+        parent: FactoryBot.create(:relationship_family))
+    }
+    let!(:species) {
+      Protonym.create!(name: 'bus', rank_class: Ranks.lookup(:iczn, :species),
+        parent: genus, verbatim_author: 'Smith', year_of_publication: 1900)
+    }
+    let!(:asserted_distribution) {
+      FactoryBot.create(:valid_asserted_distribution,
+        asserted_distribution_object: Otu.create!(taxon_name: species))
+    }
+
+    # Refresh jobs run when enqueued, so this fails if the rebuild is
+    # enqueued before the cached values it reads are set.
+    specify 'rebuilds DwcOccurrences from its updated cached values' do
+      perform_enqueued_jobs { species.update!(verbatim_author: 'Jones') }
+      expect(asserted_distribution.dwc_occurrence.reload.scientificNameAuthorship)
+        .to eq('Jones, 1900')
+    end
+  end
+
   context 'concerns' do
     it_behaves_like 'data_attributes'
     it_behaves_like 'identifiable'

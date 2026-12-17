@@ -872,7 +872,7 @@ class Source::Bibtex < Source
   # @param [String] format
   # @return [String]
   #   this source, rendered in the provided CSL style, as text
-  def render_with_style(style = 'vancouver', format = 'text', normalize_names = true)
+  def render_with_style(style = 'taxonworks', format = 'text', normalize_names = true)
     s = ::Vendor::BibtexRuby.get_style(style)
     cp = CiteProc::Processor.new(style: s, locale: ::Vendor::BibtexRuby.locale, format:)
     cp.import( [to_citeproc(normalize_names)] )

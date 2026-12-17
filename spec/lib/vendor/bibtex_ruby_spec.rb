@@ -8,11 +8,11 @@ describe Vendor::BibtexRuby, type: :model do
     end
 
     specify 'loads a csl-styles style' do
-      expect(Vendor::BibtexRuby.get_style('vancouver')).to be_a(CSL::Style)
+      expect(Vendor::BibtexRuby.get_style('neurospine')).to be_a(CSL::Style)
     end
 
     specify 'accepts a style URL' do
-      expect(Vendor::BibtexRuby.get_style('http://www.zotero.org/styles/vancouver')).to equal(Vendor::BibtexRuby.get_style('vancouver'))
+      expect(Vendor::BibtexRuby.get_style('http://www.zotero.org/styles/neurospine')).to equal(Vendor::BibtexRuby.get_style('neurospine'))
     end
 
     specify 'parses a style once' do
@@ -66,7 +66,7 @@ describe Vendor::BibtexRuby, type: :model do
     end
 
     specify 'text matches a freshly parsed style and locale' do
-      expect(source.render_with_style('vancouver', 'text')).to eq(uncached(source, 'vancouver', 'text'))
+      expect(source.render_with_style('neurospine', 'text')).to eq(uncached(source, 'neurospine', 'text'))
     end
 
     specify 'renders without parsing the style or locale again' do
