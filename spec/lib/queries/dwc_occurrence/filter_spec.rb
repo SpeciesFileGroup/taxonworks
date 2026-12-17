@@ -63,6 +63,38 @@ describe Queries::DwcOccurrence::Filter, type: :model, group: [:dwc_occurrence] 
     expect(query.send(:all_collected_by)).to contain_exactly(s.dwc_occurrence)
   end
 
+  specify '#person_id determiner' do
+    p = FactoryBot.create(:valid_person)
+
+    s = Specimen.create!
+    co_determination = FactoryBot.create(:valid_taxon_determination, taxon_determination_object: s)
+    Determiner.create!(person: p, role_object: co_determination)
+
+    f = FactoryBot.create(:valid_field_occurrence)
+    Determiner.create!(person: p, role_object: f.taxon_determinations.first)
+
+    FactoryBot.create(:valid_taxon_determination, taxon_determination_object: Specimen.create!)
+
+    query.person_id = [p.id]
+
+    perform_enqueued_jobs
+    expect(query.all).to contain_exactly(s.dwc_occurrence, f.dwc_occurrence)
+  end
+
+  specify '#all_observed_by' do
+    p = FactoryBot.create(:valid_person)
+    c = FactoryBot.create(:valid_collecting_event)
+    Collector.create!(person: p, role_object: c)
+
+    f = FactoryBot.create(:valid_field_occurrence, collecting_event: c)
+    Specimen.create!(collecting_event: c) # COs are "collected by"
+    FactoryBot.create(:valid_field_occurrence)
+
+    query.person_id = [p.id]
+
+    expect(query.send(:all_observed_by)).to contain_exactly(f.dwc_occurrence)
+  end
+
   specify '#year' do
     c = FactoryBot.create(:valid_collecting_event, start_date_year: '1920')
     s = Specimen.create!(collecting_event: c)
