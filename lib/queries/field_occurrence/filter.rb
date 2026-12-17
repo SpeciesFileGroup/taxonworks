@@ -250,7 +250,11 @@ module Queries
 
         b = b.as('det_z1_')
 
-        ::FieldOccurrence.joins(Arel::Nodes::InnerJoin.new(b, Arel::Nodes::On.new(b['taxon_determination_object_id'].eq(tt['id']))))
+        ::FieldOccurrence.joins(Arel::Nodes::InnerJoin.new(
+          b,
+          Arel::Nodes::On.new(
+            b['taxon_determination_object_id'].eq(tt['id']).and(b['taxon_determination_object_type'].eq('FieldOccurrence'))
+          )))
       end
 
       def determiners_facet

@@ -25,6 +25,20 @@ describe Queries::FieldOccurrence::Filter, type: :model, group: [:field_occurren
     end
   end
 
+  specify 'determiner_id ignores a CollectionObject determination with the same object id' do
+    shared_id = 91_000_011
+    p = FactoryBot.create(:valid_person)
+
+    s = Specimen.create!(id: shared_id)
+    co_determination = FactoryBot.create(:valid_taxon_determination, taxon_determination_object: s)
+    Determiner.create!(person: p, role_object: co_determination)
+
+    FactoryBot.create(:valid_field_occurrence, id: shared_id)
+
+    q = Queries::FieldOccurrence::Filter.new(determiner_id: [p.id])
+    expect(q.all).to be_empty
+  end
+
   specify 'georeferencer_id (base collecting event query)' do
     p = FactoryBot.create(:valid_person)
     g = FactoryBot.create(:valid_georeference)
