@@ -127,6 +127,18 @@ describe Queries::Otu::Filter, type: :model, group: [:geo, :collection_objects, 
       expect(q.all.pluck(:id)).to eq(ids)
     end
 
+    specify 'order_by match_identifiers with identifiers' do
+      namespace = FactoryBot.create(:valid_namespace)
+      [[o1, '111'], [o2, '222'], [o3, '333']].each do |otu, identifier|
+        Identifier::Local::OtuUtility.create!(namespace:, identifier:, identifier_object: otu)
+      end
+
+      q.match_identifiers = ['333', '111', '222'].map { |i| "#{namespace.short_name} #{i}" }.join(',')
+      q.order_by = 'match_identifiers'
+      q.match_identifiers_type = 'identifier'
+      expect(q.all.pluck(:id)).to eq([o3.id, o1.id, o2.id])
+    end
+
     specify 'with synonymy' do
       q.otu_id = o1.id
       q.coordinatify = true

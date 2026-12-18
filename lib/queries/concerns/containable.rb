@@ -143,7 +143,7 @@ module Queries::Concerns::Containable
     return nil if ids.empty?
 
     if match_identifiers_type&.downcase == 'identifier'
-      referenced_klass_container_identifiers.where(identifiers: {cached: ids})
+      referenced_klass_container_identifiers.where(match_identifiers_cached_condition)
     elsif match_identifiers_type&.downcase == 'dwc_occurrence_id'
       referenced_klass_container_identifiers.where(identifiers: {cached: ids, type: 'Identifier::Global::Uuid::TaxonworksDwcOccurrence' })
     else

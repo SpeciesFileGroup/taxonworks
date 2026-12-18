@@ -111,6 +111,40 @@ describe 'Queries::Concerns::Containable', type: :model do
       expect(qco.all).to contain_exactly(s)
     end
 
+    specify '#match_identifiers_facet partial' do
+      c = FactoryBot.create(:valid_container)
+      s = Specimen.create!(contained_in: c)
+      Specimen.create! # not this
+      i = FactoryBot.build(:valid_identifier_local)
+      c.identifiers << i
+
+      qco.match_identifiers = i.cached[1..-2].upcase
+      qco.match_identifiers_type = 'identifier'
+      qco.match_identifiers_partial = true
+
+      expect(qco.all).to contain_exactly(s)
+    end
+
+    context '#match_identifiers_facet case' do
+      let!(:container) { FactoryBot.create(:valid_container) }
+      let!(:in_container) { Specimen.create!(contained_in: container) }
+      let!(:container_identifier) { FactoryBot.create(:valid_identifier_local, identifier_object: container) }
+
+      before do
+        qco.match_identifiers = container_identifier.cached.swapcase
+        qco.match_identifiers_type = 'identifier'
+      end
+
+      specify 'ignores case by default' do
+        expect(qco.all).to contain_exactly(in_container)
+      end
+
+      specify 'respects match_identifiers_caseless false' do
+        qco.match_identifiers_caseless = false
+        expect(qco.all).to contain_exactly()
+      end
+    end
+
     specify '#local_identifier 1' do
       c = FactoryBot.create(:valid_container)
       s = Specimen.create!(contained_in: c)

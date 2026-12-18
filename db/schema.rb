@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_10_12_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_04_120000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "btree_gin"
   enable_extension "fuzzystrmatch"
@@ -1343,6 +1343,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_10_12_120000) do
     t.string "type", null: false
     t.datetime "updated_at", precision: nil, null: false
     t.integer "updated_by_id", null: false
+    t.index ["cached"], name: "identifiers_cached_gin_trgm", opclass: :gin_trgm_ops, where: "((type)::text !~~ 'Identifier::Global::Uuid%'::text)", using: :gin
     t.index ["cached"], name: "index_identifiers_on_cached"
     t.index ["cached_numeric_identifier"], name: "index_identifiers_on_cached_numeric_identifier"
     t.index ["created_at"], name: "index_identifiers_on_created_at"
