@@ -229,6 +229,16 @@ function onKeyDown(e) {
   } else if (e.code === 'KeyI' && (isMac() ? e.ctrlKey : e.altKey)) {
     lightTable.invertSelection()
     e.preventDefault()
+  } else if (
+    (e.code === 'Digit1' || e.code === 'Digit2') &&
+    e.shiftKey &&
+    !e.ctrlKey &&
+    !e.altKey &&
+    !e.metaKey
+  ) {
+    if (e.code === 'Digit1') lightTable.fitAll()
+    else if (lightTable.selection.size) lightTable.fitSelection()
+    e.preventDefault()
   }
 }
 

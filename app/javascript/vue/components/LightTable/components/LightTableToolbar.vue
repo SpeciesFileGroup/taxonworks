@@ -42,60 +42,76 @@
         <VBtn
           variant="outline"
           color="default"
-          title="Change the stacking order of the selection"
+          title="Arrange, transform, align or remove the selected images"
           :disabled="!hasSelection"
-          @click.stop="(e) => arrangeMenuRef.openBelow(e.currentTarget)"
+          @click.stop="(e) => imageMenuRef.openBelow(e.currentTarget)"
         >
-          Arrange
+          Image
           <VIcon
             class="margin-xsmall-left"
             name="arrowDown"
             xx-small
           />
         </VBtn>
-        <LightTableMenu ref="arrangeMenuRef">
-          <LightTableMenuItem
-            v-for="item in ARRANGE_ITEMS"
-            :key="item.action"
-            :label="item.label"
-            @click="lightTable[item.action]()"
-          />
-        </LightTableMenu>
-        <VBtn
-          variant="outline"
-          color="default"
-          title="Rotate, scale or reset the selection"
-          :disabled="!hasSelection"
-          @click.stop="(e) => transformMenuRef.openBelow(e.currentTarget)"
-        >
-          Transform
-          <VIcon
-            class="margin-xsmall-left"
-            name="arrowDown"
-            xx-small
-          />
-        </VBtn>
-        <LightTableMenu ref="transformMenuRef">
-          <LightTableMenuItem
-            label="Rotate 90° left"
-            @click="lightTable.rotateSelected(-90)"
-          />
-          <LightTableMenuItem
-            label="Rotate 90° right"
-            @click="lightTable.rotateSelected(90)"
-          />
-          <LightTableMenuItem
-            label="Rotate 180°"
-            @click="lightTable.rotateSelected(180)"
-          />
-          <LightTableMenuItem
-            label="Scale 1:1"
-            @click="lightTable.setScale(1)"
-          />
-          <LightTableMenuItem
-            label="Reset transform"
-            @click="lightTable.resetTransform()"
-          />
+        <LightTableMenu ref="imageMenuRef">
+          <LightTableSubmenu label="Arrange">
+            <LightTableMenuItem
+              v-for="item in ARRANGE_ITEMS"
+              :key="item.action"
+              :label="item.label"
+              @click="lightTable[item.action]()"
+            />
+          </LightTableSubmenu>
+          <LightTableSubmenu label="Transform">
+            <LightTableMenuItem
+              label="Rotate 90° left"
+              @click="lightTable.rotateSelected(-90)"
+            />
+            <LightTableMenuItem
+              label="Rotate 90° right"
+              @click="lightTable.rotateSelected(90)"
+            />
+            <LightTableMenuItem
+              label="Rotate 180°"
+              @click="lightTable.rotateSelected(180)"
+            />
+            <LightTableMenuItem
+              label="Scale 1:1"
+              @click="lightTable.setScale(1)"
+            />
+            <LightTableMenuItem
+              label="Reset transform"
+              @click="lightTable.resetTransform()"
+            />
+          </LightTableSubmenu>
+          <LightTableSubmenu
+            label="Align"
+            :disabled="lightTable.selection.size < 2"
+          >
+            <LightTableMenuItem
+              v-for="edge in ALIGN_EDGES"
+              :key="edge.value"
+              :label="edge.label"
+              @click="lightTable.alignSelected(edge.value)"
+            />
+            <LightTableMenuItem
+              label="Distribute horizontally"
+              :disabled="lightTable.selection.size < 3"
+              @click="lightTable.distributeSelected('horizontal')"
+            />
+            <LightTableMenuItem
+              label="Distribute vertically"
+              :disabled="lightTable.selection.size < 3"
+              @click="lightTable.distributeSelected('vertical')"
+            />
+          </LightTableSubmenu>
+          <div class="lt-toolbar__menu-section">
+            <LightTableMenuItem
+              label="Remove from table"
+              shortcut="Del"
+              @click="lightTable.removeItems([...lightTable.selection])"
+            />
+          </div>
         </LightTableMenu>
         <label
           class="lt-toolbar__opacity"
@@ -181,106 +197,86 @@
           </LightTableSubmenu>
         </LightTableMenu>
       </LightTableToolbarGroup>
-
-      <LightTableToolbarGroup>
-        <VBtn
-          variant="outline"
-          color="default"
-          :disabled="!hasSelection"
-          title="Remove the selected images from the table"
-          @click="lightTable.removeItems([...lightTable.selection])"
-        >
-          Remove from table
-        </VBtn>
-      </LightTableToolbarGroup>
     </template>
 
     <LightTableToolbarGroup>
       <VBtn
         variant="outline"
         color="default"
-        title="Zoom to fit all content"
-        @click="lightTable.fitAll()"
+        :title="
+          readonly
+            ? 'Zoom and view options'
+            : `Zoom and grid options. Snap to grid is ${lightTable.grid.snap ? 'on' : 'off'}`
+        "
+        @click.stop="(e) => viewMenuRef.openBelow(e.currentTarget)"
       >
-        Fit all
+        View
+        <VIcon
+          class="margin-xsmall-left"
+          name="arrowDown"
+          xx-small
+        />
       </VBtn>
-      <VBtn
-        variant="outline"
-        color="default"
-        :disabled="!hasSelection"
-        title="Zoom to fit the selection"
-        @click="lightTable.fitSelection()"
-      >
-        Fit selection
-      </VBtn>
-      <VBtn
-        variant="outline"
-        color="default"
-        @click="lightTable.viewport.reset()"
-      >
-        Reset view
-      </VBtn>
-      <template v-if="!readonly">
-        <VBtn
-          variant="outline"
-          :color="lightTable.grid.snap ? 'primary' : 'default'"
-          :title="`Grid options. Snap to grid is ${lightTable.grid.snap ? 'on' : 'off'}`"
-          @click.stop="(e) => gridMenuRef.openBelow(e.currentTarget)"
+      <LightTableMenu ref="viewMenuRef">
+        <LightTableMenuItem
+          label="Fit all"
+          :shortcut="fitAllShortcut"
+          @click="lightTable.fitAll()"
+        />
+        <LightTableMenuItem
+          label="Fit selection"
+          :shortcut="fitSelectionShortcut"
+          :disabled="!hasSelection"
+          @click="lightTable.fitSelection()"
+        />
+        <LightTableMenuItem
+          label="Reset view"
+          @click="lightTable.viewport.reset()"
+        />
+        <div
+          v-if="!readonly"
+          class="lt-toolbar__menu-section padding-xsmall"
+          @click.stop
         >
-          Grid
-          <VIcon
-            class="margin-xsmall-left"
-            name="arrowDown"
-            xx-small
-          />
-        </VBtn>
-        <LightTableMenu ref="gridMenuRef">
-          <div
-            class="padding-xsmall"
-            @click.stop
+          <label
+            class="horizontal-left-content middle gap-xsmall padding-xsmall text-xs"
+            title="Show the grid on the table. Snap to grid keeps working while the grid is hidden"
           >
-            <label
-              class="horizontal-left-content middle gap-xsmall padding-xsmall text-xs"
-              :title="`Snap moved images and ${regionsLabel} to the grid (${snapShortcut}). Hold Alt while dragging to move freely`"
-            >
-              <input
-                type="checkbox"
-                :checked="lightTable.grid.snap"
-                @change="(e) => lightTable.setGrid({ snap: e.target.checked })"
-              />
-              Snap to grid
-            </label>
-            <label
-              class="horizontal-left-content middle gap-xsmall padding-xsmall text-xs"
-              title="Show the grid on the table. Snap to grid keeps working while the grid is hidden"
-            >
-              <input
-                type="checkbox"
-                :checked="lightTable.grid.visible"
-                @change="
-                  (e) => lightTable.setGrid({ visible: e.target.checked })
-                "
-              />
-              Show grid
-            </label>
-            <label
-              class="horizontal-left-content middle gap-xsmall padding-xsmall text-xs"
-              title="Grid size in pixels at 100% zoom"
-            >
-              Grid size (px)
-              <input
-                type="number"
-                class="lt-toolbar__grid-size"
-                :min="MIN_GRID_SIZE"
-                :max="MAX_GRID_SIZE"
-                step="5"
-                :value="lightTable.grid.size"
-                @change="onGridSizeChange"
-              />
-            </label>
-          </div>
-        </LightTableMenu>
-      </template>
+            <input
+              type="checkbox"
+              :checked="lightTable.grid.visible"
+              @change="(e) => lightTable.setGrid({ visible: e.target.checked })"
+            />
+            Show grid
+          </label>
+          <label
+            class="horizontal-left-content middle gap-xsmall padding-xsmall text-xs"
+            :title="`Snap moved images and ${regionsLabel} to the grid (${snapShortcut}). Hold Alt while dragging to move freely`"
+          >
+            <input
+              type="checkbox"
+              :checked="lightTable.grid.snap"
+              @change="(e) => lightTable.setGrid({ snap: e.target.checked })"
+            />
+            Snap to grid
+          </label>
+          <label
+            class="horizontal-left-content middle gap-xsmall padding-xsmall text-xs"
+            title="Grid size in pixels at 100% zoom"
+          >
+            Grid size (px)
+            <input
+              type="number"
+              class="lt-toolbar__grid-size"
+              :min="MIN_GRID_SIZE"
+              :max="MAX_GRID_SIZE"
+              step="5"
+              :value="lightTable.grid.size"
+              @change="onGridSizeChange"
+            />
+          </label>
+        </div>
+      </LightTableMenu>
     </LightTableToolbarGroup>
 
     <slot name="append" />
@@ -305,6 +301,15 @@ const ARRANGE_ITEMS = [
   { label: 'Send to back', action: 'sendToBack' }
 ]
 
+const ALIGN_EDGES = [
+  { value: 'left', label: 'Align left' },
+  { value: 'hcenter', label: 'Align horizontal centers' },
+  { value: 'right', label: 'Align right' },
+  { value: 'top', label: 'Align top' },
+  { value: 'vcenter', label: 'Align vertical centers' },
+  { value: 'bottom', label: 'Align bottom' }
+]
+
 defineProps({
   readonly: {
     type: Boolean,
@@ -315,10 +320,9 @@ defineProps({
 const lightTable = inject('lightTable')
 const labels = inject('ltLabels')
 const selectionMenuRef = ref(null)
-const arrangeMenuRef = ref(null)
-const transformMenuRef = ref(null)
+const imageMenuRef = ref(null)
 const regionMenuRef = ref(null)
-const gridMenuRef = ref(null)
+const viewMenuRef = ref(null)
 
 const regionLabel = computed(() => labels.value.region.toLowerCase())
 const regionsLabel = computed(() => labels.value.regions.toLowerCase())
@@ -331,6 +335,8 @@ const platformKey = capitalize(getPlatformKey())
 const selectAllShortcut = `${platformKey}+A`
 const invertShortcut = `${platformKey}+I`
 const snapShortcut = `${platformKey}+Shift+G`
+const fitAllShortcut = 'Shift+1'
+const fitSelectionShortcut = 'Shift+2'
 
 const opacity = computed(() => lightTable.selectedItems.value[0]?.opacity ?? 1)
 
@@ -365,6 +371,10 @@ function onOpacityInput(event) {
 .lt-toolbar__opacity input[type='range'] {
   width: 90px;
   cursor: pointer;
+}
+
+.lt-toolbar__menu-section {
+  border-top: 1px solid var(--border-color);
 }
 
 .lt-toolbar__grid-size {

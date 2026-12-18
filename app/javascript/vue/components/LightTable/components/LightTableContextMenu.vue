@@ -148,6 +148,7 @@
         />
         <LightTableMenuItem
           label="Fit selection"
+          shortcut="Shift+2"
           @click="lightTable.fitSelection()"
         />
       </div>
@@ -251,6 +252,7 @@
       <div class="lt-context-menu__section">
         <LightTableMenuItem
           label="Fit all"
+          shortcut="Shift+1"
           @click="lightTable.fitAll()"
         />
         <LightTableMenuItem
