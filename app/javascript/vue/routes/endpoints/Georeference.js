@@ -23,8 +23,7 @@ const permitParams = {
     },
     roles_attributes: {
       type: String,
-      person_id: Number,
-      position: Number
+      person_id: Number
     },
     origin_citation_attributes: {
       id: Number,

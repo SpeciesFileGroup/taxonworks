@@ -23,7 +23,7 @@ export const DETERMINER_SELECTOR = [ROLE_DETERMINER] // CO, CE / Detrminer
 
 export const COLLECTOR_SELECTOR = [ROLE_COLLECTOR] // CO, CE / Collector
 
-export const GEOREFERENCER_SELECTOR = [ROLE_GEOREFERENCER] // CO, CE / Georeferencer
+export const GEOREFERENCER_SELECTOR = [ROLE_GEOREFERENCER] // CO, CE, FO / Georeferencer
 
 export const SOURCE_AUTHOR_SELECTOR = [ROLE_SOURCE_AUTHOR] // Source / Author
 
