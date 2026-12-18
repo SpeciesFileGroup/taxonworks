@@ -84,6 +84,11 @@ const props = defineProps({
     default: ''
   },
 
+  tooltipPlacement: {
+    type: String,
+    default: 'bottom'
+  },
+
   type: {
     type: String,
     default: 'button',
@@ -124,7 +129,7 @@ const buttonAttributes = computed(() => ({
 
 const tooltipOptions = computed(() => ({
   content: props.title,
-  placement: 'bottom'
+  placement: props.tooltipPlacement
 }))
 </script>
 
