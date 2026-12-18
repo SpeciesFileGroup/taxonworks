@@ -6,7 +6,7 @@
     :disabled="!items.length || isLoading"
     @click="arrange"
   >
-    {{ isLoading ? 'Arranging...' : `Arrange by ${option.label}` }}
+    {{ isLoading ? 'Stacking...' : `Stack by ${option.label}` }}
   </VBtn>
 </template>
 

@@ -11,6 +11,9 @@
       :light-table="lightTable"
     >
       <LightTableToolbar :readonly="readonly">
+        <template #view-menu>
+          <slot name="view-menu" />
+        </template>
         <template #append>
           <slot name="toolbar-append" />
         </template>

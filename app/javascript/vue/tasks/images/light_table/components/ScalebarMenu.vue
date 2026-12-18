@@ -1,19 +1,8 @@
 <template>
-  <VBtn
-    variant="outline"
-    color="default"
-    title="Choose which scalebars to show"
+  <LightTableSubmenu
+    label="Scalebars"
     :disabled="disabled"
-    @click.stop="(e) => menuRef.openBelow(e.currentTarget)"
   >
-    Scalebars
-    <VIcon
-      class="margin-xsmall-left"
-      name="arrowDown"
-      xx-small
-    />
-  </VBtn>
-  <LightTableMenu ref="menuRef">
     <div
       class="padding-xsmall"
       @click.stop
@@ -32,15 +21,12 @@
         {{ option.label }}
       </label>
     </div>
-  </LightTableMenu>
+  </LightTableSubmenu>
 </template>
 
 <script setup>
-import { ref } from 'vue'
-import { LightTableMenu } from '@/components/LightTable'
+import { LightTableSubmenu } from '@/components/LightTable'
 import { SCALEBAR_OPTIONS } from '../constants'
-import VBtn from '@/components/ui/VBtn/index.vue'
-import VIcon from '@/components/ui/VIcon/index.vue'
 
 defineProps({
   disabled: {
@@ -53,8 +39,6 @@ const options = defineModel({
   type: Object,
   required: true
 })
-
-const menuRef = ref(null)
 
 function setOption(key, value) {
   options.value = { ...options.value, [key]: value }

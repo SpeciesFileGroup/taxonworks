@@ -21,22 +21,22 @@
         @select="(ids) => (selectedIds = ids)"
         @drop-external="onDrop"
       >
+        <template #view-menu>
+          <ScalebarMenu
+            v-model="scalebarOptions"
+            :disabled="!hasScale"
+          />
+        </template>
         <template #toolbar-append>
           <LightTableToolbarGroup>
             <ArrangeControl
               :items="layoutItems"
               @arrange="arrangeStacks"
             />
-          </LightTableToolbarGroup>
-          <LightTableToolbarGroup>
             <ScaleControl
               :items="layoutItems"
               :selected-ids="selectedIds"
               @match="(partitions) => lightTableRef.matchScale(partitions)"
-            />
-            <ScalebarMenu
-              v-model="scalebarOptions"
-              :disabled="!hasScale"
             />
           </LightTableToolbarGroup>
           <LightTableToolbarGroup end>

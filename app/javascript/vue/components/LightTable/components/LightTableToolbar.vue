@@ -233,6 +233,7 @@
           label="Reset view"
           @click="lightTable.viewport.reset()"
         />
+        <slot name="view-menu" />
         <div
           v-if="!readonly"
           class="lt-toolbar__menu-section padding-xsmall"

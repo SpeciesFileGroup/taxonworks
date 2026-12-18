@@ -104,6 +104,8 @@ function addShortcutsDescription() {
     'Invert selection',
     TASK
   )
+  TW.workbench.keyboard.createLegend('shift+1', 'Fit all content', TASK)
+  TW.workbench.keyboard.createLegend('shift+2', 'Fit selection', TASK)
   TW.workbench.keyboard.createLegend(
     `${getPlatformKey()}+shift+g`,
     'Toggle snap to grid',
