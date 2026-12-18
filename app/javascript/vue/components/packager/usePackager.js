@@ -23,6 +23,8 @@ export function usePackager({
   const filterParams = ref(null)
   const maxBytes = ref(0)
   const maxMb = ref(MAX_MAX_MB)
+  // Shared by every zip of one preview's groups, so their filenames match
+  let packageTimestamp = null
 
   function loadPreview(params) {
     isLoading.value = true
@@ -37,6 +39,7 @@ export function usePackager({
         groups.value = body.groups || []
         filterParams.value = body.filter_params || null
         maxBytes.value = body.max_bytes || 0
+        packageTimestamp = localTimestamp()
         if (filterParams.value && Object.keys(filterParams.value).length) {
           sessionStorage.setItem(sessionKey, JSON.stringify(filterParams.value))
         } else {
@@ -100,7 +103,7 @@ export function usePackager({
         ...(filterParams.value || {}),
         group: index,
         max_mb: maxMb.value,
-        client_timestamp: localTimestamp()
+        client_timestamp: packageTimestamp || localTimestamp()
       },
       openTab: true,
       openTabStrategy: 'target'
