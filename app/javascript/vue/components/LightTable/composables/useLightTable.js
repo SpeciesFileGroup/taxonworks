@@ -115,7 +115,7 @@ export function useLightTable() {
   const items = reactive([])
   const selection = reactive(new Set())
   const regions = reactive([])
-  const grid = reactive({ snap: false, size: DEFAULT_GRID_SIZE })
+  const grid = reactive({ snap: false, size: DEFAULT_GRID_SIZE, visible: true })
 
   const editRequest = ref(null)
 
@@ -278,9 +278,10 @@ export function useLightTable() {
     })
   }
 
-  function setGrid({ snap, size } = {}) {
+  function setGrid({ snap, size, visible } = {}) {
     if (snap !== undefined) grid.snap = !!snap
     if (size !== undefined) grid.size = clampGridSize(size)
+    if (visible !== undefined) grid.visible = !!visible
   }
 
   function beginMove({ itemIds = [], anchorId = null, regionId = null } = {}) {

@@ -90,6 +90,8 @@ const surfaceStyle = computed(() => {
 })
 
 const gridStyle = computed(() => {
+  if (!lightTable.grid.visible) return { backgroundImage: 'none' }
+
   const vp = lightTable.viewport.state
   const step = visibleGridStep(lightTable.grid.size, vp.zoom) * vp.zoom
 

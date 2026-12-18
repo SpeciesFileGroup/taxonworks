@@ -252,6 +252,19 @@
             </label>
             <label
               class="horizontal-left-content middle gap-xsmall padding-xsmall text-xs"
+              title="Show the grid on the table. Snap to grid keeps working while the grid is hidden"
+            >
+              <input
+                type="checkbox"
+                :checked="lightTable.grid.visible"
+                @change="
+                  (e) => lightTable.setGrid({ visible: e.target.checked })
+                "
+              />
+              Show grid
+            </label>
+            <label
+              class="horizontal-left-content middle gap-xsmall padding-xsmall text-xs"
               title="Grid size in pixels at 100% zoom"
             >
               Grid size (px)
