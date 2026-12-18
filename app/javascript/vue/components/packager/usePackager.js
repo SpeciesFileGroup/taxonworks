@@ -23,6 +23,8 @@ export function usePackager({
   const filterParams = ref(null)
   const maxBytes = ref(0)
   const maxMb = ref(MAX_MAX_MB)
+  // Shared by every zip of one preview's groups, so their filenames match
+  let packageTimestamp = null
 
   function loadPreview(params) {
     isLoading.value = true
@@ -37,6 +39,7 @@ export function usePackager({
         groups.value = body.groups || []
         filterParams.value = body.filter_params || null
         maxBytes.value = body.max_bytes || 0
+        packageTimestamp = localTimestamp()
         if (filterParams.value && Object.keys(filterParams.value).length) {
           sessionStorage.setItem(sessionKey, JSON.stringify(filterParams.value))
         } else {
@@ -82,13 +85,25 @@ export function usePackager({
     loadPreview(params)
   }
 
+  // ISO 8601 basic format in the browser's local time, e.g. 20261216T143052
+  function localTimestamp() {
+    const now = new Date()
+    const pad = (n) => String(n).padStart(2, '0')
+
+    return (
+      `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}` +
+      `T${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`
+    )
+  }
+
   function downloadGroup(index) {
     createAndSubmitForm({
       action: downloadUrl,
       data: {
         ...(filterParams.value || {}),
         group: index,
-        max_mb: maxMb.value
+        max_mb: maxMb.value,
+        client_timestamp: packageTimestamp || localTimestamp()
       },
       openTab: true,
       openTabStrategy: 'target'
