@@ -216,4 +216,25 @@ describe Utilities::Rails::Transmute, type: :model do
       end
     end
   end
+
+  # Called directly: in move_associations a polymorphic has_one (e.g.
+  # origin_citation) is preceded by its has_many (citations), which has
+  # already moved the record.
+  describe '.move_has_one' do
+    specify 'sets both _id and _type of a polymorphic has_one' do
+      collection_object = FactoryBot.create(:valid_collection_object,
+        source: FactoryBot.create(:valid_source))
+      field_occurrence = FactoryBot.create(:valid_field_occurrence)
+      origin_citation = collection_object.origin_citation
+      reflection = CollectionObject.reflect_on_association(:origin_citation)
+
+      Utilities::Rails::Transmute.move_has_one(
+        collection_object, field_occurrence, reflection
+      )
+
+      origin_citation.reload
+      expect(origin_citation.citation_object_type).to eq('FieldOccurrence')
+      expect(origin_citation.citation_object_id).to eq(field_occurrence.id)
+    end
+  end
 end

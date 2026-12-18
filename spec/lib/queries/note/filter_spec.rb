@@ -17,9 +17,13 @@ describe Queries::Note::Filter, type: :model do
     expect(query.all.map(&:id)).to contain_exactly(n2.id)
   end
 
-  specify '#note_object_id' do
+  # The id alone matches notes on any type of object with that id, so it's
+  # tested together with the type, which pins down a single object.
+  specify '#note_object_id, #note_object_type' do
+    Note.create!(note_object: Specimen.create!, text: 'another specimen')
     query.note_object_id = specimen.id
-    expect(query.all.map(&:id)).to contain_exactly(n1.id, n2.id, n3.id)
+    query.note_object_type = 'CollectionObject'
+    expect(query.all.map(&:id)).to contain_exactly(n2.id)
   end
 
   specify '#note_object_type' do

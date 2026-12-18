@@ -13,9 +13,9 @@ describe BatchLoad::Import::AssertedDistributions, type: :model do
       file: upload_file)
     }
 
-    let!(:otu) { FactoryBot.create(:valid_otu, id: 100) }
-    let!(:ga) { FactoryBot.create(:valid_geographic_area, id: 110) }
-    let!(:source) { FactoryBot.create(:valid_source, id: 120) }
+    let!(:otu) { FactoryBot.create(:valid_otu, id: 815100) }
+    let!(:ga) { FactoryBot.create(:valid_geographic_area, id: 815110) }
+    let!(:source) { FactoryBot.create(:valid_source, id: 815120) }
 
     before { import.create }
 
@@ -133,7 +133,7 @@ describe BatchLoad::Import::AssertedDistributions, type: :model do
     let!(:otu_one) { FactoryBot.create(:valid_otu, name: 'Alpha', taxon_name: taxon_name_one) }
     let!(:otu_two) { FactoryBot.create(:valid_otu, name: 'Beta', taxon_name: taxon_name_two) }
     let!(:ga) { FactoryBot.create(:valid_geographic_area, name: 'Fallow') }
-    let!(:source) { FactoryBot.create(:valid_source, id: 121) }
+    let!(:source) { FactoryBot.create(:valid_source, id: 815121) }
 
     before { import.create }
 
@@ -165,7 +165,7 @@ describe BatchLoad::Import::AssertedDistributions, type: :model do
     let!(:otu_name_match) { FactoryBot.create(:valid_otu, name: 'Alpha', taxon_name: FactoryBot.create(:valid_taxon_name, name: 'Gammaidae')) }
     let!(:otu_taxon_name_match) { FactoryBot.create(:valid_otu, name: 'Different', taxon_name: FactoryBot.create(:valid_taxon_name, name: 'Alphaidae')) }
     let!(:ga) { FactoryBot.create(:valid_geographic_area, name: 'Fallow') }
-    let!(:source) { FactoryBot.create(:valid_source, id: 121) }
+    let!(:source) { FactoryBot.create(:valid_source, id: 815121) }
 
     before { import.create }
 
@@ -185,9 +185,9 @@ describe BatchLoad::Import::AssertedDistributions, type: :model do
       file: upload_file)
     }
 
-    let!(:otu) { FactoryBot.create(:valid_otu, id: 100) }
-    let!(:gazetteer) { FactoryBot.create(:valid_gazetteer, id: 110) }
-    let!(:source) { FactoryBot.create(:valid_source, id: 120) }
+    let!(:otu) { FactoryBot.create(:valid_otu, id: 815100) }
+    let!(:gazetteer) { FactoryBot.create(:valid_gazetteer, id: 815110) }
+    let!(:source) { FactoryBot.create(:valid_source, id: 815120) }
 
     before { import.create }
 
@@ -220,10 +220,10 @@ describe BatchLoad::Import::AssertedDistributions, type: :model do
       file: upload_file)
     }
 
-    let!(:otu) { FactoryBot.create(:valid_otu, id: 100) }
-    let!(:ga) { FactoryBot.create(:valid_geographic_area, id: 110) }
-    let!(:gazetteer) { FactoryBot.create(:valid_gazetteer, id: 999) }
-    let!(:source) { FactoryBot.create(:valid_source, id: 120) }
+    let!(:otu) { FactoryBot.create(:valid_otu, id: 815100) }
+    let!(:ga) { FactoryBot.create(:valid_geographic_area, id: 815110) }
+    let!(:gazetteer) { FactoryBot.create(:valid_gazetteer, id: 815999) }
+    let!(:source) { FactoryBot.create(:valid_source, id: 815120) }
 
     before { import.create }
 
@@ -240,7 +240,7 @@ describe BatchLoad::Import::AssertedDistributions, type: :model do
   end
 
   context 'More than one citation for the same OTU and area' do
-    # line 1: new AD (otu 100, ga 110, source 120)
+    # line 1: new AD (otu 815100, ga 815110, source 815120)
     # line 2: same pair as line 1, new source -> citation on line 1's AD
     # line 3: pair of an existing AD, new source -> citation on existing AD
     # line 4: pair and source of an existing AD -> parse error
@@ -253,11 +253,11 @@ describe BatchLoad::Import::AssertedDistributions, type: :model do
       file: upload_file)
     }
 
-    let!(:otu) { FactoryBot.create(:valid_otu, id: 100) }
-    let!(:ga1) { FactoryBot.create(:valid_geographic_area, id: 110) }
-    let!(:ga2) { FactoryBot.create(:valid_geographic_area, id: 111) }
-    let!(:source1) { FactoryBot.create(:valid_source, id: 120) }
-    let!(:source2) { FactoryBot.create(:valid_source, id: 121) }
+    let!(:otu) { FactoryBot.create(:valid_otu, id: 815100) }
+    let!(:ga1) { FactoryBot.create(:valid_geographic_area, id: 815110) }
+    let!(:ga2) { FactoryBot.create(:valid_geographic_area, id: 815111) }
+    let!(:source1) { FactoryBot.create(:valid_source, id: 815120) }
+    let!(:source2) { FactoryBot.create(:valid_source, id: 815121) }
 
     let!(:existing_ad) {
       AssertedDistribution.create!(
@@ -347,11 +347,11 @@ describe BatchLoad::Import::AssertedDistributions, type: :model do
   end
 
   context 'is_original and pages columns' do
-    # line 1: new AD (ga 110), pages 12, blank is_original -> checkbox value
+    # line 1: new AD (ga 815110), pages 12, blank is_original -> checkbox value
     # line 2: line 1's AD, pages 13-14, is_original T
-    # line 3: new AD (ga 111), is_original false
-    # line 4: new AD (ga 112), unrecognized is_original -> parse error
-    # line 5: existing AD (ga 113, has an original citation), new source,
+    # line 3: new AD (ga 815111), is_original false
+    # line 4: new AD (ga 815112), unrecognized is_original -> parse error
+    # line 5: existing AD (ga 815113, has an original citation), new source,
     #   TRUE -> parse error
     # line 6: as line 5 (not a duplicate, line 5 failed), pages 5, blank
     #   is_original -> not original
@@ -365,13 +365,13 @@ describe BatchLoad::Import::AssertedDistributions, type: :model do
       is_original_default:)
     }
 
-    let!(:otu) { FactoryBot.create(:valid_otu, id: 100) }
-    let!(:ga1) { FactoryBot.create(:valid_geographic_area, id: 110) }
-    let!(:ga2) { FactoryBot.create(:valid_geographic_area, id: 111) }
-    let!(:ga3) { FactoryBot.create(:valid_geographic_area, id: 112) }
-    let!(:ga4) { FactoryBot.create(:valid_geographic_area, id: 113) }
-    let!(:source1) { FactoryBot.create(:valid_source, id: 120) }
-    let!(:source2) { FactoryBot.create(:valid_source, id: 121) }
+    let!(:otu) { FactoryBot.create(:valid_otu, id: 815100) }
+    let!(:ga1) { FactoryBot.create(:valid_geographic_area, id: 815110) }
+    let!(:ga2) { FactoryBot.create(:valid_geographic_area, id: 815111) }
+    let!(:ga3) { FactoryBot.create(:valid_geographic_area, id: 815112) }
+    let!(:ga4) { FactoryBot.create(:valid_geographic_area, id: 815113) }
+    let!(:source1) { FactoryBot.create(:valid_source, id: 815120) }
+    let!(:source2) { FactoryBot.create(:valid_source, id: 815121) }
 
     let!(:existing_ad) {
       AssertedDistribution.create!(
@@ -499,10 +499,10 @@ describe BatchLoad::Import::AssertedDistributions, type: :model do
 
 
   context 'is_original checkbox where no original citation exists yet' do
-    # line 1: existing AD (ga 114, no original citation), blank -> original
-    # line 2: new AD (ga 115), false -> not original
+    # line 1: existing AD (ga 815114, no original citation), blank -> original
+    # line 2: new AD (ga 815115), false -> not original
     # line 3: line 2's AD, blank -> original
-    # line 4: new AD (ga 116), blank -> original
+    # line 4: new AD (ga 815116), blank -> original
     # line 5: line 4's AD, blank -> not original, not an error
     let(:file_name) { 'spec/files/batch/asserted_distribution/is_original_default.tsv' }
     let(:import) { BatchLoad::Import::AssertedDistributions.new(
@@ -512,12 +512,12 @@ describe BatchLoad::Import::AssertedDistributions, type: :model do
       is_original_default: '1')
     }
 
-    let!(:otu) { FactoryBot.create(:valid_otu, id: 100) }
-    let!(:ga1) { FactoryBot.create(:valid_geographic_area, id: 114) }
-    let!(:ga2) { FactoryBot.create(:valid_geographic_area, id: 115) }
-    let!(:ga3) { FactoryBot.create(:valid_geographic_area, id: 116) }
-    let!(:source1) { FactoryBot.create(:valid_source, id: 120) }
-    let!(:source2) { FactoryBot.create(:valid_source, id: 121) }
+    let!(:otu) { FactoryBot.create(:valid_otu, id: 815100) }
+    let!(:ga1) { FactoryBot.create(:valid_geographic_area, id: 815114) }
+    let!(:ga2) { FactoryBot.create(:valid_geographic_area, id: 815115) }
+    let!(:ga3) { FactoryBot.create(:valid_geographic_area, id: 815116) }
+    let!(:source1) { FactoryBot.create(:valid_source, id: 815120) }
+    let!(:source2) { FactoryBot.create(:valid_source, id: 815121) }
 
     let!(:existing_ad) {
       AssertedDistribution.create!(
@@ -575,9 +575,9 @@ describe BatchLoad::Import::AssertedDistributions, type: :model do
       file: Rack::Test::UploadedFile.new(file_name))
     }
 
-    let!(:otu) { FactoryBot.create(:valid_otu, id: 100) }
-    let!(:ga) { FactoryBot.create(:valid_geographic_area, id: 110) }
-    let!(:source) { FactoryBot.create(:valid_source, id: 120) }
+    let!(:otu) { FactoryBot.create(:valid_otu, id: 815100) }
+    let!(:ga) { FactoryBot.create(:valid_geographic_area, id: 815110) }
+    let!(:source) { FactoryBot.create(:valid_source, id: 815120) }
 
     before { import }
 
