@@ -1,5 +1,6 @@
 <template>
   <VBtn
+    tooltip-placement="top"
     variant="outline"
     color="default"
     :title="`Stack images with the same ${option.label} into decks, side by side`"

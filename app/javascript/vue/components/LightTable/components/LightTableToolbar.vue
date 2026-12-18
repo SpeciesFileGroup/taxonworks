@@ -2,6 +2,7 @@
   <div class="lt-toolbar">
     <LightTableToolbarGroup>
       <VBtn
+        tooltip-placement="top"
         variant="outline"
         color="default"
         title="Select, invert or clear the selection"
@@ -40,6 +41,7 @@
     <template v-if="!readonly">
       <LightTableToolbarGroup>
         <VBtn
+          tooltip-placement="top"
           variant="outline"
           color="default"
           title="Arrange, transform, align or remove the selected images"
@@ -143,6 +145,7 @@
 
       <LightTableToolbarGroup>
         <VBtn
+          tooltip-placement="top"
           variant="outline"
           color="default"
           :title="`Create or change ${regionsLabel}`"
@@ -211,6 +214,7 @@
 
     <LightTableToolbarGroup>
       <VBtn
+        tooltip-placement="top"
         variant="outline"
         color="default"
         :title="
@@ -385,6 +389,8 @@ function onOpacityInput(event) {
 }
 
 .lt-toolbar__menu-section {
+  margin-top: var(--spacing-xxs);
+  padding-top: var(--spacing-xxs);
   border-top: 1px solid var(--border-color);
 }
 

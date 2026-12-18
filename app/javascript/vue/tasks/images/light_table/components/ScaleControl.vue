@@ -1,5 +1,6 @@
 <template>
   <VBtn
+    tooltip-placement="top"
     variant="outline"
     color="default"
     :title="`Zoom the ${scopeLabel} so that their scalebars match`"

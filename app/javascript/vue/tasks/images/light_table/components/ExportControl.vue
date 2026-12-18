@@ -13,6 +13,7 @@
       </option>
     </select>
     <VBtn
+      tooltip-placement="top"
       class="rounded-tl-none rounded-bl-none"
       medium
       color="primary"

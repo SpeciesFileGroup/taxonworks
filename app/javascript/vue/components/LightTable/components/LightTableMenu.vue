@@ -31,6 +31,7 @@ defineExpose({ openAt, openBelow })
   z-index: 1000;
   width: auto;
   min-width: 220px;
+  padding: var(--spacing-xxs) 0;
   overflow: visible;
   border-radius: var(--border-radius-small);
 }

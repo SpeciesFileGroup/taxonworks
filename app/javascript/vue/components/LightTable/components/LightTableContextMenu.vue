@@ -362,6 +362,10 @@ defineExpose({ open, openBelow })
 </script>
 
 <style scoped>
+.lt-menu.lt-context-menu {
+  padding: 0;
+}
+
 .lt-context-menu__header {
   padding: var(--spacing-xs) var(--spacing-sm);
   overflow: hidden;
