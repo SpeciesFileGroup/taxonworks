@@ -49,18 +49,24 @@ describe Queries::DwcOccurrence::Filter, type: :model, group: [:dwc_occurrence] 
     expect(query.all).to contain_exactly(s.dwc_occurrence, f.dwc_occurrence)
   end
 
-  specify '#all_collected_by' do
+  specify '#person_id matched through several roles, once' do
     p = FactoryBot.create(:valid_person)
-    c = FactoryBot.create(:valid_collecting_event)
-    Collector.create!(person: p, role_object: c)
+    g = FactoryBot.create(:valid_georeference)
+    Georeferencer.create!(person: p, role_object: g)
+    Collector.create!(person: p, role_object: g.collecting_event)
 
-    s = Specimen.create!(collecting_event: c)
-    FactoryBot.create(:valid_field_occurrence, collecting_event: c) # FOs are "observed by"
-    Specimen.create!
+    s = Specimen.create!(collecting_event: g.collecting_event)
+    Determiner.create!(
+      person: p,
+      role_object: FactoryBot.create(:valid_taxon_determination, taxon_determination_object: s)
+    )
+    f = FactoryBot.create(:valid_field_occurrence, collecting_event: g.collecting_event)
+    Determiner.create!(person: p, role_object: f.taxon_determinations.first)
 
     query.person_id = [p.id]
 
-    expect(query.send(:all_collected_by)).to contain_exactly(s.dwc_occurrence)
+    perform_enqueued_jobs
+    expect(query.all).to contain_exactly(s.reload.dwc_occurrence, f.reload.dwc_occurrence)
   end
 
   specify '#person_id determiner' do
@@ -81,25 +87,29 @@ describe Queries::DwcOccurrence::Filter, type: :model, group: [:dwc_occurrence] 
     expect(query.all).to contain_exactly(s.dwc_occurrence, f.dwc_occurrence)
   end
 
-  specify '#all_observed_by' do
-    p = FactoryBot.create(:valid_person)
-    c = FactoryBot.create(:valid_collecting_event)
-    Collector.create!(person: p, role_object: c)
-
-    f = FactoryBot.create(:valid_field_occurrence, collecting_event: c)
-    Specimen.create!(collecting_event: c) # COs are "collected by"
-    FactoryBot.create(:valid_field_occurrence)
-
-    query.person_id = [p.id]
-
-    expect(query.send(:all_observed_by)).to contain_exactly(f.dwc_occurrence)
-  end
-
-  context '#person_id with project_id: false (all projects)' do
+  context '#person_id project scope' do
     let(:p) { FactoryBot.create(:valid_person) }
     let(:other_project) { FactoryBot.create(:valid_project) }
 
-    specify 'matches every role outside Current.project_id' do
+    specify 'by default matches only Current.project_id' do
+      collecting_event = FactoryBot.create(:valid_collecting_event)
+      Collector.create!(person: p, role_object: collecting_event)
+      Specimen.create!(collecting_event:)
+      FactoryBot.create(:valid_field_occurrence, collecting_event:)
+
+      perform_enqueued_jobs
+
+      original_project_id = Current.project_id
+      begin
+        Current.project_id = other_project.id
+        q = Queries::DwcOccurrence::Filter.new(person_id: [p.id])
+        expect(q.all).to be_empty
+      ensure
+        Current.project_id = original_project_id
+      end
+    end
+
+    specify 'with project_id: false matches every role outside Current.project_id' do
       determined = Specimen.create!
       determination = FactoryBot.create(:valid_taxon_determination, taxon_determination_object: determined)
       Determiner.create!(person: p, role_object: determination)

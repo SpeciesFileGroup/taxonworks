@@ -327,20 +327,18 @@ module Queries
       def collector_id_facet
         return nil if collector_id.empty?
 
-        ::CollectingEvent.where(
-          id: people_in_role(
-            ::CollectingEvent, :collector_roles, collector_id, all: collector_id_all
-          ).select(:id)
+        target_with_people_in_role(
+          ::CollectingEvent, ::CollectingEvent, :collector_roles, collector_id,
+          all: collector_id_all
         )
       end
 
       def georeferencer_id_facet
         return nil if georeferencer_id.empty?
 
-        ::CollectingEvent.where(
-          id: people_in_role(
-            ::Georeference, :georeferencer_roles, georeferencer_id, all: georeferencer_id_all
-          ).select(:collecting_event_id)
+        target_with_people_in_role(
+          ::CollectingEvent, ::Georeference, :georeferencer_roles, georeferencer_id,
+          target_key: :collecting_event_id, all: georeferencer_id_all
         )
       end
 

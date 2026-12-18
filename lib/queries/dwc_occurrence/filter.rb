@@ -91,53 +91,41 @@ module Queries
         q
       end
 
+      # The CollectionObject and FieldOccurrence filter params, one per role,
+      # that `person_id` matches on. A FieldOccurrence has observers, not collectors,
+      # but they're stored as Collector roles on its collecting event.
+      PERSON_ROLE_PARAMS = %i[determiner_id georeferencer_id collector_id].freeze
+
+      # Unions occurrence ids, not DwcOccurrence rows: de-duplicating whole
+      # (wide) DwcOccurrence rows doubled the time of this facet. The two
+      # classes' DwcOccurrences are disjoint, so they need no de-duplication.
       def person_id_facet
         return nil if person_id.empty?
 
-        ::Queries.union(
-          ::DwcOccurrence, [
-            all_determined_by,
-            all_georeferenced_by,
-            all_collected_by,
-            all_observed_by
-          ])
-      end
-
-      def all_determined_by
-        dwc_occurrences_from([::CollectionObject, ::FieldOccurrence], determiner_id: person_id)
-      end
-
-      def all_georeferenced_by
-        dwc_occurrences_from([::CollectionObject, ::FieldOccurrence], georeferencer_id: person_id)
-      end
-
-      def all_collected_by
-        dwc_occurrences_from([::CollectionObject], collector_id: person_id)
-      end
-
-      # FieldOccurrence collectors are observers.
-      def all_observed_by
-        dwc_occurrences_from([::FieldOccurrence], collector_id: person_id)
-      end
-
-      # @param klasses [Array] occurrence classes, each with a `Queries::<Class>::Filter`
-      # @param filter_params [Hash] params for each of those filters, which
-      #   also get this filter's project scope, including none (`project_id: false`)
-      # @return [Scope]
-      #   DwcOccurrences of the `klasses` records the filters match
-      def dwc_occurrences_from(klasses, **filter_params)
-        queries = klasses.map do |klass|
-          q = "::Queries::#{klass.name}::Filter".constantize.new(
-            filter_params.merge(project_id: sub_filter_project_id)
-          ).all
-
-          ::DwcOccurrence.where(
-            dwc_occurrence_object_type: klass.name,
-            dwc_occurrence_object_id: q.select(:id)
-          )
+        dwc_ids = [::CollectionObject, ::FieldOccurrence].map do |klass|
+          ::DwcOccurrence
+            .where(dwc_occurrence_object_type: klass.name)
+            .where("dwc_occurrences.dwc_occurrence_object_id IN (#{ids_with_person_in_role(klass)})")
+            .select(:id)
+            .to_sql
         end
 
-        ::Queries.union(::DwcOccurrence, queries)
+        ::DwcOccurrence.where("dwc_occurrences.id IN (#{dwc_ids.join(' UNION ALL ')})")
+      end
+
+      # @param klass [Class] an occurrence class with a `Queries::<Class>::Filter`
+      # @return [String]
+      #   SQL for the ids of `klass` records its filter matches on any of
+      #   `PERSON_ROLE_PARAMS`; the filters get this filter's project scope,
+      #   including none (`project_id: false`)
+      def ids_with_person_in_role(klass)
+        queries = PERSON_ROLE_PARAMS.map do |param|
+          "::Queries::#{klass.name}::Filter".constantize.new(
+            param => person_id, project_id: sub_filter_project_id
+          ).all.select(:id).to_sql
+        end
+
+        queries.join(' UNION ')
       end
 
       def taxon_name_id_facet

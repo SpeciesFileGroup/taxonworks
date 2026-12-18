@@ -119,6 +119,21 @@ describe Queries::CollectingEvent::Filter, type: :model, group: [:collecting_eve
         query.collector_id_all = true
         expect(query.all).to contain_exactly(ce1)
       end
+
+      specify 'all, with a repeated id' do
+        query.collector_id = [p1.id, p1.id, p2.id]
+        query.collector_id_all = true
+        expect(query.all).to contain_exactly(ce1)
+      end
+
+      specify 'with #georeferencer_id' do
+        g = FactoryBot.create(:valid_georeference, collecting_event: ce2)
+        Georeferencer.create!(person: p2, role_object: g)
+
+        query.collector_id = [p1.id]
+        query.georeferencer_id = [p2.id]
+        expect(query.all).to contain_exactly(ce2)
+      end
     end
 
     context '#georeferencer_id' do
