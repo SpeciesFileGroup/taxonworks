@@ -1933,7 +1933,7 @@ describe 'DatasetRecord::DarwinCore::Occurrence', type: :model do
       @source = FactoryBot.create(:valid_source_bibtex, id: 814001)
       @other_source = FactoryBot.create(:valid_source_bibtex, id: 814002, title: 'Other source')
 
-      kingdom = Protonym.create!(parent_id: 1, name: 'Animalia', rank_class: Ranks.lookup(:iczn, :kingdom))
+      kingdom = Protonym.create!(parent: @root, name: 'Animalia', rank_class: Ranks.lookup(:iczn, :kingdom))
       phylum = Protonym.create!(parent: kingdom, name: 'Arthropoda', rank_class: Ranks.lookup(:iczn, :phylum))
       klass = Protonym.create!(parent: phylum, name: 'Insecta', rank_class: Ranks.lookup(:iczn, :class))
       order = Protonym.create!(parent: klass, name: 'Hymenoptera', rank_class: Ranks.lookup(:iczn, :order))
@@ -2079,7 +2079,7 @@ describe 'DatasetRecord::DarwinCore::Occurrence', type: :model do
     before :all do
       @citation_dataset = prepare_occurrence_tsv('citations_otu_id.tsv')
       @source = FactoryBot.create(:valid_source_bibtex, id: 814001)
-      @taxon_name = Protonym.create!(parent_id: 1, name: 'Citationidae', rank_class: Ranks.lookup(:iczn, :family))
+      @taxon_name = Protonym.create!(parent: @root, name: 'Citationidae', rank_class: Ranks.lookup(:iczn, :family))
       @otu = Otu.create!(id: 814101, taxon_name: @taxon_name)
       @nameless_otu = Otu.create!(id: 814102, name: 'Nameless OTU')
 
