@@ -54,11 +54,16 @@ const currentUserPersonId = getCurrentUserPersonId()
 
 const sortedList = computed(() => sortArray(list.value, 'position'))
 
-const hasCurrentUser = computed(() =>
-  list.value.some((role) => role.person_id === currentUserPersonId)
-)
+const hasCurrentUser = computed(() => hasPerson(currentUserPersonId))
 
+function hasPerson(personId) {
+  return list.value.some((role) => role.person_id === personId)
+}
+
+// Like RolePicker, picking someone already listed is a no-op.
 function createRole(personId) {
+  if (hasPerson(personId)) return
+
   const role = {
     type: ROLE_GEOREFERENCER,
     person_id: personId,
