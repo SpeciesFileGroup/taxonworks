@@ -27,6 +27,7 @@ export const MAX_ITEM_WIDTH = 320
 const DEFAULT_W = 240
 const DEFAULT_H = 180
 const PLACEMENT_GAP = 40
+const PLACE_GAP = 24
 const PLACEMENT_COLS = 4
 const START_X = 40
 const START_Y = 40
@@ -822,6 +823,24 @@ export function useLightTable() {
     })
   }
 
+  function placeSelected(axis, { gap = PLACE_GAP } = {}) {
+    const list = selectedItems.value
+    if (list.length < 2) return
+
+    const isVertical = axis === 'vertical'
+    const key = isVertical ? 'y' : 'x'
+    const size = isVertical ? 'h' : 'w'
+    const boxes = list
+      .map((it) => ({ it, b: itemAABB(it) }))
+      .sort((a, b) => a.b[key] - b.b[key])
+    let cursor = boxes[0].b[key]
+
+    for (const { it, b } of boxes) {
+      it[key] += cursor - b[key]
+      cursor += b[size] + gap
+    }
+  }
+
   return {
     viewport,
     items,
@@ -885,6 +904,7 @@ export function useLightTable() {
     fitSelection,
     fitRegion,
     alignSelected,
-    distributeSelected
+    distributeSelected,
+    placeSelected
   }
 }

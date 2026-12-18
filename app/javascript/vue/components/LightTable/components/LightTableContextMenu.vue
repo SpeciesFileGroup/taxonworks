@@ -66,22 +66,34 @@
             v-if="selectedItems.length > 1"
             label="Align"
           >
-            <LightTableMenuItem
-              v-for="edge in ALIGN_EDGES"
-              :key="edge.value"
-              :label="edge.label"
-              @click="lightTable.alignSelected(edge.value)"
-            />
-            <LightTableMenuItem
-              label="Distribute horizontally"
-              :disabled="selectedItems.length < 3"
-              @click="lightTable.distributeSelected('horizontal')"
-            />
-            <LightTableMenuItem
-              label="Distribute vertically"
-              :disabled="selectedItems.length < 3"
-              @click="lightTable.distributeSelected('vertical')"
-            />
+            <div class="lt-context-menu__section">
+              <LightTableMenuItem
+                v-for="edge in ALIGN_EDGES"
+                :key="edge.value"
+                :label="edge.label"
+                @click="lightTable.alignSelected(edge.value)"
+              />
+              <LightTableMenuItem
+                label="Distribute horizontally"
+                :disabled="selectedItems.length < 3"
+                @click="lightTable.distributeSelected('horizontal')"
+              />
+              <LightTableMenuItem
+                label="Distribute vertically"
+                :disabled="selectedItems.length < 3"
+                @click="lightTable.distributeSelected('vertical')"
+              />
+            </div>
+            <div class="lt-context-menu__section">
+              <LightTableMenuItem
+                label="Place side by side"
+                @click="lightTable.placeSelected('horizontal')"
+              />
+              <LightTableMenuItem
+                label="Place one below another"
+                @click="lightTable.placeSelected('vertical')"
+              />
+            </div>
           </LightTableSubmenu>
           <LightTableSubmenu label="Opacity">
             <LightTableMenuItem

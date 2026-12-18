@@ -104,6 +104,16 @@
               :disabled="lightTable.selection.size < 3"
               @click="lightTable.distributeSelected('vertical')"
             />
+            <div class="lt-toolbar__menu-section">
+              <LightTableMenuItem
+                label="Place side by side"
+                @click="lightTable.placeSelected('horizontal')"
+              />
+              <LightTableMenuItem
+                label="Place one below another"
+                @click="lightTable.placeSelected('vertical')"
+              />
+            </div>
           </LightTableSubmenu>
           <div class="lt-toolbar__menu-section">
             <LightTableMenuItem
