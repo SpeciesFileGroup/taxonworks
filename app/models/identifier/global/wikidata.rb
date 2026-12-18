@@ -44,8 +44,13 @@ class Identifier::Global::Wikidata < Identifier::Global
     return if errors.any?
 
     unless @wikidata_exists_checked_identifier == identifier
+      begin
+        @wikidata_exists_cached = Utilities::Wikidata.exists?(identifier)
+      rescue Faraday::Error
+        errors.add(:identifier, "#{identifier} could not be verified, Wikidata is unreachable. Try again later.")
+        return
+      end
       @wikidata_exists_checked_identifier = identifier
-      @wikidata_exists_cached = !!::Wikidata::Item.find(identifier)
     end
 
     errors.add(:identifier, "Can not find #{identifier} in wikidata.") unless @wikidata_exists_cached

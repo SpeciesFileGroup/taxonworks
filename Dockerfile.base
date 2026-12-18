@@ -1,4 +1,4 @@
-FROM phusion/passenger-ruby34:latest AS base
+FROM phusion/passenger-ruby40:latest AS base
 ARG MAKE_JOBS=3
 
 # From Phusion
@@ -29,6 +29,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
                          zip \
                          nodejs \
                          redis-server libhiredis-dev \
+                         fonts-liberation fonts-droid-fallback \
                          imagemagick libmagickwand-dev && \
       apt-get autoremove -y && apt clean && \
       rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/* /usr/src/*

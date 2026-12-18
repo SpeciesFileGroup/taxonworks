@@ -1,13 +1,14 @@
 <template>
   <block-layout>
     <template #header>
-      <h3>Custom attributes</h3>
+      <h3>Data attributes</h3>
     </template>
     <template #body>
       <custom-attributes
         :object-id="extractId"
         object-type="Extract"
         model="Extract"
+        legend=""
         @onUpdate="setAttributes"
       />
     </template>

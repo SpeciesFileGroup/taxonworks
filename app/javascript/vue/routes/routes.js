@@ -71,6 +71,7 @@ const RouteNames = {
   MatchCollectionObject: '/tasks/collection_objects/match',
   MaterialExamined: '/tasks/otus/material_examined',
   MatchOtuByTaxonName: '/tasks/otus/match_by_taxon_name',
+  MatchSources: '/tasks/sources/match',
   MatrixRowCoder: '/tasks/observation_matrices/row_coder/index',
   NewAssertedDistribution:
     '/tasks/asserted_distributions/new_asserted_distribution',

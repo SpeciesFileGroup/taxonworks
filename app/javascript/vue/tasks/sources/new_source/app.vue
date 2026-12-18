@@ -138,7 +138,8 @@
     </div>
     <CrossRef
       v-if="isCrossRefModalVisible"
-      @close="() => (isCrossRefModalVisible = false)"
+      :initial-citation="crossRefCitation"
+      @close="closeCrossRefForm"
     />
     <BibtexButton
       v-if="isBibtexModalVisible"
@@ -165,6 +166,7 @@ import { SOURCE_BIBTEX, SOURCE_HUMAN, SOURCE_VERBATIM } from '@/constants'
 import { useSettingStore, useSourceStore } from './store'
 import { useHotkey } from '@/composables'
 import { RouteNames } from '@/routes/routes'
+import setParam from '@/helpers/setParam'
 
 import Autosave from './components/Autosave.vue'
 
@@ -245,17 +247,33 @@ useHotkey(shortcuts.value)
 const isUnsaved = computed(() => store.source.isUnsaved)
 
 const isCrossRefModalVisible = ref(false)
+// A citation or DOI sent in the URL (e.g. from Match sources), searched for
+// when the CrossRef form opens
+const crossRefCitation = ref('')
 const isBibtexModalVisible = ref(false)
 
 function loadSourceFromParams() {
   const urlParams = new URLSearchParams(window.location.search)
   const sourceId = urlParams.get('source_id')
 
+  const citation = urlParams.get('citation')
+
   if (/^\d+$/.test(sourceId)) {
     store.loadSource(sourceId)
   } else {
     store.reset()
+    if (citation?.trim()) {
+      // Searched once: a reload or a later save doesn't repeat it.
+      setParam(RouteNames.NewSource, 'citation', undefined, false, true)
+      crossRefCitation.value = citation.trim()
+      isCrossRefModalVisible.value = true
+    }
   }
+}
+
+function closeCrossRefForm() {
+  isCrossRefModalVisible.value = false
+  crossRefCitation.value = ''
 }
 
 onMounted(() => {

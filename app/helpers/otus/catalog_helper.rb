@@ -85,6 +85,7 @@ module Otus::CatalogHelper
 
     data = { otu_id: otu.id,
              name: a,
+             is_valid: otu.taxon_name&.cached_is_valid,
              otu_clones: Otu.where(name: otu.name, taxon_name_id: otu.taxon_name_id).where.not(id: otu.id).pluck(:id),
              similar_otus: s.inject({}){|hsh, n| hsh[n.id] = label_for_otu(n) ; hsh },
              nomenclatural_synonyms: synonym_pairs.collect(&:first),
@@ -93,7 +94,7 @@ module Otus::CatalogHelper
              descendants: []}
 
     if otu.taxon_name
-      descendants = otu.taxon_name.descendants.where(parent: otu.taxon_name).that_is_valid
+      descendants = otu.taxon_name.children.where(type: 'Protonym').where('taxon_names.cached_valid_taxon_name_id = taxon_names.id')
 
       if max_descendants_depth >= 1
         descendants.sort{|a,b| [RANK_SORT[a.rank_class.to_s], a.cached, a.cached_author_year || 'ZZZ'] <=> [RANK_SORT[b.rank_class.to_s], b.cached, b.cached_author_year || 'ZZZ']}.each do |d|

@@ -7,11 +7,36 @@ module Vendor
     TAXONWORKS_STYLE_ROOT = File.expand_path(Rails.root.to_s + '/lib/vendor/styles/')
     CSL_STYLE_ROOT = CSL::Style.root
 
-    # @return a CSL::Style object
-    # Searches first through CSL/Styles
+    # Parsed styles, by name. Parsing a style is most of the cost of rendering
+    # a citation, and styles are not changed by the CSL renderer.
+    STYLES = {}
+
+    STYLES_MUTEX = Mutex.new
+
+    # @return a CSL::Style object, nil if not found
+    #   Searches first through CSL/Styles, then TaxonWorks styles.
+    #   Parsed once per process.
     def self.get_style(style)
       return nil if style.nil?
       style = style.to_s.sub(%r{\Ahttps?://.*/styles/}, '')
+
+      # Also serializes the swap of CSL::Style.root in load_style
+      STYLES_MUTEX.synchronize do
+        return STYLES[style] if STYLES.key?(style)
+
+        s = load_style(style)
+        STYLES[style] = s unless s.nil? # unknown names are not cached
+        s
+      end
+    end
+
+    # @return [CSL::Locale] the default (en-US) locale, parsed once per process.
+    #   Locales are not changed by the CSL renderer.
+    def self.locale
+      @locale ||= CSL::Locale.load
+    end
+
+    def self.load_style(style)
       begin
         if s = CSL::Style.load(style)
           return s
@@ -31,6 +56,8 @@ module Vendor
         toggle_style_root # set it back to rubygems
       end
     end
+
+    private_class_method :load_style
 
     def self.namecase_bibtex_entry(bibtex_entry)
       bibtex_entry.parse_names

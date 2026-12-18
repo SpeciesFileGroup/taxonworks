@@ -46,7 +46,6 @@ class TaxonNameRelationship < ApplicationRecord
   include Shared::Citations
   include Shared::Notes
   include SoftValidation
-  include Shared::DwcOccurrenceHooks
   include Shared::IsData
   include Shared::QueryBatchUpdate
 
@@ -59,6 +58,10 @@ class TaxonNameRelationship < ApplicationRecord
 
   # After commit only fires if there are changes to the record.
   after_commit :set_cached_names_for_taxon_names, unless: -> {self.no_cached }
+
+  # After set_cached_names_for_taxon_names: after_commit callbacks run in the
+  # order defined, and the DwcOccurrence rebuild needs the updated valid names.
+  include Shared::DwcOccurrenceHooks
 
   # See #set_cached_names_for_taxon_names: latches once per instance so a
   # later save that leaves subject/object_taxon_name_id unchanged can't hide
@@ -186,12 +189,9 @@ class TaxonNameRelationship < ApplicationRecord
   scope :with_type_array, -> (base_array) {where('taxon_name_relationships.type IN (?)', base_array ) }
 
   def dwc_occurrences
-    DwcOccurrence
-      .joins("JOIN collection_objects co on dwc_occurrence_object_id = co.id AND dwc_occurrence_object_type = 'CollectionObject'")
-      .joins("JOIN taxon_determinations td on co.id = td.taxon_determination_object_id AND td.taxon_determination_object_type = 'CollectionObject'")
-      .joins("JOIN otus o on o.id = td.otu_id")
-      .where(o: {taxon_name_id: [subject_taxon_name_id, object_taxon_name_id]})
-      .distinct
+    ::Queries::DwcOccurrence::Filter.new(
+      taxon_name_id: [subject_taxon_name_id, object_taxon_name_id]
+    ).all
   end
 
   # @return [Array of TaxonNameClassification]

@@ -24,3 +24,19 @@ VCR.configure do |c|
     ENV['NASTURTIUM_API_EMAIL']
   end
 end
+
+module VcrHelpers
+  def use_cassette_with_retry(name, &block)
+    attempts = 0
+
+    begin
+      attempts += 1
+      VCR.use_cassette(name, record_on_error: false, &block)
+    rescue StandardError
+      raise if attempts >= 6
+
+      sleep(2**(attempts - 1))
+      retry
+    end
+  end
+end

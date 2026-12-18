@@ -1,0 +1,4 @@
+otu_id	geographic_area_id	source_id	doi
+100	110		
+100	110		10.9999/no.such.doi
+100		120	

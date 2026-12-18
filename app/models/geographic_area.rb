@@ -48,10 +48,10 @@
 class GeographicArea < ApplicationRecord
   include Housekeeping::Users
   include Housekeeping::Timestamps
-  include Shared::IsData
-  include Shared::IsApplicationData
   include Shared::AlternateValues
   include Shared::Identifiers
+  include Shared::IsApplicationData
+  include Shared::IsData
 
   include GeographicArea::DwcSerialization
 

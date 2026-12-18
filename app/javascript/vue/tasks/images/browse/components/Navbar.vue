@@ -3,10 +3,12 @@
     <div class="flex-separate">
       <div class="horizontal-left-content gap-small">
         <VAutocomplete
+          ref="autocompleteRef"
           url="/images/autocomplete"
           param="term"
           placeholder="Search an image..."
           label="label_html"
+          autofocus
           clear-after
           @select="(e) => emit('select', e.id)"
         />
@@ -25,6 +27,7 @@
 </template>
 
 <script setup>
+import { useTemplateRef } from 'vue'
 import VAutocomplete from '@/components/ui/Autocomplete.vue'
 import VNavbar from '@/components/layout/NavBar.vue'
 import useStore from '../store/store.js'
@@ -35,4 +38,9 @@ import RadialObject from '@/components/radials/object/radial.vue'
 const emit = defineEmits(['select'])
 
 const store = useStore()
+const autocompleteRef = useTemplateRef('autocompleteRef')
+
+defineExpose({
+  setFocus: () => autocompleteRef.value?.setFocus()
+})
 </script>

@@ -17,6 +17,7 @@ namespace :api, defaults: {format: :json} do
       get '/sources/bibliography', to: '/sources#api_bibliography'
       get '/sources', to: '/sources#api_index'
       get '/sources/autocomplete', to: '/sources#autocomplete'
+      get '/sources/match', to: '/sources#api_match'
       get '/sources/:id', to: '/sources#api_show'
 
       get '/people', to: '/people#api_index'
@@ -190,6 +191,8 @@ namespace :api, defaults: {format: :json} do
 
       get '/leads/:id/eliminated_otus', to: '/leads#api_eliminated_otus'
       get '/leads/:id/remaining_otus', to: '/leads#api_remaining_otus'
+
+      get '/preparation_types', to: '/preparation_types#api_index'
     end
 
     # Authenticate membership at the data controller level

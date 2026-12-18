@@ -56,4 +56,12 @@ RSpec.describe Organization, type: :model do
     end
   end
 
+  specify 'an Organization can NOT be verified' do
+    o = FactoryBot.create(:valid_organization)
+    d = Verifier.new(role_object: o, organization: o)
+    d.valid?
+    # Unsure here, but failing.
+    expect(d.errors.attribute_names.include?(:organization_id)).to be_truthy
+  end
+
 end

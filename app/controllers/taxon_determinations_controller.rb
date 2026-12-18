@@ -14,6 +14,7 @@ class TaxonDeterminationsController < ApplicationController
       }
       format.json {
         @taxon_determinations = Queries::TaxonDetermination::Filter.new(params).all
+        .order(:taxon_determination_object_type, :taxon_determination_object_id, :position)
         .page(params[:page])
         .per(params[:per])
       }

@@ -290,8 +290,14 @@ module TaxonNames::PaperCatalogHelper
       if catalog_item.other_name == reference_taxon_name
         other_str = full_original_taxon_name_tag(catalog_item.other_name)
       else
+        name_tag = if catalog_item.object.subject_status_tag == 'classified as'
+                     taxon_name_tag(catalog_item.other_name)
+                   else
+                     original_taxon_name_tag(catalog_item.other_name)
+                   end
+
         other_str = [
-          original_taxon_name_tag(catalog_item.other_name) || 'MISSING',
+          name_tag || 'MISSING',
           (original_author_year(catalog_item.other_name) || 'MISSING')
         ].join(' ')
       end

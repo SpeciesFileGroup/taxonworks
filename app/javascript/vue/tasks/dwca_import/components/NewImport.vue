@@ -13,6 +13,7 @@
         <div class="field label-above">
           <label>Description</label>
           <input
+            ref="descriptionInputRef"
             type="text"
             v-model="description"
           />
@@ -20,6 +21,12 @@
         <div class="field label-above margin-small-left">
           <label>Dataset type </label>
           <select v-model="rowType">
+            <option
+              :value="undefined"
+              disabled
+            >
+              Select a type
+            </option>
             <option
               v-for="(value, key) in DATASET_ROW_TYPES"
               :key="key"
@@ -45,7 +52,8 @@
       <div>
         <VSpinner
           :show-spinner="false"
-          legend="Fill description field first"
+          :legend="validationMessage"
+          :legend-style="VALIDATION_LEGEND_STYLE"
           v-if="!validate"
         />
         <VDropzone
@@ -69,7 +77,7 @@
 </template>
 
 <script setup>
-import { computed, ref, nextTick } from 'vue'
+import { computed, ref, nextTick, onMounted } from 'vue'
 import { capitalize } from '@/helpers/strings'
 import VDropzone from '@/components/dropzone'
 import VSpinner from '@/components/ui/VSpinner'
@@ -81,14 +89,39 @@ import { TYPES_OPTS } from '../const/delimiters'
 
 const emit = defineEmits(['onCreate'])
 
-const validate = computed(() => description.value.length >= 2)
 const nomenclatureCode = ref(CODES.ICZN)
 const description = ref('')
 const isUploading = ref(false)
 const rowType = ref()
+
+const hasDescription = computed(() => description.value.length >= 2)
+const hasRowType = computed(() => !!rowType.value)
+const validate = computed(() => hasDescription.value && hasRowType.value)
+const validationMessage = computed(() =>
+  [
+    !hasDescription.value && 'fill description field',
+    !hasRowType.value && 'select dataset type'
+  ]
+    .filter(Boolean)
+    .join(' and ')
+    .replace(/^./, (c) => c.toUpperCase()) + ' first'
+)
 const dwcDropzone = ref(null)
 const delimiterParams = ref(null)
 const separatorOptionsRef = ref(null)
+const descriptionInputRef = ref(null)
+
+// Raised ~3 lines so it does not overlap the dropzone's "Drop import file here" message.
+// The legend is vertically centred in the overlay, a bottom margin of 6em lifts it by 3em
+// without positioning it (position: relative + top hid the legend).
+const VALIDATION_LEGEND_STYLE = {
+  marginBottom: '6em',
+  textAlign: 'center'
+}
+
+onMounted(() => {
+  descriptionInputRef.value?.focus()
+})
 
 const dropzone = {
   paramName: 'import_dataset[source]',
@@ -119,9 +152,7 @@ function sending(file, xhr, formData) {
     nomenclatureCode.value
   )
 
-  if (rowType.value) {
-    formData.append('import_dataset[import_settings][row_type]', rowType.value)
-  }
+  formData.append('import_dataset[import_settings][row_type]', rowType.value)
 
   if (delimiterParams.value?.col_sep) {
     formData.append(
@@ -143,6 +174,12 @@ function completeQueue(file, response) {
 }
 
 function addedFile(file) {
+  if (!validate.value) {
+    dwcDropzone.value.removeFile(file)
+    TW.workbench.alert.create(validationMessage.value, 'error')
+    return
+  }
+
   const fileExtension = file.name.split('.').pop().toLowerCase()
   const defaultValues = TYPES_OPTS[fileExtension]
 

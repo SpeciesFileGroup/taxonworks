@@ -168,7 +168,9 @@ class AssertedDistributionsController < ApplicationController
     if params[:file] && digested_cookie_exists?(params[:file].tempfile, :batch_asserted_distributions_md5)
       @result = BatchLoad::Import::AssertedDistributions.new(**batch_params)
       if @result.create
-        flash[:notice] = "Successfully proccessed file, #{@result.total_records_created} asserted distributions were created."
+        flash[:notice] = 'Successfully processed file, ' \
+          "#{@result.asserted_distributions_created} asserted distributions " \
+          "and #{@result.citations_created} citations were created."
         render 'asserted_distributions/batch_load/simple/create' and return
       else
         flash[:alert] = 'Batch import failed.'
@@ -216,7 +218,10 @@ class AssertedDistributionsController < ApplicationController
   end
 
   def batch_params
-    params.permit(:data_origin, :file, :import_level).merge(user_id: sessions_current_user_id, project_id: sessions_current_project_id).to_h.symbolize_keys
+    params
+      .permit(:data_origin, :is_original_default, :file, :import_level)
+      .merge(user_id: sessions_current_user_id, project_id: sessions_current_project_id)
+      .to_h.symbolize_keys
   end
 
 end

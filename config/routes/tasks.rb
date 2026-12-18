@@ -183,6 +183,11 @@ scope :tasks do
     scope :related_data, controller: 'tasks/shared/related_data' do
       get '/', action: :index, as: 'related_data_task'
     end
+
+    scope :delimited_text, controller: 'tasks/shared/delimited_text' do
+      post :parse, as: 'parse_delimited_text', defaults: { format: :json }
+      post :parse_lines, as: 'parse_delimited_text_lines', defaults: { format: :json }
+    end
   end
 
   scope :administrator do
@@ -446,6 +451,10 @@ scope :tasks do
   end
 
   scope :sources do
+    scope :match, controller: 'tasks/sources/match' do
+      get '/', action: :index, as: 'match_sources_task'
+    end
+
     scope :documents_packager, controller: 'tasks/sources/documents_packager' do
       get '/', action: :index, as: 'documents_packager_task'
       post 'preview', action: :preview, defaults: { format: :json }
