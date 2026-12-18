@@ -2,7 +2,7 @@
   <div
     class="lt-submenu"
     @mouseenter="open"
-    @mouseleave="isOpen = false"
+    @mouseleave="onMouseLeave"
     @focusout="onFocusOut"
   >
     <LightTableMenuItem
@@ -61,6 +61,16 @@ async function open() {
 function onTriggerClick(event) {
   event.stopPropagation()
   open()
+}
+
+function onMouseLeave() {
+  const active = document.activeElement
+  const isEditing =
+    active?.tagName === 'INPUT' &&
+    !['checkbox', 'radio'].includes(active.type) &&
+    panelRef.value?.contains(active)
+
+  if (!isEditing) isOpen.value = false
 }
 
 function onFocusOut(event) {

@@ -248,49 +248,53 @@
           @click="lightTable.viewport.reset()"
         />
         <slot name="view-menu" />
-        <div
+        <LightTableSubmenu
           v-if="!readonly"
-          class="lt-toolbar__menu-section padding-xsmall"
-          @click.stop
+          label="Grid"
         >
-          <label
-            class="horizontal-left-content middle gap-xsmall padding-xsmall text-xs"
-            title="Show the grid on the table. Snap to grid keeps working while the grid is hidden"
+          <div
+            class="padding-xsmall"
+            @click.stop
           >
-            <input
-              type="checkbox"
-              :checked="lightTable.grid.visible"
-              @change="(e) => lightTable.setGrid({ visible: e.target.checked })"
-            />
-            Show grid
-          </label>
-          <label
-            class="horizontal-left-content middle gap-xsmall padding-xsmall text-xs"
-            :title="`Snap moved images and ${regionsLabel} to the grid (${snapShortcut}). Hold Alt while dragging to move freely`"
-          >
-            <input
-              type="checkbox"
-              :checked="lightTable.grid.snap"
-              @change="(e) => lightTable.setGrid({ snap: e.target.checked })"
-            />
-            Snap to grid
-          </label>
-          <label
-            class="horizontal-left-content middle gap-xsmall padding-xsmall text-xs"
-            title="Grid size in pixels at 100% zoom"
-          >
-            Grid size (px)
-            <input
-              type="number"
-              class="lt-toolbar__grid-size"
-              :min="MIN_GRID_SIZE"
-              :max="MAX_GRID_SIZE"
-              step="5"
-              :value="lightTable.grid.size"
-              @change="onGridSizeChange"
-            />
-          </label>
-        </div>
+            <label
+              class="horizontal-left-content middle gap-xsmall padding-xsmall text-xs"
+              title="Show the grid on the table. Snap to grid keeps working while the grid is hidden"
+            >
+              <input
+                type="checkbox"
+                :checked="lightTable.grid.visible"
+                @change="(e) => lightTable.setGrid({ visible: e.target.checked })"
+              />
+              Show grid
+            </label>
+            <label
+              class="horizontal-left-content middle gap-xsmall padding-xsmall text-xs"
+              :title="`Snap moved images and ${regionsLabel} to the grid (${snapShortcut}). Hold Alt while dragging to move freely`"
+            >
+              <input
+                type="checkbox"
+                :checked="lightTable.grid.snap"
+                @change="(e) => lightTable.setGrid({ snap: e.target.checked })"
+              />
+              Snap to grid
+            </label>
+            <label
+              class="horizontal-left-content middle gap-xsmall padding-xsmall text-xs"
+              title="Grid size in pixels at 100% zoom"
+            >
+              Grid size (px)
+              <input
+                type="number"
+                class="lt-toolbar__grid-size"
+                :min="MIN_GRID_SIZE"
+                :max="MAX_GRID_SIZE"
+                step="5"
+                :value="lightTable.grid.size"
+                @change="onGridSizeChange"
+              />
+            </label>
+          </div>
+        </LightTableSubmenu>
       </LightTableMenu>
     </LightTableToolbarGroup>
 

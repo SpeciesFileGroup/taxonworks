@@ -1,19 +1,10 @@
 <template>
   <div
-    v-if="rank !== null"
+    v-if="extreme"
     class="light-table-item-scale-rank"
-    :title="`${Math.round(item.pixelsPerUnit)} px/cm, ${Math.round(rank * 100)}% between the lowest and highest resolution on the table`"
+    :title="`${extreme === 'max' ? 'Highest' : 'Lowest'} px/cm on the table`"
   >
-    <div
-      class="light-table-item-scale-rank__fill"
-      :style="{ height: `${rank * 100}%` }"
-    />
-    <VBadge
-      v-if="extreme"
-      class="light-table-item-scale-rank__tag"
-    >
-      {{ extreme }}
-    </VBadge>
+    <VBadge>{{ extreme }} · {{ Math.round(item.pixelsPerUnit) }} px/cm</VBadge>
   </div>
 </template>
 
@@ -34,11 +25,11 @@ const props = defineProps({
   }
 })
 
-const rank = computed(() => scaleRank(props.item.pixelsPerUnit, props.spread))
-
 const extreme = computed(() => {
-  if (rank.value === 1) return 'max'
-  if (rank.value === 0) return 'min'
+  const rank = scaleRank(props.item.pixelsPerUnit, props.spread)
+
+  if (rank === 1) return 'max'
+  if (rank === 0) return 'min'
 
   return null
 })
@@ -47,23 +38,13 @@ const extreme = computed(() => {
 <style scoped>
 .light-table-item-scale-rank {
   position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  width: 6px;
-  background: var(--bg-muted);
-}
-
-.light-table-item-scale-rank__fill {
-  background: var(--text-muted-color);
-}
-
-.light-table-item-scale-rank__tag {
-  position: absolute;
-  top: 4px;
-  right: 10px;
+  top: calc(var(--spacing-xs) / var(--lt-zoom, 1));
+  right: calc(var(--spacing-xs) / var(--lt-zoom, 1));
+  white-space: nowrap;
+  background-color: var(--panel-bg-color);
+  border-radius: 4px;
+  box-shadow: var(--panel-shadow);
+  transform: scale(calc(1 / var(--lt-zoom, 1)));
+  transform-origin: top right;
 }
 </style>

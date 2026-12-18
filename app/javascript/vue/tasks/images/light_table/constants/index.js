@@ -5,7 +5,7 @@ export const LABELS = { region: 'Group', regions: 'Groups' }
 export const SCALEBAR_OPTIONS = [
   {
     key: 'item',
-    label: 'On each image',
+    label: 'Image scalebars',
     title: 'Show a scalebar on each image that has a scale'
   },
   {
@@ -16,9 +16,8 @@ export const SCALEBAR_OPTIONS = [
   },
   {
     key: 'rank',
-    label: 'Resolution rank',
-    title:
-      'Show a side bar on each image ranking its resolution against the rest of the table'
+    label: 'Highest / lowest px/cm',
+    title: 'Tag the images with the highest and lowest px/cm on the table'
   }
 ]
 
