@@ -91,7 +91,7 @@ describe Queries::DwcOccurrence::Filter, type: :model, group: [:dwc_occurrence] 
     let(:p) { FactoryBot.create(:valid_person) }
     let(:other_project) { FactoryBot.create(:valid_project) }
 
-    specify 'by default matches only Current.project_id' do
+    specify 'matches only Current.project_id' do
       collecting_event = FactoryBot.create(:valid_collecting_event)
       Collector.create!(person: p, role_object: collecting_event)
       Specimen.create!(collecting_event:)
@@ -104,34 +104,6 @@ describe Queries::DwcOccurrence::Filter, type: :model, group: [:dwc_occurrence] 
         Current.project_id = other_project.id
         q = Queries::DwcOccurrence::Filter.new(person_id: [p.id])
         expect(q.all).to be_empty
-      ensure
-        Current.project_id = original_project_id
-      end
-    end
-
-    specify 'with project_id: false matches every role outside Current.project_id' do
-      determined = Specimen.create!
-      determination = FactoryBot.create(:valid_taxon_determination, taxon_determination_object: determined)
-      Determiner.create!(person: p, role_object: determination)
-
-      collecting_event = FactoryBot.create(:valid_collecting_event)
-      Collector.create!(person: p, role_object: collecting_event)
-      collected = Specimen.create!(collecting_event:)
-      observed = FactoryBot.create(:valid_field_occurrence, collecting_event:)
-
-      georeference = FactoryBot.create(:valid_georeference)
-      Georeferencer.create!(person: p, role_object: georeference)
-      georeferenced = Specimen.create!(collecting_event: georeference.collecting_event)
-
-      perform_enqueued_jobs
-
-      expected = [determined, collected, observed, georeferenced].map { |o| o.reload.dwc_occurrence.id }
-
-      original_project_id = Current.project_id
-      begin
-        Current.project_id = other_project.id
-        q = Queries::DwcOccurrence::Filter.new(person_id: [p.id], project_id: false)
-        expect(q.all.pluck(:id)).to contain_exactly(*expected)
       ensure
         Current.project_id = original_project_id
       end

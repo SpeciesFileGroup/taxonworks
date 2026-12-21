@@ -59,7 +59,7 @@ class Person < ApplicationRecord
   include Shared::Tags
   include Shared::SharedAcrossProjects
   include Shared::HasPapertrail
-  include Shared::DwcOccurrenceHooks
+  include Shared::DwcRoleAgent
   include Shared::IsData
   include Shared::OriginRelationship
 
@@ -479,11 +479,6 @@ class Person < ApplicationRecord
       not_in_project: self.roles.where.not(project_id:).where.not(project_id: nil).group(:type).count,
       community: self.roles.where(project_id: nil).group(:type).count
     }
-  end
-
-  def dwc_occurrences
-    # Updates in all projects (as it should)
-    ::Queries::DwcOccurrence::Filter.new(person_id: [id], project_id: false).all
   end
 
   # @param [String] name_string

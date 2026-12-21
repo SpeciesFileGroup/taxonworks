@@ -116,13 +116,11 @@ module Queries
       # @param klass [Class] an occurrence class with a `Queries::<Class>::Filter`
       # @return [String]
       #   SQL for the ids of `klass` records its filter matches on any of
-      #   `PERSON_ROLE_PARAMS`; the filters get this filter's project scope,
-      #   including none (`project_id: false`)
+      #   `PERSON_ROLE_PARAMS`
       def ids_with_person_in_role(klass)
         queries = PERSON_ROLE_PARAMS.map do |param|
-          "::Queries::#{klass.name}::Filter".constantize.new(
-            param => person_id, project_id: sub_filter_project_id
-          ).all.select(:id).to_sql
+          "::Queries::#{klass.name}::Filter".constantize.new(param => person_id)
+            .all.select(:id).to_sql
         end
 
         queries.join(' UNION ')

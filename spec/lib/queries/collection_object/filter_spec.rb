@@ -626,10 +626,16 @@ describe Queries::CollectionObject::Filter, type: :model, group: [:geo, :collect
       expect(query.all.pluck(:id)).to contain_exactly(s.id)
     end
 
-    specify 'project_id: false keeps collection objects without a collecting event' do
+    specify 'without a project scope keeps collection objects without a collecting event' do
       s = Specimen.create!
-      q = Queries::CollectionObject::Filter.new(project_id: false, collection_object_id: [s.id, co1.id])
-      expect(q.all.pluck(:id)).to contain_exactly(s.id, co1.id)
+      original_project_id = Current.project_id
+      begin
+        Current.project_id = nil
+        q = Queries::CollectionObject::Filter.new(collection_object_id: [s.id, co1.id])
+        expect(q.all.pluck(:id)).to contain_exactly(s.id, co1.id)
+      ensure
+        Current.project_id = original_project_id
+      end
     end
 
     specify '#georeferencer_id' do

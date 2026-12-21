@@ -14,13 +14,6 @@ There are several near "global" facets that are applied to all filters for examp
 `model_id_facet` takes all references to variables like `otu_id` and turns them into `table[:id].in(otu_id)`,
 and `project_id_facet` applies project_id.  These defaults live in `Queries::Query::Filter`.
 
-### Filters built inside a filter
-* Pass `project_id: sub_filter_project_id` to a filter built inside a facet or
-  initializer, e.g. `::Queries::CollectingEvent::Filter.new(wkt:, project_id: sub_filter_project_id)`.
-  Without it the inner filter uses `Current.project_id`, which drops rows when the
-  outer filter was built for another project or all projects (`project_id: false`).
-* Nested `*_query` filters (`set_nested_queries`) don't do this, see the note there.
-
 ### Concerns
 Filters have concerns where sharing facets is of use. `And` and `merge` clauses (sets of facets) are automatically applied to the filter result.
 These facets have corresponding UI elements.

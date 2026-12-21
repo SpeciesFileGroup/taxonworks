@@ -144,10 +144,9 @@ module Queries
         # Only CollectingEvent fields are permitted, for advanced nesting (e.g. tags on CEs), use collecting_event_query
         collecting_event_params = ::Queries::CollectingEvent::Filter.base_params + Queries::Concerns::DateRanges.params
 
-        # Shares this filter's project scope, including none (`project_id: false`).
+        # project_id is handled during use
         @base_collecting_event_query = ::Queries::CollectingEvent::Filter.new(
           params.select{ |a, b| collecting_event_params.include?(a) } # maintain this to avoid sub query initialization for now
-            .merge(project_id: sub_filter_project_id)
         )
 
         @biological_association_id = params[:biological_association_id]
@@ -254,7 +253,9 @@ module Queries
         ::FieldOccurrence.joins(Arel::Nodes::InnerJoin.new(
           b,
           Arel::Nodes::On.new(
-            b['taxon_determination_object_id'].eq(tt['id']).and(b['taxon_determination_object_type'].eq('FieldOccurrence'))
+            b['taxon_determination_object_id'].eq(tt['id']).and(
+              b['taxon_determination_object_type'].eq('FieldOccurrence')
+            )
           )))
       end
 

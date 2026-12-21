@@ -141,9 +141,7 @@ module Queries
     }.freeze
 
     # @return [Array]
-    # @param project_id [Array, Integer, false]
-    #  !! when passed false then Current.project_id is not applied, i.e. the result will be []
-    #  !! use the false pattern only for internal calls (e.g. rewriting
+    # @param project_id [Array, Integer]
     attr_accessor :project_id
 
     # Apply pagination within Filter scope
@@ -331,14 +329,7 @@ module Queries
       # way to implement this, but we use it to optimize the scope of sub/nested-queries efficiently.
       # Ideally we'd have a global class param that stores this that all Filters would have access to,
       # rather than an instance variable
-      @project_id = case
-                    when query_params[:project_id] == false # !! Only internal should pass this, therefor no type conversions
-                      nil
-                    when query_params[:project_id].blank?
-                      Current.project_id
-                    else
-                      query_params[:project_id]
-                    end
+      @project_id = query_params[:project_id].presence || Current.project_id
 
       @paginate = boolean_param(query_params, :paginate)
       @per = query_params[:per]
@@ -375,15 +366,6 @@ module Queries
 
     def project_id
       [@project_id].flatten.compact
-    end
-
-    # Pass as `project_id:` to a filter built inside this one, so it gets this
-    # filter's project scope. Without it the inner filter falls back to
-    # `Current.project_id`, narrowing an all-projects search to one project.
-    # A blank `project_id` falls back too, so no scope goes as `false`.
-    # @return [Array, false]
-    def sub_filter_project_id
-      project_id.presence || false
     end
 
     def recent_target
@@ -733,15 +715,7 @@ module Queries
 
         # The nested filter does not get this filter's project scope: it sets its own
         # from `query_params`, else Current.project_id. So when this filter is built
-        # with another project, or with `project_id: false` (all projects), the nested
-        # filter is still limited to Current.project_id.
-        #
-        # If this is changed to pass the scope down, do so only when this filter's
-        # own rows are project data. Community filters (e.g. Person, Source,
-        # GeographicArea) keep a `project_id` but don't scope their rows by it
-        # (`project_id_facet` is nil). Passing their `project_id: false` down would run
-        # nested project-data filters, e.g. a `collection_object_query`, across all
-        # projects.
+        # with another project, the nested filter is still limited to Current.project_id.
         q = FILTER_QUERIES[query_name].safe_constantize.new(query_params)
 
         # assign to @<model>_query
