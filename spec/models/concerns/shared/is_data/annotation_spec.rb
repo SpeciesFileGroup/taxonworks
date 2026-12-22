@@ -111,6 +111,22 @@ describe 'Annotation', type: :model do
     expect(test_is_data_annotation_subclass_instance.annotation_metadata).to eq({tags: {total: 0, scope: 'project'}})
   end
 
+  # When a new type fails here, add it to `annotations_hash`
+  context '#annotations' do
+    ::ANNOTATION_TYPES.each do |t|
+      specify "includes #{t}" do
+        annotation = FactoryBot.create("valid_#{t.to_s.singularize}")
+        annotated = annotation.annotated_object.class.find(annotation.annotated_object.id)
+
+        expect(annotated.annotations[t.to_s.tr('_', ' ')]).to be_a(Enumerable).and be_present
+      end
+    end
+
+    specify 'is empty without annotations, when attribution is possible' do
+      expect(FactoryBot.create(:tiny_random_image).annotations).to eq({})
+    end
+  end
+
   context '#annotation_metadata scope' do
     specify 'community data' do
       m = FactoryBot.create(:valid_serial).annotation_metadata

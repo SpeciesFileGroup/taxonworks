@@ -26,6 +26,12 @@ FactoryBot.define do
       association :role_object, factory: :valid_collecting_event
     end
 
+    factory :valid_verifier do
+      type { 'Verifier' }
+      association :person, factory: :valid_person
+      association :role_object, factory: :valid_specimen
+    end
+
     factory :valid_determiner do
       type { 'Determiner' }
       association :person, factory: :valid_person
