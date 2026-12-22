@@ -3,12 +3,8 @@ module Queries::Concerns::Roles
 
   extend ActiveSupport::Concern
 
-  included do
-  end
-
-  # def set_roles_params(params)
-  #   @people_ids = params[:people_ids].blank? ? [] : params[:people_ids]
-  # end
+  # All helpers for the including query, not part of its interface.
+  private
 
   # @return [Arel::Table]
   def role_table 
