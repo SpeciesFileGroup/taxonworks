@@ -278,6 +278,30 @@ describe Person, type: :model, group: :people do
     end
   end
 
+  context 'annotations both people have are not duplicated' do
+    specify 'data attributes' do
+      [person1, person1b].each do |p|
+        FactoryBot.create(:valid_data_attribute_internal_attribute, attribute_subject: p, value: 'Dr.', predicate: cvt)
+      end
+      expect(person1.merge_with(person1b.id)).to be_truthy
+      expect(person1.data_attributes.reload.map(&:value)).to eq(['Dr.'])
+    end
+
+    specify 'notes' do
+      [person1, person1b].each { |p| FactoryBot.create(:valid_note, note_object: p, text: 'Same') }
+      expect(person1.merge_with(person1b.id)).to be_truthy
+      expect(person1.notes.reload.map(&:text)).to eq(['Same'])
+    end
+
+    specify 'alternate values' do
+      [person1, person1b].each do |p|
+        FactoryBot.create(:valid_alternate_value, alternate_value_object: p, value: 'Jan', alternate_value_object_attribute: 'first_name')
+      end
+      expect(person1.merge_with(person1b.id)).to be_truthy
+      expect(person1.alternate_values.reload.map(&:value)).to eq(['Jan'])
+    end
+  end
+
   context 'names' do
     context 'r_person' do
       context 'truthyness' do
