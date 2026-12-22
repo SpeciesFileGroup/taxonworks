@@ -1,17 +1,13 @@
-
 module Shared::IsData::Annotation
   extend ActiveSupport::Concern
 
-  # This is indirectly responsible for
-  # visual position placement in radial annotator
-  # middle is left, top/bottom right
-
-  # see config/initializes/constanst/model/annotations.rb for types
-  #
+  # See config/initializers/constants/model/annotations.rb for the types, and
+  # their order in the radial annotator
   included do
-
-    # @return [Boolean]
-    # true if model is an "annotator" (e.g. identifiers, tags, notes, data attributes, alternate values, citations), i.e. data that references another data element through STI
+    # @return [Boolean] true if model is an "annotator" (e.g. identifiers, tags,
+    #   notes, data attributes, alternate values, citations), i.e. data that
+    #   references another data element through a polymorphic association, see
+    #   Shared::PolymorphicAnnotator
     def annotates?
       respond_to?(:annotated_object)
     end
@@ -173,7 +169,7 @@ protected
 def annotations_hash
   result = {}
 
-  result['citations'] = citations if has_citations? && citations.load.any? # Use load since we nearly always are going ot reference the result
+  result['citations'] = citations if has_citations? && citations.load.any? # Use load since we nearly always are going to reference the result
   result['data attributes'] = data_attributes if has_data_attributes? && data_attributes.load.any?
   result['identifiers'] = identifiers if has_identifiers? && identifiers.load.any? # !! TODO:  Load is broken here.
   result['notes'] = notes if has_notes? && notes.load.any?
