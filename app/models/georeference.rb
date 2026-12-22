@@ -334,7 +334,7 @@ class Georeference < ApplicationRecord
       georeferenceVerificationStatus: confidences&.collect{|c| c.name}.join('; ').presence,
       georeferencedBy: georeferenced_by,
       georeferencedDate: created_at,
-      georeferenceProtocol: protocols.collect{|p| p.name}.join(Export::Dwca::DELIMITER),
+      georeferenceProtocol: protocols.collect{|p| p.name}.join(Export::Dwca::DELIMITER).presence,
       georeferenceRemarks: notes.collect{|n| n.text}.join(Export::Dwca::DELIMITER).presence
     )
 

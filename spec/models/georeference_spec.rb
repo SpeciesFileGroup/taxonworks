@@ -576,6 +576,30 @@ describe Georeference, type: :model, group: [:geo, :shared_geo, :georeferences] 
     end
   end
 
+  # `georeferenced_by_predicates` (query) and `georeferenced_by_predicate?`
+  # (in memory) must agree.
+  context 'recognizing a georeferencedBy predicate' do
+    {
+      'the DwC URI, any name' => [{ name: 'Mapped by', uri: DWC_GEOREFERENCED_BY_URI }, true],
+      'the name, no URI' => [{ name: 'georeferencedBy' }, true],
+      'the name in another case' => [{ name: 'GEOREFERENCEDBY' }, true],
+      'the name with another URI' => [{ name: 'georeferencedBy', uri: 'http://example.com/georeferencedBy' }, true],
+      'a name that only contains it' => [{ name: 'georeferencedBy note' }, false],
+      'the DwC URI in another case' => [{ name: 'Mapped by', uri: DWC_GEOREFERENCED_BY_URI.upcase }, false]
+    }.each do |description, (attributes, recognized)|
+      specify "#{description}: #{recognized}" do
+        predicate = FactoryBot.create(:valid_predicate, **attributes)
+
+        expect(Georeference.georeferenced_by_predicates.exists?(predicate.id)).to be(recognized)
+        expect(Georeference.georeferenced_by_predicate?(predicate)).to be(recognized)
+      end
+    end
+
+    specify 'no predicate: false' do
+      expect(Georeference.georeferenced_by_predicate?(nil)).to be(false)
+    end
+  end
+
   context '#dwc_occurrences_for_internal_attribute' do
     let(:georeference) { Georeference.find(FactoryBot.create(:valid_georeference).id) }
     let!(:specimen) { Specimen.create!(collecting_event: georeference.collecting_event) }
