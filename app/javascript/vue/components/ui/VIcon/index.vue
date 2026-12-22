@@ -7,10 +7,12 @@
       height: height || elementSize
     }"
     :viewBox="viewbox"
-    :aria-labelledby="name"
+    :aria-labelledby="title ? name : undefined"
     role="presentation"
   >
+    <!-- An empty title would hide the native title of a parent element -->
     <title
+      v-if="title"
       :id="name"
       lang="en"
     >
