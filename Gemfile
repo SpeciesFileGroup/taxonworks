@@ -95,10 +95,7 @@ gem 'rails-jquery-autocomplete', '~> 1.0.3'
 gem 'turbolinks', '~> 5.2.0'
 gem 'jquery-turbolinks', '~> 2.1'
 gem 'shakapacker', '10.3.2'
-# rack-proxy >= 1.0 added an SSRF guard requiring allow_dynamic_backend: true,
-# which shakapacker 10.3.0's DevServerProxy doesn't pass, so every /packs/*
-# request 502s in development. Pin until shakapacker opts in upstream.
-gem 'rack-proxy', '< 1.0'
+
 
 # BibTeX handling
 gem 'csl', '~> 2.0'
@@ -219,10 +216,10 @@ group :test do
   gem 'rspec', '~> 3.6'
   gem 'timecop', '~> 0.9.1'
   gem 'vcr', '~> 6.0'
-  gem 'webmock', '~> 3.8'
+  gem 'webmock', '~> 5.0'
 end
 
 group :production do
   # gem 'execjs', '~> 2.8.1' - from babel, no need to force here.
-  gem 'passenger', '~> 6.1.0'
+  gem 'passenger', '~> 6.3.0'
 end
