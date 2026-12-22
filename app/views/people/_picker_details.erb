@@ -4,7 +4,7 @@
 
 <br>
 <% @person.annotations.each do |title, values| -%>
-    <%= content_tag(:em, "#{title.humanize}:")  -%>   <!-- //:em, title.humanize) -%>: -->
+    <%= content_tag(:em, "#{title.to_s.humanize}:")  -%>   <!-- //:em, title.humanize) -%>: -->
     <ul>
       <% values.each do |v| -%>
           <%= content_tag :li, object_tag(v) -%>

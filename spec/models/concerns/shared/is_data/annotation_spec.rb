@@ -118,7 +118,7 @@ describe 'Annotation', type: :model do
         annotation = FactoryBot.create("valid_#{t.to_s.singularize}")
         annotated = annotation.annotated_object.class.find(annotation.annotated_object.id)
 
-        expect(annotated.annotations[t.to_s.tr('_', ' ')]).to be_a(Enumerable).and be_present
+        expect(annotated.annotations[t]).to be_a(Enumerable).and be_present
       end
     end
 

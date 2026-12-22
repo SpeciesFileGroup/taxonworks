@@ -225,7 +225,7 @@ class Person < ApplicationRecord
               if first_name != r_person.first_name
                 # create a first_name alternate_value of the r_person first name
                 skip_av = false
-                av_list = l_person_hash['alternate values']
+                av_list = l_person_hash[:alternate_values]
                 av_list ||= {}
                 av_list.each do |av|
                   if av.value == r_person.first_name
@@ -253,7 +253,7 @@ class Person < ApplicationRecord
               if self.last_name != r_person.last_name
                 # create a last_name alternate_value of the r_person first name
                 skip_av = false
-                av_list = l_person_hash['alternate values']
+                av_list = l_person_hash[:alternate_values]
                 av_list ||= {}
                 av_list.each do |av|
                   if av.value == r_person.last_name
@@ -286,7 +286,7 @@ class Person < ApplicationRecord
                   # # notes,
                   # # alternate values
                   case r_kee
-                  when 'data attributes'
+                  when :data_attributes
                     if l_o.type == r_o.type &&
                         l_o.controlled_vocabulary_term_id == r_o.controlled_vocabulary_term_id &&
                         l_o.value == r_o.value &&
@@ -294,21 +294,21 @@ class Person < ApplicationRecord
                       skip = true
                       break # stop looking in this bunch, if you found a match
                     end
-                  when 'identifiers'
+                  when :identifiers
                     if l_o.type == r_o.type &&
                         l_o.identifier == r_o.identifier &&
                         l_o.project_id == r_o.project_id
                       skip = true
                       break # stop looking in this bunch, if you found a match
                     end
-                  when 'notes'
+                  when :notes
                     if l_o.text == r_o.text &&
                         l_o.note_object_attribute == r_o.note_object_attribute &&
                         l_o.project_id == r_o.project_id
                       skip = true
                       break # stop looking in this bunch, if you found a match
                     end
-                  when 'alternate values'
+                  when :alternate_values
                     if l_o.value == r_o.value
                       if l_o.type == r_o.type &&
                           l_o.alternate_value_object_attribute == r_o.alternate_value_object_attribute &&

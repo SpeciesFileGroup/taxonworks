@@ -722,7 +722,7 @@ class CollectionObject < ApplicationRecord
 
   def annotations
     h = annotations_hash
-    (h['biocuration classifications'] = biocuration_classes) if is_biological? && biocuration_classifications.load.any?
+    (h[:biocuration_classifications] = biocuration_classes) if is_biological? && biocuration_classifications.load.any?
     h
   end
 

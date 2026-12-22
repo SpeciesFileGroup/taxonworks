@@ -21,7 +21,7 @@
           <% @serial.available_annotation_types.each do |t| %>
             <%= content_tag(:td,
                             content_tag(:ul) { 
-              a[t.to_s.gsub(/_/, ' ')]&.collect{|o| content_tag(:li, object_tag(o))}&.join&.html_safe
+              a[t]&.collect{|o| content_tag(:li, object_tag(o))}&.join&.html_safe
             } )-%>
           <% end %>
         </tr>
