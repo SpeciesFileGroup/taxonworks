@@ -129,6 +129,93 @@ describe 'DatasetRecord::DarwinCore::Occurrence', type: :model do
     end
   end
 
+  # Calls the parser directly; the `*_ids` import contexts cover it through whole rows.
+  context '#parse_agent_references' do
+    let(:person_a) { FactoryBot.create(:valid_person) }
+    let(:person_b) { FactoryBot.create(:valid_person) }
+    let(:organization) { FactoryBot.create(:valid_organization) }
+    let(:person_only) { { 'person' => Person } }
+    let(:person_or_organization) { { 'person' => Person, 'organization' => Organization } }
+
+    # `A` and `B` in `template` stand for the ids of `person_a` and `person_b`,
+    # `ORG` for the id of `organization`.
+    def parse(template, agent_types)
+      value = template.gsub(/ORG|A|B/, 'ORG' => organization.id.to_s, 'A' => person_a.id.to_s, 'B' => person_b.id.to_s)
+      DatasetRecord::DarwinCore::Occurrence.new.send(:parse_agent_references, value, 'ids', agent_types)
+    end
+
+    # Type and id, since a Person reloads as its subclass, e.g. Person::Unvetted.
+    def keys(agents)
+      agents.map { |agent| [agent.class.base_class, agent.id] }
+    end
+
+    def parse_error(template, agent_types)
+      parse(template, agent_types)
+      nil
+    rescue DatasetRecord::DarwinCore::InvalidData => e
+      e.error_data.fetch('ids').join
+    end
+
+    context 'when only one agent type is allowed' do
+      ['B|A', ' B | A ', 'B|A|B', '00B|A|B', 'person/B|PERSON/A|person/B'].each do |template|
+        specify "'#{template}' gives each person once, in input order" do
+          expect(keys(parse(template, person_only))).to eq(keys([person_b, person_a]))
+        end
+      end
+
+      ['A|person/B', 'person/A|B', 'A|B|person/B', 'A|organization/ORG'].each do |template|
+        specify "'#{template}' is rejected for mixing bare and prefixed ids" do
+          expect(parse_error(template, person_only)).to eq('Use either all bare ids or all person/ ids, not both')
+        end
+      end
+
+      {
+        'A|' => '',
+        '|A' => '',
+        'A||B' => '',
+        '0' => '0',
+        'A|0' => '0',
+        'A|-1' => '-1',
+        'A|1.5' => '1.5',
+        'A|xyz' => 'xyz',
+        'A|person/xyz' => 'person/xyz',
+        'person/0' => 'person/0'
+      }.each do |template, invalid_reference|
+        specify "'#{template}' is rejected for '#{invalid_reference}'" do
+          expect(parse_error(template, person_only)).to eq(
+            "'#{invalid_reference}' is not a valid agent reference; expected [positive integer] or person/[positive integer]"
+          )
+        end
+      end
+
+      specify 'an organization is rejected as an invalid reference' do
+        expect(parse_error('organization/ORG', person_only)).to start_with("'organization/#{organization.id}' is not a valid agent reference")
+      end
+
+      specify 'missing people are named, for bare and prefixed ids' do
+        missing_id = Person.maximum(:id).to_i + 1000
+
+        expect(parse_error("A|#{missing_id}", person_only)).to eq("Agents not found: person/#{missing_id}")
+        expect(parse_error("person/A|person/#{missing_id}", person_only)).to eq("Agents not found: person/#{missing_id}")
+      end
+    end
+
+    context 'when several agent types are allowed' do
+      specify 'prefixed ids of different types keep their input order' do
+        agents = parse('person/B|organization/ORG|person/A', person_or_organization)
+        expect(keys(agents)).to eq(keys([person_b, organization, person_a]))
+      end
+
+      ['A', 'A|B', 'A|person/B', 'person/B|A'].each do |template|
+        specify "'#{template}' is rejected, since a bare id has no type" do
+          expect(parse_error(template, person_or_organization)).to eq(
+            "'#{person_a.id}' is not a valid agent reference; expected person/[positive integer] or organization/[positive integer]"
+          )
+        end
+      end
+    end
+  end
+
   context 'when importing georeferencers' do
     before :all do
       DatabaseCleaner.start
