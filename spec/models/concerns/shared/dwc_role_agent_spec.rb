@@ -47,6 +47,14 @@ describe Shared::DwcRoleAgent, type: :model, group: :darwin_core do
       .to match_array(Queries::DwcOccurrence::Filter::PERSON_ROLE_PARAMS)
   end
 
+  specify 'every role class that refreshes DwcOccurrences is a DwcOccurrence person_id role' do
+    Rails.application.eager_load! # so that `descendants` is complete
+    refreshing_roles = Role.descendants.select { |r| r.include?(Shared::DwcOccurrenceHooks) }
+
+    expect(refreshing_roles.map { |r| :"#{r.name.underscore}_id" })
+      .to match_array(Queries::DwcOccurrence::Filter::PERSON_ROLE_PARAMS)
+  end
+
   specify '.occurrences_for matches the DwcOccurrence person_id facet, across projects' do
     project_ids = [Current.project_id, other_project.id]
 
