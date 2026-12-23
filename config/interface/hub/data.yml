@@ -140,10 +140,6 @@ Supporting:
     status: :prototype
     categories:
       - occurrences
-  CollectionObjectObservation:
-    status: :prototype
-    categories:
-      - occurrences
   Container:
     status: :prototype
     categories:

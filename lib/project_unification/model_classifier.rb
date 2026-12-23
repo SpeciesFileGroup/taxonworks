@@ -37,7 +37,6 @@ module ProjectUnification
       Label
       Protocol
       SqedDepiction
-      CollectionObjectObservation
       AnatomicalPart
       AssertedDistribution
       AssertedEnvironment
@@ -76,7 +75,6 @@ module ProjectUnification
       GeneAttribute
       LoanItem
       ObservationMatrixColumn
-      DerivedCollectionObject
       TypeMaterial
       OtuRelationship
       Content

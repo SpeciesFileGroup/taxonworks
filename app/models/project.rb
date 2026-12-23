@@ -59,8 +59,6 @@ class Project < ApplicationRecord
      SledImage
      Documentation
      Document
-     CollectionObjectObservation
-     DerivedCollectionObject
      PinboardItem
      AnatomicalPart
      AssertedDistribution

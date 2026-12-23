@@ -12,7 +12,6 @@ class Tasks::Metadata::Vocabulary::ProjectVocabularyController < ApplicationCont
       CitationTopic
       CollectingEvent
       CollectionObject
-      CollectionObjectObservation
       CollectionProfile
       CommonName
       Container
@@ -20,7 +19,6 @@ class Tasks::Metadata::Vocabulary::ProjectVocabularyController < ApplicationCont
       ControlledVocabularyTerm
       DataAttribute
       Depiction
-      DerivedCollectionObject
       Descriptor
       Document
       Download

@@ -188,10 +188,6 @@ resources :collection_objects do
 end
 match 'collection_objects/by_identifier/:identifier', to: 'collection_objects#by_identifier', via: :get
 
-resources :collection_object_observations do
-  concerns [:data_routes]
-end
-
 resources :collection_profiles do
   concerns [:data_routes]
 end

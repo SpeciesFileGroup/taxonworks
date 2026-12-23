@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_10_12_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_23_033000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "btree_gin"
   enable_extension "fuzzystrmatch"
@@ -475,19 +475,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_10_12_120000) do
     t.index ["updated_by_id"], name: "index_collecting_events_on_updated_by_id"
   end
 
-  create_table "collection_object_observations", id: :serial, force: :cascade do |t|
-    t.datetime "created_at", precision: nil, null: false
-    t.integer "created_by_id", null: false
-    t.text "data", null: false
-    t.integer "project_id", null: false
-    t.datetime "updated_at", precision: nil, null: false
-    t.integer "updated_by_id", null: false
-    t.index ["created_by_id"], name: "index_collection_object_observations_on_created_by_id"
-    t.index ["data"], name: "index_collection_object_observations_on_data"
-    t.index ["project_id"], name: "index_collection_object_observations_on_project_id"
-    t.index ["updated_by_id"], name: "index_collection_object_observations_on_updated_by_id"
-  end
-
   create_table "collection_objects", id: :serial, force: :cascade do |t|
     t.date "accessioned_at"
     t.text "buffered_collecting_event"
@@ -842,20 +829,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_10_12_120000) do
     t.index ["project_id"], name: "index_depictions_on_project_id"
     t.index ["sled_image_id"], name: "index_depictions_on_sled_image_id"
     t.index ["updated_by_id"], name: "index_depictions_on_updated_by_id"
-  end
-
-  create_table "derived_collection_objects", id: :serial, force: :cascade do |t|
-    t.integer "collection_object_id", null: false
-    t.integer "collection_object_observation_id", null: false
-    t.datetime "created_at", precision: nil, null: false
-    t.integer "created_by_id", null: false
-    t.integer "position"
-    t.integer "project_id", null: false
-    t.datetime "updated_at", precision: nil, null: false
-    t.integer "updated_by_id", null: false
-    t.index ["collection_object_id"], name: "dco_collection_object"
-    t.index ["collection_object_observation_id"], name: "dco_collection_object_observation"
-    t.index ["project_id"], name: "index_derived_collection_objects_on_project_id"
   end
 
   create_table "descriptors", id: :serial, force: :cascade do |t|

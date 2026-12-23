@@ -377,7 +377,6 @@ RSpec.describe FieldOccurrence, type: :model do
         accession_provider_role
         container_item
         deaccession_recipient_role
-        derived_collection_objects
         loan_item
         loan_items
         type_materials
