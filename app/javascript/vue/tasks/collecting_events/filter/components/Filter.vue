@@ -11,6 +11,15 @@
     param-all="collector_id_all"
     :role-type="COLLECTOR_SELECTOR"
   />
+  <FacetPeople
+    v-model="params"
+    role="Georeferencer"
+    title="Georeferencers"
+    klass="Georeference"
+    param-people="georeferencer_id"
+    param-all="georeferencer_id_all"
+    :role-type="GEOREFERENCER_SELECTOR"
+  />
   <FacetMaterial v-model="params" />
   <FacetMatchIdentifiers v-model="params" />
   <FacetProtocol v-model="params" />
@@ -60,7 +69,11 @@ import FacetDiffModel from '@/components/Filter/Facets/shared/FacetDiffMode.vue'
 import FacetConfidence from '@/components/Filter/Facets/shared/FacetConfidence.vue'
 import FacetNotes from '@/components/Filter/Facets/shared/FacetNotes.vue'
 import { computed } from 'vue'
-import { COLLECTOR_SELECTOR, COLLECTING_EVENT } from '@/constants/index.js'
+import {
+  COLLECTOR_SELECTOR,
+  COLLECTING_EVENT,
+  GEOREFERENCER_SELECTOR
+} from '@/constants/index.js'
 
 const props = defineProps({
   modelValue: {

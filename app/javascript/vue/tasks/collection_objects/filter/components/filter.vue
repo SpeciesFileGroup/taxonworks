@@ -21,6 +21,15 @@
     :role-type="COLLECTOR_SELECTOR"
     v-model="params"
   />
+  <FacetPeople
+    role="Georeferencer"
+    title="Georeferencers"
+    klass="Georeference"
+    param-people="georeferencer_id"
+    param-all="georeferencer_id_all"
+    :role-type="GEOREFERENCER_SELECTOR"
+    v-model="params"
+  />
   <FacetDataAttribute v-model="params" />
   <FacetImportAttribute v-model="params" />
   <FacetCurrentRepository v-model="params" />
@@ -58,7 +67,11 @@
 
 <script setup>
 import { computed } from 'vue'
-import { COLLECTOR_SELECTOR, COLLECTION_OBJECT } from '@/constants/index.js'
+import {
+  COLLECTOR_SELECTOR,
+  COLLECTION_OBJECT,
+  GEOREFERENCER_SELECTOR
+} from '@/constants/index.js'
 import FacetDetermination from '@/components/Filter/Facets/CollectionObject/Determiner/FacetDetermination.vue'
 import FacetCollectingEvent from '@/components/Filter/Facets/CollectingEvent/FacetCollectingEvent/FacetCollectingEvent.vue'
 import FacetTaxonName from '@/components/Filter/Facets/TaxonName/FacetTaxonName.vue'

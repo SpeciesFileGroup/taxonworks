@@ -6,9 +6,9 @@ class Georeference::Exif < Georeference
     super(h)
     h.merge!(
       georeferenceSources: "Georeferenced image.",
-      georeferenceRemarks: "A georeference extracted from a geo-tagged image.",
       geodeticDatum: nil
     )
+    h[:georeferenceRemarks] = "A georeference extracted from a geo-tagged image." if h[:georeferenceRemarks].blank?
     h[:georeferenceProtocol] =  'Derived by extracting image Exif data.' if h[:georeferenceProtocol].blank?
     h
   end

@@ -21,6 +21,10 @@ const permitParams = {
     geographic_item_attributes: {
       shape: Object
     },
+    roles_attributes: {
+      type: String,
+      person_id: Number
+    },
     origin_citation_attributes: {
       id: Number,
       _destroy: Boolean,

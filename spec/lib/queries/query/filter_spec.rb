@@ -10,16 +10,9 @@ describe Queries::Query::Filter, type: [:model] do
   let(:query) { Queries::Query::Filter.new({}) }
   filters = ::Queries::Query::Filter.descendants
 
-  # !! Careful, this is internal use only, involved
-  # !! in things like Person filters across projects.
-  specify '#project_id = false? / #only_project?' do
+  specify '#project_id = false uses Current.project_id' do
     a = ::Queries::Otu::Filter.new(project_id: false)
-    expect(a.only_project?).to be_falsey
-  end
-
-  specify '#project_id = false' do
-    a = ::Queries::Otu::Filter.new(project_id: false)
-    expect(a.project_id).to eq([])
+    expect(a.project_id).to eq([Current.project_id])
   end
 
   specify '#only_project?' do

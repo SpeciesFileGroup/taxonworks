@@ -1,0 +1,87 @@
+<template>
+  <div class="horizontal-left-content gap-xsmall">
+    <VBtn
+      color="primary"
+      @click="isModalVisible = true"
+    >
+      Select ({{ activeCount }})
+    </VBtn>
+    <MeButton
+      :added="hasCurrentUser"
+      @add="addCurrentUser"
+    />
+    <VModal
+      v-if="isModalVisible"
+      :container-style="{ width: '600px' }"
+      @close="isModalVisible = false"
+    >
+      <template #header>
+        <h3>Georeferencers</h3>
+      </template>
+      <template #body>
+        <p>
+          Georeferencers are saved along with the georeference when the
+          collecting event is saved.
+        </p>
+        <GeoreferencerSelector @selected="addPerson" />
+        <RolePicker
+          ref="rolePicker"
+          v-model="roles"
+          :create-form="false"
+          :autofocus="false"
+          :role-type="ROLE_GEOREFERENCER"
+        />
+      </template>
+    </VModal>
+  </div>
+</template>
+
+<script setup>
+import GeoreferencerSelector from '@/components/radials/object/components/georeferencers/GeoreferencerSelector.vue'
+import MeButton from '@/components/radials/object/components/georeferencers/MeButton.vue'
+import RolePicker from '@/components/role_picker.vue'
+import VBtn from '@/components/ui/VBtn/index.vue'
+import VModal from '@/components/ui/Modal.vue'
+import { People } from '@/routes/endpoints'
+import { ROLE_GEOREFERENCER } from '@/constants'
+import { getCurrentUserPersonId } from '@/helpers'
+import { computed, ref, useTemplateRef } from 'vue'
+
+const roles = defineModel({
+  type: Array,
+  default: () => []
+})
+
+const currentUserPersonId = getCurrentUserPersonId()
+const isModalVisible = ref(false)
+const rolePicker = useTemplateRef('rolePicker')
+
+// Unsaved roles are removed from the list outright, never marked _destroy.
+const activeCount = computed(() => roles.value.length)
+
+const hasCurrentUser = computed(() =>
+  roles.value.some((role) => role.person_id === currentUserPersonId)
+)
+
+function addPerson(person) {
+  rolePicker.value.addPerson(person)
+}
+
+// Same role shape as RolePicker's (position orders its list), so the Select modal shows it.
+async function addCurrentUser() {
+  const { body: person } = await People.find(currentUserPersonId)
+
+  roles.value = [
+    ...roles.value,
+    {
+      global_id: person.global_id,
+      type: ROLE_GEOREFERENCER,
+      person_id: person.id,
+      cached: person.cached,
+      first_name: person.first_name,
+      last_name: person.last_name,
+      position: roles.value.length + 1
+    }
+  ]
+}
+</script>

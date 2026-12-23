@@ -82,6 +82,7 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
 
   COLLECTOR_IDS_FIELD = 'TW:CollectingEvent:collector_ids'.freeze
   DETERMINER_IDS_FIELD = 'TW:TaxonDetermination:determiner_ids'.freeze
+  GEOREFERENCER_IDS_FIELD = 'TW:Georeference:georeferencer_ids'.freeze
 
   ACCEPTED_ATTRIBUTES = {
     CollectionObject: %I(
@@ -109,6 +110,10 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
 
     TaxonDetermination: %I(
       otu_id determiner_ids
+    ).to_set.freeze,
+
+    Georeference: %I(
+      georeferencer_ids
     ).to_set.freeze
   }.freeze
 
@@ -260,6 +265,7 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
       get_tw_fields_for('FieldOccurrence') +
       get_tw_fields_for('CollectingEvent') +
       get_tw_fields_for('TaxonDetermination') +
+      get_tw_fields_for('Georeference') +
       get_tw_tag_fields_for('CollectionObject') +
       get_tw_tag_fields_for('FieldOccurrence') +
       get_tw_tag_fields_for('CollectingEvent')
@@ -481,6 +487,14 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
             })
           end
 
+          if get_field_value(GEOREFERENCER_IDS_FIELD).present? &&
+              (preferred_georeference = collecting_event.preferred_georeference) &&
+              preferred_georeference.georeferencer_roles.order(:position).pluck(:person_id) != parse_georeferencers.map(&:id)
+            raise DarwinCore::InvalidData.new({
+              GEOREFERENCER_IDS_FIELD => ['Georeferencers do not match the preferred georeference of the existing collecting event in the supplied order']
+            })
+          end
+
           if field_number_identifier && event_id_identifier &&
             field_number_identifier.identifier_object != event_id_identifier.identifier_object
             raise DarwinCore::InvalidData.new({ 'eventID/fieldNumber' => ['eventId and fieldNumber refer to different collecting events'] })
@@ -523,10 +537,16 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
           location_hash = {}  # if requiring geographic area to exist, use hash of inputs for error message
 
           if collecting_event.verbatim_latitude && collecting_event.verbatim_longitude
+            # Only parsed (and so only validated) when there is a georeference.
+            # As for the georeference and its annotations, DwC is built once, after import.
+            georeferencer_roles = parse_georeferencers.map { |person| Georeferencer.new(person:, no_dwc_occurrence: true) }
+
             Georeference::VerbatimData.create!({
               collecting_event:,
               error_radius: get_field_value('coordinateUncertaintyInMeters'),
-              no_cached: true
+              georeferencer_roles:,
+              no_cached: true,
+              no_dwc_occurrence: true
             }.merge(attributes[:georeference]))
           end
 
@@ -1262,18 +1282,24 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
 
     # footprintSpatialFit: [Not mapped]
 
-    # georeferencedBy: [Not mapped]
+    get_tw_fields_for('Georeference').each do |attribute|
+      if get_field_value(attribute[:field]) && !ACCEPTED_ATTRIBUTES[:Georeference].include?(attribute[:name])
+        raise DarwinCore::InvalidData.new({ attribute[:field] => ["#{attribute[:name]} is not a valid Georeference attribute"] })
+      end
+    end
+
+    # georeferencedBy: [georeference.georeferencer_roles (see #parse_georeferencers) and verbatim InternalAttribute]
     if georeferenced_by = get_field_value(:georeferencedBy)
-      predicate_base_props = {uri: 'http://rs.tdwg.org/dwc/terms/georeferencedBy', project: self.project}
-      predicate = Predicate.find_by(predicate_base_props)
-      predicate ||= Predicate.where(project:).find_by(
-        Predicate.arel_table[:name].matches('georeferencedBy')
-      )
-      predicate ||= Predicate.create!(predicate_base_props.merge(
-        {
-          name: 'georeferencedBy',
-          definition: 'A list (concatenated and separated) of names of people, groups, or organizations who determined the georeference (spatial representation) for the Location.'
-        })
+      # Prefer the DwC URI, then the exact name, then any case variant.
+      predicates = Georeference.georeferenced_by_predicates.where(project:).order(:id).to_a
+      predicate = predicates.find { |p| p.uri == DWC_GEOREFERENCED_BY_URI } ||
+        predicates.find { |p| p.name == Georeference::GEOREFERENCED_BY_PREDICATE_NAME } ||
+        predicates.first
+      predicate ||= Predicate.create!(
+        uri: DWC_GEOREFERENCED_BY_URI,
+        project:,
+        name: Georeference::GEOREFERENCED_BY_PREDICATE_NAME,
+        definition: 'A list (concatenated and separated) of names of people, groups, or organizations who determined the georeference (spatial representation) for the Location.'
       )
 
       georeference[:data_attributes] = [
@@ -1281,7 +1307,8 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
           type: 'InternalAttribute',
           predicate:,
           value: georeferenced_by,
-          annotator_batch_mode: true
+          annotator_batch_mode: true,
+          no_dwc_occurrence: true
         )
       ]
     end
@@ -1296,7 +1323,7 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
 
     # georeferenceRemarks: [georeference note]
     note = get_field_value(:georeferenceRemarks)
-    georeference[:notes_attributes] = [{text: note, annotator_batch_mode: true}] if note
+    georeference[:notes_attributes] = [{text: note, annotator_batch_mode: true, no_dwc_occurrence: true}] if note
 
     {
       collecting_event:,
@@ -1916,18 +1943,53 @@ class DatasetRecord::DarwinCore::Occurrence < DatasetRecord::DarwinCore
     }
   end
 
+  # Georeferencers from `TW:Georeference:georeferencer_ids` if present, otherwise parsed from `georeferencedBy`.
+  # As for `recordedBy`, `georeferencedBy` that doesn't parse into people (it may also name
+  # organizations, machines, or software) gives no georeferencers; its verbatim value is kept.
+  # @return [Array<Person>]
+  def parse_georeferencers
+    if (value = get_field_value(GEOREFERENCER_IDS_FIELD))
+      parse_agent_references(value, GEOREFERENCER_IDS_FIELD, { 'person' => Person })
+    elsif get_field_value(:georeferencedBy)
+      begin
+        parse_people(:georeferencedBy).uniq # a repeated name finds the Person its first mention created
+      rescue StandardError
+        []
+      end
+    else
+      []
+    end
+  end
+
   def parse_collector_ids(value)
     parse_agent_references(value, COLLECTOR_IDS_FIELD, { 'person' => Person, 'organization' => Organization })
   end
 
   # Resolve only the explicitly allowed shared agent types, preserving mixed-list order.
+  # When only one type is allowed, bare ids (`123 | 456`) are accepted as that type,
+  # but a value must use either all bare or all prefixed ids.
   def parse_agent_references(value, field, agent_types)
-    references = value.split('|', -1).map do |reference|
-      reference = reference.strip
-      match = /\A(person|organization)\/([0-9]+)\z/i.match(reference)
+    references = value.split('|', -1).map(&:strip)
+    single_type = agent_types.keys.first if agent_types.size == 1
+    bare = single_type && references.any? { |reference| reference.match?(/\A[0-9]+\z/) }
+
+    if bare && references.any? { |reference| reference.match?(/\A[a-z]+\/[0-9]+\z/i) }
+      raise DarwinCore::InvalidData.new({
+        field => ["Use either all bare ids or all #{single_type}/ ids, not both"]
+      })
+    end
+
+    references = references.map do |reference|
+      match =
+        if bare
+          [nil, single_type, reference] if reference.match?(/\A[0-9]+\z/)
+        else
+          /\A(person|organization)\/([0-9]+)\z/i.match(reference)
+        end
       unless match && agent_types.key?(match[1].downcase) && match[2].to_i.positive?
-        expected = agent_types.keys.map { |type| "#{type}/[positive integer]" }.join(' or ')
-        raise DarwinCore::InvalidData.new({ field => ["'#{reference}' is not a valid agent reference; expected #{expected}"] })
+        expected = agent_types.keys.map { |type| "#{type}/[positive integer]" }
+        expected.prepend('[positive integer]') if single_type
+        raise DarwinCore::InvalidData.new({ field => ["'#{reference}' is not a valid agent reference; expected #{expected.join(' or ')}"] })
       end
       [match[1].downcase, match[2].to_i]
     end.uniq

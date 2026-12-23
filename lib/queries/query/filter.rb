@@ -141,9 +141,7 @@ module Queries
     }.freeze
 
     # @return [Array]
-    # @param project_id [Array, Integer, false]
-    #  !! when passed false then Current.project_id is not applied, i.e. the result will be []
-    #  !! use the false pattern only for internal calls (e.g. rewriting
+    # @param project_id [Array, Integer]
     attr_accessor :project_id
 
     # Apply pagination within Filter scope
@@ -331,14 +329,7 @@ module Queries
       # way to implement this, but we use it to optimize the scope of sub/nested-queries efficiently.
       # Ideally we'd have a global class param that stores this that all Filters would have access to,
       # rather than an instance variable
-      @project_id = case
-                    when query_params[:project_id] == false # !! Only internal should pass this, therefor no type conversions
-                      nil
-                    when query_params[:project_id].blank?
-                      Current.project_id
-                    else
-                      query_params[:project_id]
-                    end
+      @project_id = query_params[:project_id].presence || Current.project_id
 
       @paginate = boolean_param(query_params, :paginate)
       @per = query_params[:per]
@@ -722,6 +713,9 @@ module Queries
 
         query_params = n.first.last
 
+        # The nested filter does not get this filter's project scope: it sets its own
+        # from `query_params`, else Current.project_id. So when this filter is built
+        # with another project, the nested filter is still limited to Current.project_id.
         q = FILTER_QUERIES[query_name].safe_constantize.new(query_params)
 
         # assign to @<model>_query

@@ -37,6 +37,7 @@ DWC_ATTRIBUTE_URIS = {
 
 # Reference the same URI throughout
 DWC_FOSSIL_URI = 'http://rs.tdwg.org/dwc/terms/FossilSpecimen'.freeze
+DWC_GEOREFERENCED_BY_URI = 'http://rs.tdwg.org/dwc/terms/georeferencedBy'.freeze
 
 # Maps iNaturalist annotation controlled_attribute labels to DwC URIs.
 # iNat controlled terms carry no URIs of their own, so TW owns the mapping.

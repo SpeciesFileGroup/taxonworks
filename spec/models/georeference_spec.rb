@@ -548,6 +548,77 @@ describe Georeference, type: :model, group: [:geo, :shared_geo, :georeferences] 
     end
   end
 
+  context '#dwc_georeference_attributes for any georeference type' do
+    let(:leaflet) { Georeference.find(FactoryBot.create(:valid_georeference, type: 'Georeference::Leaflet').id) }
+    let(:georeferenced_by_predicate) {
+      FactoryBot.create(:valid_predicate, name: 'georeferencedBy', uri: DWC_GEOREFERENCED_BY_URI)
+    }
+
+    specify 'georeferencedBy uses the georeferencedBy data attribute before the creator' do
+      InternalAttribute.create!(attribute_subject: leaflet, predicate: georeferenced_by_predicate, value: 'J. Smith & Co.')
+      expect(Georeference.find(leaflet.id).dwc_georeference_attributes[:georeferencedBy]).to eq('J. Smith & Co.')
+    end
+
+    specify 'georeferencedBy prefers georeferencers over the data attribute' do
+      InternalAttribute.create!(attribute_subject: leaflet, predicate: georeferenced_by_predicate, value: 'J. Smith & Co.')
+      person = FactoryBot.create(:valid_person)
+      Georeferencer.create!(role_object: leaflet, person:)
+      expect(Georeference.find(leaflet.id).dwc_georeference_attributes[:georeferencedBy]).to eq(person.cached)
+    end
+
+    specify 'georeferenceRemarks uses notes when present' do
+      leaflet.notes.create!(text: 'Drawn around the town')
+      expect(Georeference.find(leaflet.id).dwc_georeference_attributes[:georeferenceRemarks]).to eq('Drawn around the town')
+    end
+
+    specify 'georeferenceRemarks defaults to a description of the georeference type' do
+      expect(leaflet.dwc_georeference_attributes[:georeferenceRemarks]).to match(/Leaflet/)
+    end
+  end
+
+  # `georeferenced_by_predicates` (query) and `georeferenced_by_predicate?`
+  # (in memory) must agree.
+  context 'recognizing a georeferencedBy predicate' do
+    {
+      'the DwC URI, any name' => [{ name: 'Mapped by', uri: DWC_GEOREFERENCED_BY_URI }, true],
+      'the name, no URI' => [{ name: 'georeferencedBy' }, true],
+      'the name in another case' => [{ name: 'GEOREFERENCEDBY' }, true],
+      'the name with another URI' => [{ name: 'georeferencedBy', uri: 'http://example.com/georeferencedBy' }, true],
+      'a name that only contains it' => [{ name: 'georeferencedBy note' }, false],
+      'the DwC URI in another case' => [{ name: 'Mapped by', uri: DWC_GEOREFERENCED_BY_URI.upcase }, false]
+    }.each do |description, (attributes, recognized)|
+      specify "#{description}: #{recognized}" do
+        predicate = FactoryBot.create(:valid_predicate, **attributes)
+
+        expect(Georeference.georeferenced_by_predicates.exists?(predicate.id)).to be(recognized)
+        expect(Georeference.georeferenced_by_predicate?(predicate)).to be(recognized)
+      end
+    end
+
+    specify 'no predicate: false' do
+      expect(Georeference.georeferenced_by_predicate?(nil)).to be(false)
+    end
+  end
+
+  context '#dwc_occurrences_for_internal_attribute' do
+    let(:georeference) { Georeference.find(FactoryBot.create(:valid_georeference).id) }
+    let!(:specimen) { Specimen.create!(collecting_event: georeference.collecting_event) }
+    let(:georeferenced_by_predicate) { FactoryBot.create(:valid_predicate, uri: DWC_GEOREFERENCED_BY_URI) }
+
+    specify 'georeferencedBy predicate, no georeferencers' do
+      expect(georeference.dwc_occurrences_for_internal_attribute(georeferenced_by_predicate)).to contain_exactly(specimen.dwc_occurrence)
+    end
+
+    specify 'georeferencedBy predicate, with georeferencers' do
+      Georeferencer.create!(person: FactoryBot.create(:valid_person), role_object: georeference)
+      expect(georeference.dwc_occurrences_for_internal_attribute(georeferenced_by_predicate)).to be_empty
+    end
+
+    specify 'other predicates' do
+      expect(georeference.dwc_occurrences_for_internal_attribute(FactoryBot.create(:valid_predicate))).to be_empty
+    end
+  end
+
   context 'concerns' do
     it_behaves_like 'is_data'
   end

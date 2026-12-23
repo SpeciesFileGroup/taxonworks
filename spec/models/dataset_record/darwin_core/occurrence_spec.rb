@@ -129,6 +129,237 @@ describe 'DatasetRecord::DarwinCore::Occurrence', type: :model do
     end
   end
 
+  # Calls the parser directly; the `*_ids` import contexts cover it through whole rows.
+  context '#parse_agent_references' do
+    let(:person_a) { FactoryBot.create(:valid_person) }
+    let(:person_b) { FactoryBot.create(:valid_person) }
+    let(:organization) { FactoryBot.create(:valid_organization) }
+    let(:person_only) { { 'person' => Person } }
+    let(:person_or_organization) { { 'person' => Person, 'organization' => Organization } }
+
+    # `A` and `B` in `template` stand for the ids of `person_a` and `person_b`,
+    # `ORG` for the id of `organization`.
+    def parse(template, agent_types)
+      value = template.gsub(/ORG|A|B/, 'ORG' => organization.id.to_s, 'A' => person_a.id.to_s, 'B' => person_b.id.to_s)
+      DatasetRecord::DarwinCore::Occurrence.new.send(:parse_agent_references, value, 'ids', agent_types)
+    end
+
+    # Type and id, since a Person reloads as its subclass, e.g. Person::Unvetted.
+    def keys(agents)
+      agents.map { |agent| [agent.class.base_class, agent.id] }
+    end
+
+    def parse_error(template, agent_types)
+      parse(template, agent_types)
+      nil
+    rescue DatasetRecord::DarwinCore::InvalidData => e
+      e.error_data.fetch('ids').join
+    end
+
+    context 'when only one agent type is allowed' do
+      ['B|A', ' B | A ', 'B|A|B', '00B|A|B', 'person/B|PERSON/A|person/B'].each do |template|
+        specify "'#{template}' gives each person once, in input order" do
+          expect(keys(parse(template, person_only))).to eq(keys([person_b, person_a]))
+        end
+      end
+
+      ['A|person/B', 'person/A|B', 'A|B|person/B', 'A|organization/ORG'].each do |template|
+        specify "'#{template}' is rejected for mixing bare and prefixed ids" do
+          expect(parse_error(template, person_only)).to eq('Use either all bare ids or all person/ ids, not both')
+        end
+      end
+
+      {
+        'A|' => '',
+        '|A' => '',
+        'A||B' => '',
+        '0' => '0',
+        'A|0' => '0',
+        'A|-1' => '-1',
+        'A|1.5' => '1.5',
+        'A|xyz' => 'xyz',
+        'A|person/xyz' => 'person/xyz',
+        'person/0' => 'person/0'
+      }.each do |template, invalid_reference|
+        specify "'#{template}' is rejected for '#{invalid_reference}'" do
+          expect(parse_error(template, person_only)).to eq(
+            "'#{invalid_reference}' is not a valid agent reference; expected [positive integer] or person/[positive integer]"
+          )
+        end
+      end
+
+      specify 'an organization is rejected as an invalid reference' do
+        expect(parse_error('organization/ORG', person_only)).to start_with("'organization/#{organization.id}' is not a valid agent reference")
+      end
+
+      specify 'missing people are named, for bare and prefixed ids' do
+        missing_id = Person.maximum(:id).to_i + 1000
+
+        expect(parse_error("A|#{missing_id}", person_only)).to eq("Agents not found: person/#{missing_id}")
+        expect(parse_error("person/A|person/#{missing_id}", person_only)).to eq("Agents not found: person/#{missing_id}")
+      end
+    end
+
+    context 'when several agent types are allowed' do
+      specify 'prefixed ids of different types keep their input order' do
+        agents = parse('person/B|organization/ORG|person/A', person_or_organization)
+        expect(keys(agents)).to eq(keys([person_b, organization, person_a]))
+      end
+
+      ['A', 'A|B', 'A|person/B', 'person/B|A'].each do |template|
+        specify "'#{template}' is rejected, since a bare id has no type" do
+          expect(parse_error(template, person_or_organization)).to eq(
+            "'#{person_a.id}' is not a valid agent reference; expected person/[positive integer] or organization/[positive integer]"
+          )
+        end
+      end
+    end
+  end
+
+  context 'when importing georeferencers' do
+    before :all do
+      DatabaseCleaner.start
+      init_housekeeping
+      @georeferencer_a = FactoryBot.create(:valid_person, id: 811301, type: 'Person::Vetted')
+      @georeferencer_b = FactoryBot.create(:valid_person, id: 811302)
+      FactoryBot.create(:valid_organization, id: 811301)
+      Otu.create!(id: 811300, name: 'Georeferencer import OTU')
+      @georeferencer_dataset = ImportDataset::DarwinCore::Occurrences.create!(
+        source: fixture_file_upload(Rails.root + 'spec/files/import_datasets/occurrences/georeferencer_ids.tsv', 'text/plain'),
+        description: 'Georeferencers'
+      ).tap(&:stage)
+      @georeferencer_rows = @georeferencer_dataset.core_records.order(:id).to_h do |record|
+        record.import
+        [record.get_field_value(:occurrenceID), record]
+      end
+    end
+
+    after(:all) { DatabaseCleaner.clean }
+
+    def imported_occurrence(row_name)
+      type, data = @georeferencer_rows.fetch(row_name).metadata.fetch('imported_objects').first
+      type.classify.constantize.find(data.fetch('id'))
+    end
+
+    def imported_georeference(row_name)
+      imported_occurrence(row_name).collecting_event.georeferences.first
+    end
+
+    def verbatim_georeferenced_by(row_name)
+      imported_georeference(row_name).internal_attributes.joins(:predicate)
+        .where(controlled_vocabulary_terms: { uri: DWC_GEOREFERENCED_BY_URI }).pluck(:value)
+    end
+
+    it 'recognizes the georeferencer_ids column as mapped' do
+      index = @georeferencer_rows['ids'].send(:get_field_mapping, 'TW:Georeference:georeferencer_ids')
+      expect(@georeferencer_dataset.core_records_mapped_fields).to include(index)
+    end
+
+    it 'creates georeferencers from georeferencedBy names, reusing people within the dataset' do
+      names = imported_georeference('names').georeference_authors
+      expect(names.map(&:last_name)).to eq(%w[Doe Smith])
+      expect(names.map(&:id)).not_to include(@georeferencer_a.id, @georeferencer_b.id)
+      expect(imported_georeference('names-reuse').georeference_authors).to eq([names.first])
+    end
+
+    it 'keeps georeferencedBy as a verbatim data attribute' do
+      expect(verbatim_georeferenced_by('names')).to eq(['John Doe | Jane Smith'])
+      expect(verbatim_georeferenced_by('ids')).to eq(['Verbatim Label'])
+    end
+
+    it 'uses existing people from georeferencer_ids in input order, deduplicated, without parsing georeferencedBy' do
+      expect(@georeferencer_rows['ids'].status).to eq('Imported')
+      georeference = imported_georeference('ids')
+      expect(georeference.georeference_authors.pluck(:id)).to eq([@georeferencer_b.id, @georeferencer_a.id])
+      expect(georeference.georeferencer_roles.order(:position).pluck(:position)).to eq([1, 2])
+      expect(Person.where(last_name: 'Label')).to be_empty
+    end
+
+    it 'accepts bare person ids, since georeferencers can only be people' do
+      expect(@georeferencer_rows['bare-ids'].status).to eq('Imported')
+      expect(imported_georeference('bare-ids').georeference_authors.pluck(:id)).to eq([@georeferencer_b.id, @georeferencer_a.id])
+    end
+
+    it 'rejects georeferencer_ids that mix bare and person/ ids' do
+      record = @georeferencer_rows.fetch('mixed-ids')
+      expect(record.status).to eq('Errored')
+      expect(record.metadata.dig('error_data', 'messages', 'TW:Georeference:georeferencer_ids').join).to match(/either all/)
+    end
+
+    it 'rejects missing and organization georeferencers' do
+      %w[missing-id bare-missing-id organization].each do |name|
+        record = @georeferencer_rows.fetch(name)
+        expect(record.status).to eq('Errored')
+        expect(record.metadata.dig('error_data', 'messages')).to have_key('TW:Georeference:georeferencer_ids')
+        expect(record.metadata['imported_objects']).to be_nil
+      end
+    end
+
+    it 'imports georeferencedBy that does not parse into people as verbatim only, as for recordedBy' do
+      expect(@georeferencer_rows['unparseable'].status).to eq('Imported')
+      expect(imported_georeference('unparseable').georeferencer_roles).to be_empty
+      expect(verbatim_georeferenced_by('unparseable')).to eq(['Smithsonian Institution'])
+      expect(imported_occurrence('unparseable').set_dwc_occurrence.georeferencedBy).to eq('Smithsonian Institution')
+    end
+
+    it 'gives a person named twice in georeferencedBy one georeferencer role' do
+      expect(@georeferencer_rows['repeated-name'].status).to eq('Imported')
+      expect(imported_georeference('repeated-name').georeference_authors.map(&:last_name)).to eq(['Person'])
+    end
+
+    it 'ignores georeferencers when there are no coordinates to georeference' do
+      expect(@georeferencer_rows['no-coordinates'].status).to eq('Imported')
+      expect(imported_occurrence('no-coordinates').collecting_event.georeferences).to be_empty
+      expect(Person.where(last_name: 'Here')).to be_empty
+    end
+
+    it 'accepts georeferencer_ids matching the preferred georeference of a reused collecting event' do
+      expect(@georeferencer_rows['event-match'].status).to eq('Imported')
+      event = imported_occurrence('event-match').collecting_event
+      expect(event).to eq(imported_occurrence('event-seed').collecting_event)
+      expect(event.georeferences.count).to eq(1)
+    end
+
+    it 'rejects georeferencer_ids that differ from the preferred georeference of a reused collecting event' do
+      record = @georeferencer_rows.fetch('event-mismatch')
+      expect(record.status).to eq('Errored')
+      expect(record.metadata.dig('error_data', 'messages')).to have_key('TW:Georeference:georeferencer_ids')
+      expect(record.metadata['imported_objects']).to be_nil
+      expect(imported_georeference('event-seed').georeference_authors.pluck(:id)).to eq([@georeferencer_a.id, @georeferencer_b.id])
+    end
+
+    it 'does not check georeferencedBy names or a reused collecting event without a georeference' do
+      expect(@georeferencer_rows['event-names'].status).to eq('Imported')
+      expect(Person.where(last_name: 'Else')).to be_empty
+      expect(@georeferencer_rows['bare-event-match'].status).to eq('Imported')
+      expect(imported_occurrence('bare-event-match').collecting_event.georeferences).to be_empty
+    end
+
+    it 'does not run per-record DwC refresh hooks for the georeference and its annotations' do
+      [Georeference, Georeferencer, InternalAttribute, Note].each do |klass|
+        expect_any_instance_of(klass).not_to receive(:update_dwc_occurrence)
+      end
+      dataset = ImportDataset::DarwinCore::Occurrences.create!(
+        source: fixture_file_upload(Rails.root + 'spec/files/import_datasets/occurrences/georeferencer_ids.tsv', 'text/plain'),
+        description: 'Georeferencers, no refresh hooks'
+      ).tap(&:stage)
+      record = dataset.core_records.detect { |r| r.get_field_value(:occurrenceID) == 'names' }
+      record.import
+      expect(record.status).to eq('Imported')
+      georeference = record.metadata.fetch('imported_objects').first.then { |type, data| type.classify.constantize.find(data.fetch('id')) }
+        .collecting_event.georeferences.first
+      expect([georeference.georeferencer_roles.count, georeference.internal_attributes.count, georeference.notes.count]).to eq([2, 1, 1])
+    end
+
+    it 'exports imported georeferencers and remarks instead of the importing user' do
+      dwc_occurrence = imported_occurrence('names').set_dwc_occurrence
+      expect(dwc_occurrence.georeferencedBy).to eq(imported_georeference('names').georeference_authors.map(&:cached).join(Export::Dwca::DELIMITER))
+      expect(dwc_occurrence.georeferenceRemarks).to eq('Assumed distance by road')
+
+      expect(imported_occurrence('none').set_dwc_occurrence.georeferencedBy).to be_nil
+    end
+  end
+
   context 'when importing existing determiner IDs' do
     before :all do
       DatabaseCleaner.start

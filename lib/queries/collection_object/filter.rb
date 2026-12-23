@@ -800,7 +800,7 @@ module Queries
 
       def base_collecting_event_query_facet
         return nil if
-          base_collecting_event_query.only_project?
+          base_collecting_event_query.only_project_or_less?
 
         s = 'WITH query_ce_base_co AS (' + base_collecting_event_query.all.select(:id).to_sql + ') ' +
           ::CollectionObject

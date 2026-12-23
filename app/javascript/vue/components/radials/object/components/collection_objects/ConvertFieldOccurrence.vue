@@ -1,6 +1,6 @@
 <template>
   <div>
-    <ConvertToFoButton
+    <ConvertToFieldOccurrenceButton
       :collection-object="co"
       @delete="() => removeFromList(co)"
     />
@@ -11,7 +11,7 @@
 import { ref } from 'vue'
 import { CollectionObject } from '@/routes/endpoints'
 import { useSlice } from '@/components/radials/composables'
-import ConvertToFoButton from './ConvertToFoButton.vue'
+import ConvertToFieldOccurrenceButton from './ConvertToFieldOccurrenceButton.vue'
 
 const props = defineProps({
   objectId: {

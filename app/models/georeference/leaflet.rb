@@ -6,8 +6,8 @@ class Georeference::Leaflet < Georeference
     h = {}
     super(h)
     h.merge!(
-      georeferenceSources: 'Leaflet',
-      georeferenceRemarks: 'Created from a TaxonWorks interface that integrates Leaflet.')
+      georeferenceSources: 'Leaflet')
+    h[:georeferenceRemarks] = 'Created from a TaxonWorks interface that integrates Leaflet.' if h[:georeferenceRemarks].blank?
     h[:georeferenceProtocol] =  'Shape "drawn" on a Leaflet map.' if h[:georeferenceProtocol].blank? 
     h
   end

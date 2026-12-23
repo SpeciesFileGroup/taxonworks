@@ -13,8 +13,8 @@ class Georeference::GoogleMap < Georeference
     h = {}
     super(h)
     h.merge!(
-      georeferenceSources: 'Google Maps',
-      georeferenceRemarks: 'Created from a TaxonWorks interface that integrates Google Maps.')
+      georeferenceSources: 'Google Maps')
+    h[:georeferenceRemarks] = 'Created from a TaxonWorks interface that integrates Google Maps.' if h[:georeferenceRemarks].blank?
     h[:georeferenceProtocol] = 'Shape "drawn" on a Google Map.' if h[:georeferenceProtocol].blank? 
     h
   end

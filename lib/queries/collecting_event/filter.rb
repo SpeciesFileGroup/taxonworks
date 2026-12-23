@@ -16,6 +16,7 @@ module Queries
       include Queries::Concerns::Geo
       include Queries::Concerns::Notes
       include Queries::Concerns::Protocols
+      include Queries::Concerns::Roles
       include Queries::Concerns::Tags
       include Queries::Helpers
 
@@ -45,6 +46,8 @@ module Queries
         :geo_collecting_event_geographic_area,
         :geo_shape_id,
         :geo_shape_type,
+        :georeferencer_id,
+        :georeferencer_id_all,
         :georeferences,
         :in_labels,
         :md5_verbatim_label,
@@ -56,6 +59,7 @@ module Queries
         collecting_event_id: [],
         collector_id: [],
         geo_shape_id: [],
+        georeferencer_id: [],
         geo_shape_type: []
       ].inject([{}]){|ary, k| k.is_a?(Hash) ? ary.last.merge!(k) : ary.unshift(k); ary}.freeze
 
@@ -131,6 +135,17 @@ module Queries
       #    all collecting events matching collection objects
       attr_accessor :collection_object_id
 
+      # @return [Array]
+      # @param georeferencer_id [Array, Integer, String]
+      #   Person ids with a Georeferencer role on a Georeference of the CollectingEvent
+      attr_accessor :georeferencer_id
+
+      # @return [Boolean]
+      # @param georeferencer_id_all [String]
+      #   `false`, nil - treat the ids in georeferencer_id as "or"
+      #   'true' - match only CollectingEvents with a single Georeference by all of georeferencer_id
+      attr_accessor :georeferencer_id_all
+
       # @return [True, False, nil]
       #   true - georeferences
       #   false - not georeferenced
@@ -163,6 +178,8 @@ module Queries
         @collector_id_all = boolean_param(params, :collector_id_all )
         @geo_json = params[:geo_json]
         @geographic_area = boolean_param(params, :geographic_area)
+        @georeferencer_id = params[:georeferencer_id]
+        @georeferencer_id_all = boolean_param(params, :georeferencer_id_all)
         @georeferences = boolean_param(params, :georeferences)
         @in_labels = params[:in_labels]
         @md5_verbatim_label = params[:md5_verbatim_label]&.to_s&.downcase == 'true'
@@ -195,6 +212,10 @@ module Queries
 
       def collector_id
         [@collector_id].flatten.compact
+      end
+
+      def georeferencer_id
+        [@georeferencer_id].flatten.compact
       end
 
       def otu_id
@@ -303,33 +324,22 @@ module Queries
         ::CollectingEvent.where(collection_objects ? subquery : subquery.not)
       end
 
-      # TODO: dry with Source, TaxonName, etc.
       def collector_id_facet
         return nil if collector_id.empty?
-        o = table
-        r = ::Role.arel_table
 
-        a = o.alias('a_')
-        b = o.project(a[Arel.star]).from(a)
+        target_with_people_in_role(
+          ::CollectingEvent, ::CollectingEvent, :collector_roles, collector_id,
+          all: collector_id_all
+        )
+      end
 
-        c = r.alias('r1')
+      def georeferencer_id_facet
+        return nil if georeferencer_id.empty?
 
-        b = b.join(c, Arel::Nodes::OuterJoin)
-          .on(
-            a[:id].eq(c[:role_object_id])
-          .and(c[:role_object_type].eq('CollectingEvent'))
-          .and(c[:type].eq('Collector'))
-          )
-
-        e = c[:id].not_eq(nil)
-        f = c[:person_id].in(collector_id)
-
-        b = b.where(e.and(f))
-        b = b.group(a['id'])
-        b = b.having(a['id'].count.eq(collector_id.length)) if collector_id_all
-        b = b.as('col_z_')
-
-        ::CollectingEvent.joins(Arel::Nodes::InnerJoin.new(b, Arel::Nodes::On.new(b['id'].eq(o['id']))))
+        target_with_people_in_role(
+          ::CollectingEvent, ::Georeference, :georeferencer_roles, georeferencer_id,
+          target_key: :collecting_event_id, all: georeferencer_id_all
+        )
       end
 
       def wkt_facet
@@ -555,6 +565,7 @@ module Queries
           collectors_facet,
           collection_objects_facet,
           collector_id_facet,
+          georeferencer_id_facet,
           geo_json_facet,
           geographic_area_facet,
           georeferences_facet,

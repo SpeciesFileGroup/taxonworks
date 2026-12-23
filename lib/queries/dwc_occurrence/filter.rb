@@ -91,66 +91,39 @@ module Queries
         q
       end
 
-      # TODO: these should be referenced through base queries
-      # not logic here
-      # i.e. ::Queries::CollectionObject::Filter...
+      # The CollectionObject and FieldOccurrence filter params, one per role,
+      # that `person_id` matches on. A FieldOccurrence has observers, not collectors,
+      # but they're stored as Collector roles on its collecting event.
+      PERSON_ROLE_PARAMS = %i[determiner_id georeferencer_id collector_id].freeze
+
+      # Unions occurrence ids, not DwcOccurrence rows: de-duplicating whole
+      # (wide) DwcOccurrence rows doubled the time of this facet. The two
+      # classes' DwcOccurrences are disjoint, so they need no de-duplication.
       def person_id_facet
         return nil if person_id.empty?
 
-        ::Queries.union(
-          ::DwcOccurrence, [
-            all_determined_by,
-            all_georeferenced_by,
-            all_collected_by,
-            all_observed_by
-          ])
+        dwc_ids = [::CollectionObject, ::FieldOccurrence].map do |klass|
+          ::DwcOccurrence
+            .where(dwc_occurrence_object_type: klass.name)
+            .where("dwc_occurrences.dwc_occurrence_object_id IN (#{ids_with_person_in_role(klass)})")
+            .select(:id)
+            .to_sql
+        end
+
+        ::DwcOccurrence.where("dwc_occurrences.id IN (#{dwc_ids.join(' UNION ALL ')})")
       end
 
-      def all_determined_by
-        co = ::DwcOccurrence
-          .joins("JOIN collection_objects co on co.id = dwc_occurrences.dwc_occurrence_object_id AND dwc_occurrences.dwc_occurrence_object_type = 'CollectionObject'")
-          .joins("JOIN taxon_determinations td on td.taxon_determination_object_id = co.id AND td.taxon_determination_object_type = 'CollectionObject'")
-          .joins("JOIN roles r on r.role_object_id = td.id AND r.role_object_type = 'TaxonDetermination' AND r.type = 'Determiner'")
-          .where(r: {person_id:})
-          .distinct
+      # @param klass [Class] an occurrence class with a `Queries::<Class>::Filter`
+      # @return [String]
+      #   SQL for the ids of `klass` records its filter matches on any of
+      #   `PERSON_ROLE_PARAMS`
+      def ids_with_person_in_role(klass)
+        queries = PERSON_ROLE_PARAMS.map do |param|
+          "::Queries::#{klass.name}::Filter".constantize.new(param => person_id)
+            .all.select(:id).to_sql
+        end
 
-        fo = ::DwcOccurrence
-          .joins("JOIN field_occurrences fo ON fo.id = dwc_occurrences.dwc_occurrence_object_id AND dwc_occurrences.dwc_occurrence_object_type = 'FieldOccurrence'")
-          .joins("JOIN taxon_determinations td on td.taxon_determination_object_id = fo.id AND td.taxon_determination_object_type = 'FieldOccurrence'")
-          .joins("JOIN roles r on r.role_object_id = td.id AND r.role_object_type = 'TaxonDetermination' AND r.type = 'Determiner'")
-          .where(r: {person_id:})
-          .distinct
-
-        ::Queries.union(::DwcOccurrence, [co, fo])
-      end
-
-      def all_georeferenced_by
-        ::DwcOccurrence
-          .joins("JOIN collection_objects co on co.id = dwc_occurrences.dwc_occurrence_object_id AND dwc_occurrences.dwc_occurrence_object_type = 'CollectionObject'")
-          .joins('JOIN collecting_events ce on co.collecting_event_id = ce.id')
-          .joins('JOIN georeferences g on g.collecting_event_id = ce.id')
-          .joins("JOIN roles r on r.role_object_id = g.id AND r.role_object_type = 'Georeference' AND r.type = 'Georeferencer'")
-          .where(r: {person_id:})
-          .distinct
-      end
-
-      def all_collected_by
-        ::DwcOccurrence
-          .joins("JOIN collection_objects co on co.id = dwc_occurrences.dwc_occurrence_object_id AND dwc_occurrences.dwc_occurrence_object_type = 'CollectionObject'")
-          .joins('JOIN collecting_events ce on co.collecting_event_id = ce.id')
-          .joins("JOIN roles r on r.role_object_id = ce.id AND r.role_object_type = 'CollectingEvent' AND r.type = 'Collector'")
-          .where(r: {person_id:})
-          .distinct
-      end
-
-      def all_observed_by
-        fo = ::Queries::FieldOccurrence::Filter.new({
-          collector_id: person_id
-        }).all
-
-        ::DwcOccurrence
-          .joins("JOIN (#{fo.to_sql}) AS fo ON dwc_occurrences.dwc_occurrence_object_id = fo.id AND dwc_occurrences.dwc_occurrence_object_type = 'FieldOccurrence'")
-          .distinct
+        queries.join(' UNION ')
       end
 
       def taxon_name_id_facet
