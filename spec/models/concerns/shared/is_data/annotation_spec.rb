@@ -15,6 +15,19 @@ describe 'Annotation', type: :model do
     expect(b.citations.count).to eq(1)
   end
 
+  specify '#clone_annotations - verifiers are the same people' do
+    a = FactoryBot.create(:valid_otu)
+    b = FactoryBot.create(:valid_otu)
+    people = 2.times.map { FactoryBot.create(:valid_person) }
+    people.each { |p| Verifier.create!(role_object: a, person: p) }
+
+    a.clone_annotations(to_object: b)
+
+    expect(b.verifier_roles.reload.order(:position).pluck(:person_id)).to eq(people.map(&:id))
+    expect(a.verifier_roles.reload.count).to eq(2)
+    expect(Person.count).to eq(2)
+  end
+
   specify '#clone_annotations - except' do
     a = FactoryBot.create(:valid_otu)
     b = FactoryBot.create(:valid_otu)

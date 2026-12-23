@@ -15,14 +15,21 @@ module Shared::IsData::Annotation
     # TODO: consider implications of allowing cloning from any object
     # to any object
     # This should be wrapped in a larger transction
+    # !! Only copies the annotations themselves, not anything attached to them, e.g.
+    # topics on a citation, or the roles of an attribution.
     def clone_annotations(to_object: nil, except: [], only: [])
       return false if to_object.nil?
       a = !only.empty? ? only : (::ANNOTATION_TYPES - except)
       a.each do |t|
         if respond_to?(t)
-          send(t).each do |o|
+          # For role types, e.g. `verifiers`, the relation named by the type returns people,
+          # the annotations themselves are in `verifier_roles`.
+          roles = "#{t.to_s.singularize}_roles"
+          association = respond_to?(roles) ? roles : t
+
+          send(association).each do |o|
             clone = o.dup
-            to_object.send(t) << clone
+            to_object.send(association) << clone
           end
         end
       end
