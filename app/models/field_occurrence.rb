@@ -109,6 +109,9 @@ class FieldOccurrence < ApplicationRecord
     return 'Collection object has a repository assignment. Please remove repository before converting.' if co.repository_id.present?
     return 'Collection object has a current repository assignment. Please remove current repository before converting.' if co.current_repository_id.present?
     return 'Collection object has a preparation type. Please remove preparation type before converting.' if co.preparation_type_id.present?
+    return 'Collection object has an accession provider. Please remove accession provider before converting.' if co.accession_provider_role.present?
+    return 'Collection object has a deaccession recipient. Please remove deaccession recipient before converting.' if co.deaccession_recipient_role.present?
+    return 'Collection object is in a container. Please remove from container before converting.' if co.container_item.present?
     return 'Collection object has type materials. Please remove type materials before converting.' if co.type_materials.any?
     return 'Collection object has sqed depictions. Please remove sqed depictions before converting.' if co.sqed_depictions.any?
     return 'Collection object has extracts. Please remove extracts before converting.' if co.extracts.any?

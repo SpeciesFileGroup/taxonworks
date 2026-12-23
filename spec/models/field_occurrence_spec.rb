@@ -370,10 +370,40 @@ RSpec.describe FieldOccurrence, type: :model do
       end
     end
 
+    # When this fails, a relation was added to CollectionObject that FieldOccurrence doesn't have. Decide what
+    # `transmute_collection_object` should do with it (usually refuse to convert), then list it here.
+    specify 'every CollectionObject relation missing from FieldOccurrence is accounted for' do
+      refused = %w[
+        accession_provider_role
+        container_item
+        deaccession_recipient_role
+        derived_collection_objects
+        loan_item
+        loan_items
+        type_materials
+      ]
+
+      missing = CollectionObject.reflections.values
+        .reject { |r| r.macro == :belongs_to || r.options[:through] }
+        .map { |r| r.name.to_s } - FieldOccurrence.reflections.keys
+
+      expect(missing).to match_array(refused)
+    end
+
     context 'validation failures' do
       specify 'fails when collection object not found' do
         result = FieldOccurrence.transmute_collection_object(999999)
         expect(result).to eq('Collection object not found')
+      end
+
+      specify 'fails when there is a container' do
+        co = FactoryBot.create(:valid_collection_object, collecting_event: collecting_event)
+        co.taxon_determinations << TaxonDetermination.new(otu: otu)
+        ContainerItem.create!(contained_object: co, container: FactoryBot.create(:valid_container))
+
+        result = FieldOccurrence.transmute_collection_object(co.id)
+        expect(result).to eq('Collection object is in a container. Please remove from container before converting.')
+        expect(CollectionObject.exists?(co.id)).to be true
       end
 
       specify 'fails when collecting event is missing' do
