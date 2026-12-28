@@ -62,7 +62,7 @@
   </div>
 </div>
 
-<%= image_tag(@result.depiction.image.image_file.url(:original), id: 'original_image', hidden: true) %>
+<%= image_tag(image_file_path(@result.depiction.image), id: 'original_image', hidden: true) %>
 
 <script>
     $("#collection_object_collecting_event_attributes_verbatim_locality").focus();

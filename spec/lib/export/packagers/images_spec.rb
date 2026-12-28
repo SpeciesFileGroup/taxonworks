@@ -17,6 +17,24 @@ describe Export::Packagers::Images, type: :model do
     end
   end
 
+  def named_png(name)
+    Rack::Test::UploadedFile.new(Spec::Support::Utilities::Files.generate_tiny_random_png(file_name: name), 'image/png')
+  end
+
+  specify 'streams image bytes into the zip' do
+    image = FactoryBot.create(:valid_image)
+
+    packager = described_class.new(
+      query_params: { image_id: [image.id] },
+      project_id: project.id
+    )
+
+    zip = FakeZip.new
+    packager.stream(entries: packager.groups(max_bytes: 10.megabytes).first, zip_streamer: ->(&block) { block.call(zip) }, group_index: 0)
+
+    expect(zip.files['tiny.png'].b).to eq(File.binread(Rails.root + 'spec/files/images/tiny.png'))
+  end
+
   specify 'builds grouped preview data for selected images' do
     image_a = FactoryBot.create(:tiny_random_image)
     image_b = FactoryBot.create(:tiny_random_image)
@@ -38,8 +56,8 @@ describe Export::Packagers::Images, type: :model do
     image_b = FactoryBot.create(:tiny_random_image)
 
     # Set sizes to force grouping
-    image_a.update_column(:image_file_file_size, 2.megabytes)
-    image_b.update_column(:image_file_file_size, 2.megabytes)
+    image_a.image_file.blob.update_column(:byte_size, 2.megabytes)
+    image_b.image_file.blob.update_column(:byte_size, 2.megabytes)
 
     packager = described_class.new(
       query_params: { image_id: [image_a.id, image_b.id] },
@@ -63,8 +81,8 @@ describe Export::Packagers::Images, type: :model do
 
     image_data = preview[:images].first
     expect(image_data[:id]).to eq(image.id)
-    expect(image_data[:name]).to eq(image.image_file_file_name)
-    expect(image_data[:size]).to eq(image.image_file_file_size)
+    expect(image_data[:name]).to eq(image.image_file.filename.to_s)
+    expect(image_data[:size]).to eq(image.image_file.byte_size)
     expect(image_data[:width]).to eq(image.width)
     expect(image_data[:height]).to eq(image.height)
     expect(image_data[:group_index]).to eq(0)
@@ -99,8 +117,8 @@ describe Export::Packagers::Images, type: :model do
     image_a = FactoryBot.create(:tiny_random_image)
     image_b = FactoryBot.create(:tiny_random_image)
 
-    image_a.update_column(:image_file_file_size, 2.megabytes)
-    image_b.update_column(:image_file_file_size, 2.megabytes)
+    image_a.image_file.blob.update_column(:byte_size, 2.megabytes)
+    image_b.image_file.blob.update_column(:byte_size, 2.megabytes)
 
     packager = described_class.new(
       query_params: { image_id: [image_a.id, image_b.id] },
@@ -118,8 +136,8 @@ describe Export::Packagers::Images, type: :model do
       image_a = FactoryBot.create(:tiny_random_image)
       image_b = FactoryBot.create(:tiny_random_image)
 
-      image_a.update_column(:image_file_file_size, 1.megabyte)
-      image_b.update_column(:image_file_file_size, 2.megabytes)
+      image_a.image_file.blob.update_column(:byte_size, 1.megabyte)
+      image_b.image_file.blob.update_column(:byte_size, 2.megabytes)
 
       packager = described_class.new(
         query_params: { image_id: [image_a.id, image_b.id] },
@@ -127,8 +145,8 @@ describe Export::Packagers::Images, type: :model do
       )
 
       # Make second image unavailable by stubbing file existence
-      allow(File).to receive(:exist?).and_call_original
-      allow(File).to receive(:exist?).with(image_b.image_file.path).and_return(false)
+      allow(ActiveStorage::Blob.service).to receive(:exist?).and_call_original
+      allow(ActiveStorage::Blob.service).to receive(:exist?).with(image_b.image_file.key).and_return(false)
 
       preview = packager.preview(max_bytes: 10.megabytes)
 
@@ -150,8 +168,8 @@ describe Export::Packagers::Images, type: :model do
         project_id: project.id
       )
 
-      allow(File).to receive(:exist?).and_call_original
-      allow(File).to receive(:exist?).with(image.image_file.path).and_return(false)
+      allow(ActiveStorage::Blob.service).to receive(:exist?).and_call_original
+      allow(ActiveStorage::Blob.service).to receive(:exist?).with(image.image_file.key).and_return(false)
 
       preview = packager.preview(max_bytes: 10.megabytes)
 
@@ -164,9 +182,9 @@ describe Export::Packagers::Images, type: :model do
       image_b = FactoryBot.create(:tiny_random_image)
       image_c = FactoryBot.create(:tiny_random_image)
 
-      image_a.update_column(:image_file_file_size, 1.megabyte)
-      image_b.update_column(:image_file_file_size, 1.megabyte)
-      image_c.update_column(:image_file_file_size, 1.megabyte)
+      image_a.image_file.blob.update_column(:byte_size, 1.megabyte)
+      image_b.image_file.blob.update_column(:byte_size, 1.megabyte)
+      image_c.image_file.blob.update_column(:byte_size, 1.megabyte)
 
       packager = described_class.new(
         query_params: { image_id: [image_a.id, image_b.id, image_c.id] },
@@ -174,9 +192,9 @@ describe Export::Packagers::Images, type: :model do
       )
 
       # Make first two images unavailable
-      allow(File).to receive(:exist?).and_call_original
-      allow(File).to receive(:exist?).with(image_a.image_file.path).and_return(false)
-      allow(File).to receive(:exist?).with(image_b.image_file.path).and_return(false)
+      allow(ActiveStorage::Blob.service).to receive(:exist?).and_call_original
+      allow(ActiveStorage::Blob.service).to receive(:exist?).with(image_a.image_file.key).and_return(false)
+      allow(ActiveStorage::Blob.service).to receive(:exist?).with(image_b.image_file.key).and_return(false)
 
       # With 1.5 MB limit and 3x 1MB images that count full size, we'd get 2 groups
       # But with unavailable images counting as 0, all 3 should fit in 1 group
@@ -189,8 +207,8 @@ describe Export::Packagers::Images, type: :model do
   end
 
   specify 'writes an images.tsv manifest with correct columns' do
-    image_a = FactoryBot.create(:tiny_random_image, image_file_file_name: 'a.png')
-    image_b = FactoryBot.create(:tiny_random_image, image_file_file_name: 'b.png')
+    image_a = FactoryBot.create(:tiny_random_image, image_file: named_png('a.png'))
+    image_b = FactoryBot.create(:tiny_random_image, image_file: named_png('b.png'))
 
     packager = described_class.new(
       query_params: { image_id: [image_a.id, image_b.id] },
@@ -211,8 +229,8 @@ describe Export::Packagers::Images, type: :model do
     expected_rows = group.map do |image|
       [
         image.id.to_s,
-        Zaru.sanitize!(image.image_file_file_name).to_s,
-        image.image_file_file_size.to_i.to_s,
+        Zaru.sanitize!(image.image_file.filename.to_s).to_s,
+        image.image_file.byte_size.to_s,
         image.width.to_s,
         image.height.to_s
       ].join("\t")
@@ -222,8 +240,8 @@ describe Export::Packagers::Images, type: :model do
   end
 
   specify 'disambiguates duplicate filenames in images.tsv' do
-    image_a = FactoryBot.create(:tiny_random_image, image_file_file_name: 'shared.png')
-    image_b = FactoryBot.create(:tiny_random_image, image_file_file_name: 'shared.png')
+    image_a = FactoryBot.create(:tiny_random_image, image_file: named_png('shared.png'))
+    image_b = FactoryBot.create(:tiny_random_image, image_file: named_png('shared.png'))
 
     packager = described_class.new(
       query_params: { image_id: [image_a.id, image_b.id] },
@@ -239,7 +257,7 @@ describe Export::Packagers::Images, type: :model do
     rows = manifest.split("\n").drop(1)
     filenames = rows.map { |row| row.split("\t")[1] }
 
-    base_name = Zaru.sanitize!(image_a.image_file_file_name)
+    base_name = Zaru.sanitize!(image_a.image_file.filename.to_s)
     expect(filenames).to include(base_name)
     expect(filenames.find { |name| name != base_name }).to match(/\Ashared-\d+\.png\z/)
   end

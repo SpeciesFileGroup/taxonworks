@@ -96,15 +96,15 @@ describe ImagesController, type: :controller do
               end
 
               it 'has image content type' do
-                expect(result['content_type']).to eq(image.image_file_content_type)
+                expect(result['content_type']).to eq(image.image_file.content_type)
               end
 
               it 'has image size' do
-                expect(result['size']).to eq(image.image_file_file_size)
+                expect(result['size']).to eq(image.image_file.byte_size)
               end
 
               it 'has a download URL' do
-                expect(result['image_file_url']).to eq("#{request.base_url}#{image.image_file.url}")
+                expect(result['image_file_url']).to eq("#{request.base_url}/images/#{image.id}/file")
               end
 
               # xit "has a last modified time" do
@@ -126,19 +126,15 @@ describe ImagesController, type: :controller do
                   let(:alternative) { alternatives['medium'] }
 
                   it 'has image width' do
-                    expect(alternative['width']).to eq(image.image_file.width(:medium))
+                    expect(alternative['width']).to eq(image.variant_dimensions(:medium).first)
                   end
 
                   it 'has image height' do
-                    expect(alternative['height']).to eq(image.image_file.height(:medium))
-                  end
-
-                  it 'has image size' do
-                    expect(alternative['size']).to eq(image.image_file.size(:medium))
+                    expect(alternative['height']).to eq(image.variant_dimensions(:medium).last)
                   end
 
                   it 'has a download URL' do
-                    expect(alternative['image_file_url']).to eq("#{request.base_url}#{image.image_file.url(:medium)}")
+                    expect(alternative['image_file_url']).to eq("#{request.base_url}/images/#{image.id}/file/medium")
                   end
                 end
 
@@ -146,19 +142,15 @@ describe ImagesController, type: :controller do
                   let(:alternative) { alternatives['thumb'] }
 
                   it 'has image width' do
-                    expect(alternative['width']).to eq(image.image_file.width(:thumb))
+                    expect(alternative['width']).to eq(image.variant_dimensions(:thumb).first)
                   end
 
                   it 'has image height' do
-                    expect(alternative['height']).to eq(image.image_file.height(:thumb))
-                  end
-
-                  it 'has image size' do
-                    expect(alternative['size']).to eq(image.image_file.size(:thumb))
+                    expect(alternative['height']).to eq(image.variant_dimensions(:thumb).last)
                   end
 
                   it 'has a download URL' do
-                    expect(alternative['image_file_url']).to eq("#{request.base_url}#{image.image_file.url(:thumb)}")
+                    expect(alternative['image_file_url']).to eq("#{request.base_url}/images/#{image.id}/file/thumb")
                   end
                 end
 

@@ -613,11 +613,15 @@ module Export::Dwca::Occurrence
             pg_temp.api_link_for_model_id(occ_map.occurrence_object_type, occ_map.occurrence_object_id) AS \"associatedSpecimenReference\",
             -- For sled images, use cropped access_uri from occ_map; otherwise use full image from links
             COALESCE(occ_map.access_uri, links.access_uri) AS \"accessURI\",
-            img.image_file_content_type AS \"dc:format\",
+            asb.content_type AS \"dc:format\",
             links.further_information_url AS \"furtherInformationURL\",
             img.width AS \"PixelXDimension\",
             img.height AS \"PixelYDimension\"
           FROM images img
+          LEFT JOIN active_storage_attachments asa ON asa.record_id = img.id
+                                                    AND asa.record_type = 'Image'
+                                                    AND asa.name = 'image_file'
+          LEFT JOIN active_storage_blobs asb ON asb.id = asa.blob_id
 
           -- Join pre-computed occurrence mapping (replaces complex 14-join logic)
           INNER JOIN temp_image_occurrence_map occ_map ON occ_map.image_id = img.id

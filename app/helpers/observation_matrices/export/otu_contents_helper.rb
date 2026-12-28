@@ -194,14 +194,10 @@ module ObservationMatrices::Export::OtuContentsHelper
             lbl.push(attribution_nexml_label(img_attr)) unless img_attr.nil?
             lbl = lbl.compact.join('; ')
 
-            if im.image_hash[depiction[:image_id]][:image_file_content_type] == 'image/tiff'
-              href = im.image_hash[depiction[:image_id]][:medium_url]
-            else
-              href = im.image_hash[depiction[:image_id]][:original_url]
-            end
+            href = image_export_url(im.image_hash[depiction[:image_id]][:image])
 
             list += "<span class='tw_depiction'><br>"
-            list += "#{tag.img(src: short_url(href), class: 'tw_image')}<br>"
+            list += "#{tag.img(src: href, class: 'tw_image')}<br>"
             list += "<b>Label:</b> #{lbl}<br>" unless lbl.blank?
             list += "<b>Citation:</b> #{cit}<br>" unless cit.blank?
             list += "</span>"

@@ -1,9 +1,10 @@
 json.array! @images do |i|
-  json.extract! i, :id, :image_file_fingerprint
+  json.id i.id
+  json.image_file_fingerprint i.sha
 
-  json.original short_url(i.image_file)
-  json.thumb short_url(i.image_file.url(:thumb))
-  json.medium short_url(i.image_file.url(:medium))
+  json.original Shared::Api.image_link(i, raise_on_no_token: false)
+  json.thumb Shared::Api.image_link(i, size: :thumb, raise_on_no_token: false)
+  json.medium Shared::Api.image_link(i, size: :medium, raise_on_no_token: false)
 
   if extend_response_with('depictions')
     json.depictions i.depictions do |d|

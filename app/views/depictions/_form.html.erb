@@ -54,7 +54,7 @@
     <%= f.fields_for :image_attributes do |i| %>
         <div class="field">
           <%= i.label :image_file %><br>
-          <div> <%= image_tag(@depiction.image.image_file.url(:thumb)) if @depiction.image -%> </div>
+          <div> <%= image_tag(image_file_path(@depiction.image, :thumb)) if @depiction.image -%> </div>
           <%= i.file_field :image_file, class: :required_for_submit %>
         </div>
     <% end %>

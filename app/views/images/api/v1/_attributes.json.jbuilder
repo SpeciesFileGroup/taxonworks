@@ -1,8 +1,11 @@
-json.extract! image, :id, :height, :width, :image_file_fingerprint, :image_file_file_name, :image_file_file_size, :pixels_to_centimeter
-json.original short_url(image.image_file)
-json.thumb short_url(image.image_file.url(:thumb))
-json.medium short_url(image.image_file.url(:medium))
-json.content_type image.image_file_content_type
+json.extract! image, :id, :height, :width, :pixels_to_centimeter
+json.image_file_fingerprint image.sha
+json.image_file_file_name image.image_file.filename.to_s
+json.image_file_file_size image.image_file.byte_size
+json.original Shared::Api.image_link(image, raise_on_no_token: false)
+json.thumb Shared::Api.image_link(image, size: :thumb, raise_on_no_token: false)
+json.medium Shared::Api.image_link(image, size: :medium, raise_on_no_token: false)
+json.content_type image.image_file.content_type
 json.original_png original_as_scaled_png_via_api(image)
 json.as_png original_as_png_via_api(image)
 

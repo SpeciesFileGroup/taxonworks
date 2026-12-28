@@ -21,13 +21,14 @@ module Export
     #
     # @param entries [Array] objects to stream
     # @param zip_streamer [#call] ZipTricks-compatible callable that yields a zip writer (e.g. method(:zip_tricks_stream))
-    # @param file_path [Proc] extracts file path from entry
+    # @param file_path [Proc, nil] extracts file path from entry
+    # @param file_stream [Proc, nil] (entry, sink) -> writes the entry's bytes to sink; used instead of file_path
     # @param file_name [Proc] extracts original filename from entry
     # @param entry_id [Proc] extracts unique ID from entry (for disambiguation)
     # @param logger_prefix [String] prefix for log messages
     # @param on_entry [Proc, nil] optional callback (entry, filename, results) -> void
     # @param after_stream [Proc, nil] optional callback (zip, results, written) -> void
-    def stream(entries:, zip_streamer:, file_path:, file_name:, entry_id:, logger_prefix: 'ZipStreamer', on_entry: nil, after_stream: nil)
+    def stream(entries:, zip_streamer:, file_name:, entry_id:, file_path: nil, file_stream: nil, logger_prefix: 'ZipStreamer', on_entry: nil, after_stream: nil)
       zip_streamer.call do |zip|
         written = false
         used_names = {}
@@ -42,7 +43,11 @@ module Export
               entry_id: entry_id
             )
             zip.write_deflated_file(name) do |sink|
-              stream_file(entry, sink, file_path: file_path, entry_id: entry_id)
+              if file_stream
+                file_stream.call(entry, sink)
+              else
+                stream_file(entry, sink, file_path: file_path, entry_id: entry_id)
+              end
             end
             on_entry&.call(entry, name, results)
             written = true

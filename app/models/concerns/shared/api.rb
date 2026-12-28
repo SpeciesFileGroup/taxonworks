@@ -34,7 +34,8 @@ module Shared::Api
     "#{api_base_path(klass)}/#{id}"
   end
 
-  def self.image_link(image, raise_on_no_token: true, token: nil)
+  # @param size [Symbol, nil] a variant name (:thumb, :medium), nil for the original
+  def self.image_link(image, size: nil, raise_on_no_token: true, token: nil)
     return host if image.nil?
 
     token ||= Project.find(image.project_id).api_access_token
@@ -42,7 +43,7 @@ module Shared::Api
       raise TaxonWorks::Error, 'No project token available for image link!'
     end
 
-    shorten_url(image_file_long_url(image.image_file_fingerprint, token))
+    shorten_url(image_file_long_url(image.sha, token, size:))
   end
 
   def self.image_metadata_link(image, raise_on_no_token: true, token: nil)
@@ -103,11 +104,13 @@ module Shared::Api
   end
 
   # Build long URL for image file access without shortening.
-  # @param fingerprint [String] image_file_fingerprint
+  # @param fingerprint [String] image sha (hex MD5), see Image#sha
   # @param token [String] project API access token
+  # @param size [Symbol, nil] a variant name (:thumb, :medium), nil for the original
   # @return [String] full long URL
-  def self.image_file_long_url(fingerprint, token)
-    "#{image_file_url_prefix}#{fingerprint}?project_token=#{token}"
+  def self.image_file_long_url(fingerprint, token, size: nil)
+    variant = size.nil? ? '' : "/#{size}"
+    "#{image_file_url_prefix}#{fingerprint}#{variant}?project_token=#{token}"
   end
 
   # Build long URL for image metadata without shortening.
