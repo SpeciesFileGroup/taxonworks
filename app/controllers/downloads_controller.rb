@@ -72,9 +72,7 @@ class DownloadsController < ApplicationController
   # GET /downloads/1/file
   def file
     if @download.ready?
-      @download.increment!(:times_downloaded)
-      response.headers['Content-Length'] = File.size(@download.file_path).to_s
-      send_file @download.file_path
+      send_download(@download)
     else
       redirect_to download_url
     end
@@ -90,8 +88,7 @@ class DownloadsController < ApplicationController
   # GET /api/v1/downloads/123/file.json
   def api_file
     if @download.ready?
-      @download.increment!(:times_downloaded)
-      send_file @download.file_path
+      send_download(@download)
     else
       render json: { success: false }
     end
@@ -101,7 +98,7 @@ class DownloadsController < ApplicationController
     render '/downloads/api/v1/show'
   end
 
-  # POST /api/v1/downloads/api_dwc_archive_complete?project_token=<>
+  # GET /api/v1/downloads/dwc_archive_complete?project_token=<>
   def api_dwc_archive_complete
     project = Project.find(sessions_current_project_id)
 
@@ -112,7 +109,7 @@ class DownloadsController < ApplicationController
 
     begin
       if download = Download::DwcArchive::Complete.process_complete_download_request(project)
-        send_file download.file_path
+        send_download(download)
         return
       end
     rescue TaxonWorks::Error => e
@@ -132,6 +129,44 @@ class DownloadsController < ApplicationController
   end
 
   private
+
+  def send_download(download)
+    path = download.file_path
+    size = path.size
+    etag = %("#{download.sha2}") if download.sha2.present?
+    response.headers['Accept-Ranges'] = 'bytes'
+    response.headers['ETag'] = etag if etag
+
+    ranges = download_ranges(size, etag)
+    if ranges == []
+      response.headers['Content-Range'] = "bytes */#{size}"
+      return head :range_not_satisfiable
+    end
+
+    range = ranges&.first
+    download.increment!(:times_downloaded) if request.get? && (!range || range.begin.zero?)
+    response.headers['Content-Length'] = (range ? range.size : size).to_s
+    return send_file(path) unless range
+
+    send_file_headers!(filename: path.basename.to_s)
+    self.status = :partial_content
+    response.headers['Content-Range'] = "bytes #{range.begin}-#{range.end}/#{size}"
+    # BaseIterator streams only the requested bytes without exposing the full file via to_path.
+    self.response_body = Rack::Files::BaseIterator.new(path, ranges, mime_type: content_type, size: size)
+  end
+
+  def download_ranges(size, etag)
+    return unless request.get?
+
+    validator = request.headers['If-Range']
+    return if validator && validator != etag
+
+    # Rack coerces non-numeric offsets to zero. Ignore malformed and multipart ranges.
+    header = request.headers['Range']
+    return unless header&.match?(/\Abytes=(?:\d+-\d*|-\d+)\z/i)
+
+    Rack::Utils.get_byte_ranges(header.downcase, size)
+  end
 
   def set_download
     # Why .unscoped ?
